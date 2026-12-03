@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#2fa865" stroke="#1d1530" stroke-width="3.5"/>
+  <g transform="rotate(-14 24 34)">
+    <rect x="11" y="15" width="25" height="35" rx="5" fill="#1d1530" transform="translate(0 2.5)"/>
+    <rect x="11" y="15" width="25" height="35" rx="5" fill="#5a3ed8" stroke="#1d1530" stroke-width="3"/>
+    <circle cx="23.5" cy="32.5" r="7" fill="#ffd36b" stroke="#1d1530" stroke-width="2.5"/>
+    <path d="M19.5 29.5 Q19 35 23.5 35.5 Q28 35 27.5 29.5 L25.5 31.5 L23.5 27.5 L21.5 31.5 Z" fill="#ff5a6e" stroke="#1d1530" stroke-width="1.6" stroke-linejoin="round"/>
+  </g>
+  <g transform="rotate(12 41 31)">
+    <rect x="28" y="13" width="25" height="35" rx="5" fill="#1d1530" transform="translate(0 2.5)"/>
+    <rect x="28" y="13" width="25" height="35" rx="5" fill="#fffaf0" stroke="#1d1530" stroke-width="3"/>
+    <text x="32" y="25" font-family="Arial Rounded MT Bold, Arial Black, sans-serif" font-weight="900" font-size="10" fill="#e0283f">K</text>
+    <path d="M40.5 27 C35 31 36 37 39.5 37 C40 37 40.5 36.3 40.5 35.5 C40.5 36.3 41 37 41.5 37 C45 37 46 31 40.5 27 Z" fill="#e0283f"/>
+  </g>
+</svg>

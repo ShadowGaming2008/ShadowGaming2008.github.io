@@ -1,0 +1,21 @@
+const root={};const subs=new Set();
+const segments=p=>String(p||'').split('/').filter(Boolean);
+const getAt=p=>segments(p).reduce((v,k)=>v?.[k],root);
+const setAt=(p,value,merge=false)=>{const parts=segments(p);let o=root;for(const k of parts.slice(0,-1))o=o[k]??={};const k=parts.at(-1);o[k]=merge&&o[k]&&value&&typeof value==='object'?{...o[k],...value}:value;emit();};
+const removeAt=p=>{const a=segments(p), k=a.pop(),o=a.reduce((v,x)=>v?.[x],root);if(o)delete o[k];emit();};
+const emit=()=>subs.forEach(s=>{if(s.active)queueMicrotask(()=>s.active&&s.cb({val:()=>structuredClone(getAt(s.ref.path)??null),exists:()=>getAt(s.ref.path)!=null}));});
+export const getDatabase=app=>({app});
+export const ref=(db,path='')=>({db,path:String(path||'').replace(/^\/+|\/+$/g,'')});
+export const child=(r,path)=>ref(r.db,[r.path,path].filter(Boolean).join('/'));
+export const set=async(r,v)=>setAt(r.path,v);
+export const update=async(r,v)=>setAt(r.path,v,true);
+export const remove=async(r)=>removeAt(r.path);
+export const get=async(r)=>({val:()=>structuredClone(getAt(r.path)??null),exists:()=>getAt(r.path)!=null});
+let n=0;export function push(r,v){const out=child(r,`preview_${Date.now()}_${++n}`);if(arguments.length>1)set(out,v);return out;}
+export const onValue=(r,cb)=>{const s={ref:r,cb,active:true};subs.add(s);queueMicrotask(()=>s.active&&cb({val:()=>structuredClone(getAt(r.path)??null),exists:()=>getAt(r.path)!=null}));return()=>{s.active=false;subs.delete(s);};};
+export const onDisconnect=()=>({set:async()=>{},update:async()=>{},remove:async()=>{},cancel:async()=>{}});
+export const serverTimestamp=()=>Date.now();
+export const query=(r,...constraints)=>({...r,constraints});
+export const orderByChild=key=>({kind:'orderByChild',key});
+export const limitToLast=n=>({kind:'limitToLast',n});
+export const __seed=(path,value)=>setAt(path,value);

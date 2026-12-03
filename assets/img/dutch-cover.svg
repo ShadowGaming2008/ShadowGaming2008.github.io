@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b2b8c"/>
+      <stop offset="1" stop-color="#22185a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd36b" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffd36b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="stripes" width="64" height="64" patternUnits="userSpaceOnUse">
+      <rect width="32" height="64" fill="#ffffff" opacity=".035"/>
+    </pattern>
+    <pattern id="feltdots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="13" r="2" fill="#ffffff" opacity=".09"/>
+    </pattern>
+    <path id="heart" d="M0 18 C-30 -4 -26 -30 -8 -30 C-2 -30 0 -24 0 -20 C0 -24 2 -30 8 -30 C26 -30 30 -4 0 18 Z"/>
+    <path id="spade" d="M0 -30 C-30 -8 -26 18 -8 18 C-3 18 -1 14 0 10 C1 14 3 18 8 18 C26 18 30 -8 0 -30 Z M0 6 L-9 30 L9 30 Z"/>
+    <path id="star" d="M0 -32 L9 -11 L31 -10 L14 4 L20 26 L0 14 L-20 26 L-14 4 L-31 -10 L-9 -11 Z"/>
+    <path id="sparkle" d="M0 -26 C3 -6 6 -3 26 0 C6 3 3 6 0 26 C-3 6 -6 3 -26 0 C-6 -3 -3 -6 0 -26 Z"/>
+    <g id="back">
+      <rect x="-62" y="-88" width="124" height="176" rx="14" fill="#5a3ed8" stroke="#1d1530" stroke-width="7"/>
+      <rect x="-48" y="-74" width="96" height="148" rx="8" fill="#4630b5" stroke="#ffd36b" stroke-width="4"/>
+      <circle cx="0" cy="0" r="30" fill="#ffd36b" stroke="#1d1530" stroke-width="5"/>
+      <path d="M-14 -10 Q-15 10 0 12 Q15 10 14 -10 L7 -3 L0 -16 L-7 -3 Z" fill="#ff5a6e" stroke="#1d1530" stroke-width="3.5" stroke-linejoin="round"/>
+    </g>
+  </defs>
+
+  <!-- wall -->
+  <rect width="1600" height="900" fill="url(#wall)"/>
+  <rect width="1600" height="900" fill="url(#stripes)"/>
+  <ellipse cx="1110" cy="430" rx="620" ry="430" fill="url(#glow)"/>
+
+  <!-- picture frame with a windmill on the wall -->
+  <g transform="translate(1440 150) rotate(4)">
+    <rect x="-92" y="-78" width="184" height="150" rx="10" fill="#1d1530" transform="translate(0 10)"/>
+    <rect x="-92" y="-78" width="184" height="150" rx="10" fill="#c97a3a" stroke="#1d1530" stroke-width="7"/>
+    <rect x="-72" y="-58" width="144" height="110" rx="5" fill="#8fd3ff" stroke="#1d1530" stroke-width="5"/>
+    <rect x="-72" y="22" width="144" height="30" fill="#5fcf8f" stroke="#1d1530" stroke-width="5"/>
+    <path d="M-14 24 L-8 -18 L8 -18 L14 24 Z" fill="#fff6e3" stroke="#1d1530" stroke-width="5" stroke-linejoin="round"/>
+    <g stroke="#1d1530" stroke-width="5" stroke-linecap="round">
+      <path d="M0 -20 L-30 -46 M0 -20 L28 -48 M0 -20 L30 6 M0 -20 L-28 6"/>
+    </g>
+    <circle cx="0" cy="-20" r="6" fill="#ff5a6e" stroke="#1d1530" stroke-width="4"/>
+  </g>
+
+  <!-- hanging lamp -->
+  <path d="M1110 0 V150" stroke="#1d1530" stroke-width="9"/>
+  <path d="M1040 300 L1180 300 L1600 900 L620 900 Z" fill="#ffe58a" opacity=".12"/>
+  <path d="M1022 248 L1066 152 L1154 152 L1198 248 Z" fill="#1d1530" transform="translate(0 12)"/>
+  <path d="M1022 248 L1066 152 L1154 152 L1198 248 Z" fill="#ffc933" stroke="#1d1530" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M1050 228 L1078 168" stroke="#fff3c4" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="1110" cy="262" r="24" fill="#fff6c8" stroke="#1d1530" stroke-width="7"/>
+
+  <!-- table -->
+  <ellipse cx="1110" cy="802" rx="650" ry="300" fill="#1d1530"/>
+  <ellipse cx="1110" cy="780" rx="650" ry="300" fill="#b8692f" stroke="#1d1530" stroke-width="10"/>
+  <path d="M520 700 Q560 560 760 512" fill="none" stroke="#e39a55" stroke-width="12" stroke-linecap="round" opacity=".8"/>
+  <ellipse cx="1110" cy="772" rx="594" ry="258" fill="#2fa865" stroke="#1d1530" stroke-width="8"/>
+  <ellipse cx="1110" cy="772" rx="594" ry="258" fill="url(#feltdots)"/>
+  <ellipse cx="1110" cy="772" rx="560" ry="230" fill="none" stroke="#ffffff" stroke-width="4" stroke-dasharray="16 14" opacity=".3"/>
+
+  <!-- loose card backs on the felt -->
+  <use href="#back" transform="translate(720 720) rotate(-32)"/>
+  <use href="#back" transform="translate(1500 700) rotate(24)"/>
+  <use href="#back" transform="translate(1530 640) rotate(12)"/>
+
+  <!-- chips -->
+  <g stroke="#1d1530" stroke-width="6">
+    <ellipse cx="880" cy="806" rx="46" ry="20" fill="#1d1530"/>
+    <ellipse cx="880" cy="790" rx="46" ry="20" fill="#ff5a6e"/>
+    <ellipse cx="880" cy="770" rx="46" ry="20" fill="#49b6ff"/>
+    <ellipse cx="880" cy="750" rx="46" ry="20" fill="#ffc933"/>
+    <ellipse cx="960" cy="830" rx="40" ry="17" fill="#ff5a6e"/>
+  </g>
+  <ellipse cx="880" cy="750" rx="22" ry="9" fill="none" stroke="#fff6e3" stroke-width="5"/>
+
+  <!-- fan of face-up cards -->
+  <g transform="translate(1180 690)">
+    <g transform="rotate(-22) translate(0 -110)">
+      <rect x="-78" y="-112" width="156" height="224" rx="18" fill="#1d1530" transform="translate(0 10)"/>
+      <rect x="-78" y="-112" width="156" height="224" rx="18" fill="#fff6e3" stroke="#1d1530" stroke-width="8"/>
+      <use href="#spade" fill="#1d1530" transform="translate(0 4) scale(1.4)"/>
+      <text x="-54" y="-68" font-family="Arial Rounded MT Bold, Arial Black, Verdana, sans-serif" font-weight="900" font-size="38" fill="#1d1530">7</text>
+    </g>
+    <g transform="rotate(0) translate(0 -124)">
+      <rect x="-78" y="-112" width="156" height="224" rx="18" fill="#1d1530" transform="translate(0 10)"/>
+      <rect x="-78" y="-112" width="156" height="224" rx="18" fill="#fff6e3" stroke="#1d1530" stroke-width="8"/>
+      <use href="#star" fill="#7a5cff" stroke="#1d1530" stroke-width="5" stroke-linejoin="round" transform="translate(0 0) scale(1.5)"/>
+      <use href="#star" fill="#7a5cff" transform="translate(-50 -80) scale(.45)"/>
+      <use href="#star" fill="#7a5cff" transform="translate(50 80) scale(.45)"/>
+    </g>
+    <g transform="rotate(22) translate(0 -110)">
+      <rect x="-78" y="-112" width="156" height="224" rx="18" fill="#1d1530" transform="translate(0 10)"/>
+      <rect x="-78" y="-112" width="156" height="224" rx="18" fill="#fff6e3" stroke="#1d1530" stroke-width="8"/>
+      <use href="#heart" fill="#ff4d61" stroke="#1d1530" stroke-width="4" transform="translate(0 8) scale(1.5)"/>
+      <text x="-56" y="-66" font-family="Arial Rounded MT Bold, Arial Black, Verdana, sans-serif" font-weight="900" font-size="38" fill="#e0283f">K</text>
+      <rect x="10" y="64" width="54" height="30" rx="8" fill="#e0283f" stroke="#1d1530" stroke-width="4"/>
+      <text x="37" y="86" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial Black, Verdana, sans-serif" font-weight="900" font-size="20" fill="#fff">-2</text>
+    </g>
+  </g>
+
+  <!-- sparkles -->
+  <g fill="#ffd36b" stroke="#1d1530" stroke-width="5" stroke-linejoin="round">
+    <use href="#sparkle" transform="translate(880 220) scale(1.1)"/>
+    <use href="#sparkle" transform="translate(1330 380) scale(.8)"/>
+    <use href="#sparkle" transform="translate(760 430) scale(.6)"/>
+    <use href="#sparkle" transform="translate(1520 470) scale(.7)"/>
+  </g>
+</svg>

@@ -1,0 +1,245 @@
+rules_version = '2';
+
+// ============================================================================
+// Game Hub: Firestore security rules
+// Paste into Firebase console > Firestore Database > Rules, then Publish.
+// Built from the previous ruleset, with these changes:
+//  - Messages: 2000 characters, senders can edit their own, pins by the sender
+//    or server owner (DMs: either person).
+//  - DM messages can only be read by the two people in the DM (before: anyone
+//    signed in could read every DM).
+//  - New friends list at users/{uid}/friends/{otherUid}.
+//  - Members can leave a server and update their own member card.
+//  - New accounts start with at most 3 host tokens.
+//  - Invites and server pointers can only be removed by the right people.
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function serverDoc(sid) { return get(/databases/$(database)/documents/servers/$(sid)).data; }
+    function isMember(sid) { return signedIn() && me() in serverDoc(sid).members; }
+    function isOwner(sid) { return signedIn() && serverDoc(sid).ownerId == me(); }
+    function inDm(dmId) { return signedIn() && me() in get(/databases/$(database)/documents/dms/$(dmId)).data.participants; }
+
+    function validNewMessage(maxLen) {
+      return request.resource.data.senderId == me()
+        && request.resource.data.keys().hasAll(['senderId', 'senderName', 'text', 'ts', 'expireAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= maxLen
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt > request.time
+        && request.resource.data.expireAt <= request.time + duration.value(31, 'd')
+        && !('pinned' in request.resource.data && request.resource.data.pinned == true)
+        && !('editedAt' in request.resource.data);
+    }
+    function isReaction() { return changedOnly(['reactions']); }
+    function isOwnEdit() {
+      return resource.data.senderId == me()
+        && changedOnly(['text', 'editedAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000
+        && request.resource.data.editedAt == request.time;
+    }
+    function isPinToggle() {
+      return changedOnly(['pinned', 'pinnedBy'])
+        && request.resource.data.pinned is bool
+        && request.resource.data.pinnedBy == me();
+    }
+
+    // ── Game rooms (Dutch and DiceUp). Dutch lets guests play without an
+    //    account, so rooms stay open as before.
+    match /rooms/{roomCode} {
+      allow read, write: if true;
+      match /chat/{msgId} {
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasAll(['senderId', 'senderName', 'text', 'ts'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 200;
+        allow update, delete: if false;
+      }
+    }
+
+    // ── Profiles
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.get('tokens', 0) is int
+        && request.resource.data.get('tokens', 0) <= 3
+        && request.resource.data.get('bypassTokens', false) == false
+        && request.resource.data.get('lastAdGrant', null) == null;
+
+      allow update: if signedIn() && me() == uid && (
+        (
+          request.resource.data.get('tokens', null) == resource.data.get('tokens', null) &&
+          request.resource.data.get('bypassTokens', null) == resource.data.get('bypassTokens', null) &&
+          request.resource.data.get('lastAdGrant', null) == resource.data.get('lastAdGrant', null)
+        )
+        ||
+        (
+          resource.data.get('tokens', null) != null &&
+          request.resource.data.tokens == resource.data.tokens + 1 &&
+          request.resource.data.get('bypassTokens', false) == resource.data.get('bypassTokens', false) &&
+          request.resource.data.lastAdGrant == request.time &&
+          (
+            !('lastAdGrant' in resource.data) ||
+            resource.data.lastAdGrant == null ||
+            request.time > resource.data.lastAdGrant + duration.value(55, 's')
+          ) &&
+          changedOnly(['tokens', 'lastAdGrant'])
+        )
+        ||
+        (
+          resource.data.get('tokens', null) != null &&
+          (
+            (
+              resource.data.get('bypassTokens', false) == true &&
+              request.resource.data.tokens == resource.data.tokens
+            ) ||
+            (
+              resource.data.get('bypassTokens', false) == false &&
+              resource.data.tokens > 0 &&
+              request.resource.data.tokens == resource.data.tokens - 1
+            )
+          ) &&
+          changedOnly(['tokens'])
+        )
+      );
+
+      match /gameHistory/{historyId} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+      match /parties/{code} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+
+      // Pointer to each server the user is in.
+      match /servers/{serverId} {
+        allow read, write: if signedIn() && me() == uid;
+        // The server owner removes pointers when kicking someone or deleting the server.
+        allow delete: if signedIn() && (me() == uid
+          || (exists(/databases/$(database)/documents/servers/$(serverId)) && isOwner(serverId)));
+      }
+
+      // Pointer to each DM. The other person writes theirs to show you new messages.
+      match /dms/{dmId} {
+        allow read: if signedIn() && me() == uid;
+        allow create, update: if signedIn()
+          && (me() == uid || me() == request.resource.data.otherUid);
+        allow delete: if signedIn() && me() == uid;
+      }
+
+      // Friends: users/{uid}/friends/{otherUid}, state 'in' | 'out' | 'friends'.
+      match /friends/{otherUid} {
+        allow read: if signedIn() && me() == uid;
+        allow write: if signedIn() && me() == uid;
+        // The other person can send a request, accept yours, or end the friendship.
+        allow create: if signedIn() && me() == otherUid && request.resource.data.state == 'in';
+        allow update: if signedIn() && me() == otherUid && (
+          (resource.data.state == 'out' && request.resource.data.state == 'friends')
+          || (resource.data.state == 'in' && request.resource.data.state == 'in')
+        );
+        allow delete: if signedIn() && me() == otherUid;
+      }
+    }
+
+    match /leaderboard/{uid} {
+      allow read: if true;
+      allow write: if signedIn() && me() == uid;
+    }
+
+    match /leaderboard_monopoly/{uid} {
+      allow read: if true;
+      allow write: if signedIn() && me() == uid;
+    }
+
+    match /chatRooms/{roomId} {
+      allow read, write: if signedIn();
+      match /messages/{messageId} {
+        allow read, write: if signedIn();
+      }
+    }
+
+    // ── Servers
+    match /servers/{serverId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerId == me();
+      allow update: if signedIn() && (
+        resource.data.ownerId == me()
+        // Anyone else may only add, change or remove their own member card:
+        // that covers joining, leaving and updating their name and picture.
+        || (
+          changedOnly(['members'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([me()])
+        )
+      );
+      allow delete: if signedIn() && resource.data.ownerId == me();
+
+      // Messages from the older chat page.
+      match /messages/{msgId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.senderId == me()
+          && request.resource.data.keys().hasAll(['senderId', 'senderName', 'text', 'ts'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 500;
+        allow update: if false;
+        allow delete: if signedIn() && (resource.data.senderId == me() || isOwner(serverId));
+      }
+
+      match /channels/{channelId} {
+        allow read: if isMember(serverId);
+        allow create, update, delete: if isOwner(serverId);
+
+        match /messages/{msgId} {
+          allow read: if isMember(serverId);
+          allow create: if isMember(serverId) && validNewMessage(2000);
+          allow update: if isMember(serverId) && (
+            isReaction()
+            || isOwnEdit()
+            || (isPinToggle() && (resource.data.senderId == me() || isOwner(serverId)))
+          );
+          allow delete: if signedIn() && (resource.data.senderId == me() || isOwner(serverId));
+        }
+      }
+    }
+
+    match /serverInvites/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && serverDoc(request.resource.data.serverId).ownerId == me();
+      allow update: if false;
+      allow delete: if signedIn() && (
+        !exists(/databases/$(database)/documents/servers/$(resource.data.serverId))
+        || serverDoc(resource.data.serverId).ownerId == me()
+      );
+    }
+
+    // ── Direct messages. The id is the two user ids sorted and joined by "_".
+    match /dms/{dmId} {
+      allow read: if signedIn() && (resource == null || me() in resource.data.participants);
+      allow create: if signedIn()
+        && me() in request.resource.data.participants
+        && request.resource.data.participants.size() == 2
+        && (
+          dmId == request.resource.data.participants.keys()[0] + '_' + request.resource.data.participants.keys()[1]
+          || dmId == request.resource.data.participants.keys()[1] + '_' + request.resource.data.participants.keys()[0]
+        );
+      allow update: if signedIn()
+        && me() in resource.data.participants
+        && request.resource.data.participants == resource.data.participants;
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow read: if inDm(dmId);
+        allow create: if inDm(dmId) && validNewMessage(2000);
+        allow update: if inDm(dmId) && (isReaction() || isOwnEdit() || isPinToggle());
+        allow delete: if signedIn() && resource.data.senderId == me();
+      }
+    }
+  }
+}

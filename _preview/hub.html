@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base href="/">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Game Hub</title>
+<meta name="description" content="Chat with friends, hang out in lounges and play Dutch and DiceUp together.">
+<meta name="theme-color" content="#2c2070">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<script>
+    // Apply saved look before first paint so there is no flash of the wrong theme.
+    try {
+        const t = localStorage.getItem('hub.theme');
+        if (t) document.documentElement.dataset.theme = t;
+        const a = localStorage.getItem('hub.accent');
+        if (a) document.documentElement.style.setProperty('--accent', a);
+        if (localStorage.getItem('hub.compact') === '1') document.documentElement.classList.add('compact');
+        const fs = localStorage.getItem('hub.fontScale');
+        if (fs) document.documentElement.style.setProperty('--font-scale', fs);
+    } catch (e) {}
+</script>
+<script type="importmap">{"imports":{"https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js":"/_preview/fb-app.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js":"/_preview/fb-firestore.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js":"/_preview/fb-auth.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js":"/_preview/fb-database.js"}}</script>
+</head>
+<body>
+
+<!-- ── Sign in ─────────────────────────────────────────── -->
+<div id="gate" class="gate" hidden>
+    <div class="gate-art" aria-hidden="true">
+        <img src="assets/img/gate-scene.svg" alt="">
+    </div>
+    <form class="gate-card" id="gateForm" novalidate>
+        <img class="gate-logo" src="assets/img/icon.svg" alt="" width="48" height="48">
+        <h1 id="gateTitle">Welcome back</h1>
+        <p class="gate-sub" id="gateSub">Sign in to chat with your friends and jump into a game.</p>
+        <button type="button" class="btn btn-google" id="googleBtn">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+            Continue with Google
+        </button>
+        <div class="gate-or"><span>or use email</span></div>
+        <label class="field" id="gateNameField" hidden>
+            <span>Username</span>
+            <input id="gateName" autocomplete="nickname" maxlength="24">
+        </label>
+        <label class="field">
+            <span>Email</span>
+            <input id="gateEmail" type="email" autocomplete="email" required>
+        </label>
+        <label class="field">
+            <span>Password</span>
+            <input id="gatePass" type="password" autocomplete="current-password" required minlength="6">
+        </label>
+        <button type="button" class="link-btn gate-forgot" id="gateForgot">Forgot your password?</button>
+        <p class="gate-error" id="gateError" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="gateSubmit">Sign in</button>
+        <p class="gate-switch"><span id="gateSwitchText">New here?</span> <button type="button" class="link-btn" id="gateSwitch">Create an account</button></p>
+    </form>
+</div>
+
+<!-- ── Loading ─────────────────────────────────────────── -->
+<div id="boot" class="boot">
+    <img src="assets/img/icon.svg" alt="" width="56" height="56">
+    <p>Loading Game Hub…</p>
+</div>
+
+<!-- ── App ─────────────────────────────────────────────── -->
+<div id="app" class="app" hidden>
+    <nav class="rail" aria-label="Servers">
+        <button class="rail-btn rail-home is-active" id="railHome" data-tip="Direct messages" aria-label="Direct messages">
+            <span class="rail-pill"></span>
+            <span class="rail-face"><img src="assets/img/icon.svg" alt="" width="30" height="30"></span>
+            <span class="rail-badge" id="railHomeBadge" hidden></span>
+        </button>
+        <div class="rail-sep"></div>
+        <div class="rail-list" id="railServers"></div>
+        <button class="rail-btn rail-add" id="railAdd" data-tip="Add a server" aria-label="Add a server">
+            <span class="rail-face">＋</span>
+        </button>
+        <button class="rail-btn rail-games" id="railGames" data-tip="Game library" aria-label="Game library">
+            <span class="rail-face">🎲</span>
+        </button>
+    </nav>
+
+    <aside class="side" id="side">
+        <header class="side-head" id="sideHead"></header>
+        <div class="side-body" id="sideBody"></div>
+        <div class="lounge-bar" id="loungeBar" hidden></div>
+        <div class="me-bar" id="meBar">
+            <button class="me-who" id="meWho" aria-label="Your status">
+                <span class="me-av" id="meAv"></span>
+                <span class="me-text">
+                    <span class="me-name" id="meName"></span>
+                    <span class="me-status" id="meStatus">Online</span>
+                </span>
+            </button>
+            <button class="icon-btn" id="meSound" data-tip="Mute sounds" aria-label="Mute sounds">
+                <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M11 5 6 9H3v6h3l5 4V5zm4.5 3.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2l1.4-1.4zm2.8-2.8a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8l1.4-1.4z"/></svg>
+            </button>
+            <button class="icon-btn" id="meSettings" data-tip="Settings" aria-label="Settings">
+                <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+            </button>
+        </div>
+    </aside>
+
+    <main class="main" id="main">
+        <header class="main-head" id="mainHead">
+            <button class="icon-btn only-mobile" id="openSide" aria-label="Open channels">
+                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+            </button>
+            <div class="main-title" id="mainTitle"></div>
+            <div class="main-actions" id="mainActions"></div>
+        </header>
+        <div class="main-body" id="mainBody">
+            <section class="view" id="viewChat" hidden>
+                <div class="chat-col">
+                    <div class="msgs" id="msgs" tabindex="-1" aria-live="polite"></div>
+                    <button class="jump-new" id="jumpNew" hidden>Jump to present</button>
+                    <div class="composer-wrap">
+                        <div class="typing" id="typing" aria-live="polite"></div>
+                        <div class="reply-bar" id="replyBar" hidden></div>
+                        <div class="mention-pop" id="mentionPop" hidden></div>
+                        <div class="composer" id="composer">
+                            <button class="icon-btn comp-btn" id="compGame" data-tip="Start an activity" aria-label="Start an activity">
+                                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.1 1.5L14 15.5h-4L8 17.5A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9H8zm8 1a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>
+                            </button>
+                            <textarea id="input" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>
+                            <button class="icon-btn comp-btn" id="compEmoji" data-tip="Emoji" aria-label="Emoji">
+                                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-3.5 6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 18a5.5 5.5 0 0 1-5-3.2h10A5.5 5.5 0 0 1 12 18z"/></svg>
+                            </button>
+                        </div>
+                        <div class="comp-meta"><span id="charCount"></span></div>
+                    </div>
+                </div>
+            </section>
+            <section class="view" id="viewFriends" hidden></section>
+            <section class="view" id="viewLounge" hidden></section>
+            <section class="view" id="viewEmpty" hidden></section>
+        </div>
+    </main>
+
+    <aside class="members" id="members" hidden></aside>
+
+    <section class="dock" id="dock" hidden aria-label="Activity">
+        <div class="dock-grip" id="dockGrip" aria-hidden="true"></div>
+        <header class="dock-head">
+            <span class="dock-game" id="dockGame"></span>
+            <span class="dock-room" id="dockRoom"></span>
+            <div class="dock-actions">
+                <button class="icon-btn" id="dockShare" data-tip="Post invite in chat" aria-label="Post invite in chat">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1z"/></svg>
+                </button>
+                <button class="icon-btn" id="dockExpand" data-tip="Focus game" aria-label="Focus game">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>
+                </button>
+                <button class="icon-btn" id="dockPop" data-tip="Open in new tab" aria-label="Open in new tab">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>
+                </button>
+                <button class="icon-btn danger" id="dockClose" data-tip="Leave activity" aria-label="Leave activity">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg>
+                </button>
+            </div>
+        </header>
+        <iframe id="dockFrame" title="Activity" allow="autoplay; clipboard-write; fullscreen"></iframe>
+    </section>
+
+    <div class="scrim" id="scrim" hidden></div>
+</div>
+
+<div id="layer"></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script type="module" src="/_preview/seed-hub.js"></script>
+<script type="module" src="/assets/js/main.js"></script>
+</body>
+</html>

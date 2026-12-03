@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>DiceUp</title>
+<meta name="description" content="Roll, buy up the board, build hotels and trade your way to the last fortune standing.">
+<link rel="icon" href="../../assets/img/diceup-icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="diceup.css">
+<script>if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('is-embedded');</script>
+</head>
+<body>
+<div id="root" class="root">
+    <div class="loading" id="loading"><div class="die-spin"><i></i><i></i><i></i><i></i><i></i></div><p>Loading DiceUp…</p></div>
+</div>
+<div id="overlay"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

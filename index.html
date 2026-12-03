@@ -1,891 +1,176 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8718398889826506"
-         crossorigin="anonymous"></script>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Game Hub</title>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
-
-        * { box-sizing: border-box; }
-        html { scroll-behavior: smooth; }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            margin: 0;
-            background: #12181f;
-            color: #e8e3d5;
-            min-height: 100vh;
-            position: relative;
-            overflow-x: hidden;
-        }
-
-        .font-display { font-family: 'Fraunces', serif; font-optical-sizing: auto; }
-        .font-mono { font-family: 'JetBrains Mono', monospace; }
-
-        /* ── Ambient backdrop: a faint felt-table glow behind the hero, ──
-           ── nothing louder than that.                                  ── */
-        .table-glow {
-            position: absolute;
-            top: -220px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 1100px;
-            height: 560px;
-            background: radial-gradient(ellipse at center, rgba(91,122,153,0.16) 0%, rgba(124,106,245,0.08) 45%, transparent 72%);
-            pointer-events: none;
-            z-index: 0;
-        }
-
-        :focus-visible {
-            outline: 2px solid #7c6af5;
-            outline-offset: 2px;
-        }
-
-        input {
-            width: 100%;
-            background: #0d1319;
-            border: 1px solid #263140;
-            border-radius: 10px;
-            padding: 11px 14px;
-            color: #e8e3d5;
-            font-size: 14px;
-            font-family: 'Inter', sans-serif;
-            transition: border-color 0.15s;
-        }
-        input::placeholder { color: #56606d; }
-        input:focus { outline: none; border-color: #7c6af5; }
-
-        button { font-family: 'Inter', sans-serif; }
-
-        /* ── NAV ── */
-        .top-nav {
-            position: relative;
-            z-index: 10;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 20px 28px;
-            border-bottom: 1px solid rgba(232,227,213,0.08);
-        }
-        .brand-mark {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .brand-glyph {
-            width: 34px; height: 34px;
-            border-radius: 9px;
-            background: linear-gradient(145deg, #7c6af5, #5b41d4);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 16px;
-            box-shadow: 0 4px 14px rgba(124,106,245,0.25);
-            flex-shrink: 0;
-        }
-        .brand-name {
-            font-family: 'Fraunces', serif;
-            font-weight: 700;
-            font-size: 19px;
-            letter-spacing: -0.01em;
-            color: #f5f1e8;
-        }
-
-        /* ── Profile bar ── */
-        #profileBar {
-            display: flex;
-            align-items: center;
-            gap: 9px;
-            padding: 5px 14px 5px 5px;
-            border-radius: 99px;
-            background: #1a2530;
-            border: 1px solid #263140;
-            cursor: pointer;
-            transition: border-color 0.2s, background 0.2s;
-        }
-        #profileBar:hover { border-color: #3a4859; background: #1f2c39; }
-        .avatar-circle {
-            width: 28px; height: 28px;
-            border-radius: 50%;
-            background: #263140;
-            border: 1px solid #3a4859;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 14px;
-            flex-shrink: 0;
-            background-size: cover;
-            background-position: center;
-            color: #8a94a3;
-            font-weight: 700;
-        }
-        .avatar-circle.lg { width: 46px; height: 46px; font-size: 22px; }
-
-        .avatar-pick-btn {
-            width: 38px; height: 38px;
-            border-radius: 10px;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 18px;
-            border: 2px solid #263140;
-            background: #0d1319;
-            cursor: pointer;
-            transition: border-color 0.15s, background 0.15s;
-        }
-        .avatar-pick-btn:hover { border-color: #56606d; }
-        .avatar-pick-btn.selected { border-color: #7c6af5; background: rgba(124,106,245,0.12); }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            padding: 11px 18px;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 14px;
-            border: none;
-            cursor: pointer;
-            transition: background 0.15s, border-color 0.15s, transform 0.1s;
-        }
-        .btn:active { transform: scale(0.98); }
-        .btn-brass { background: #7c6af5; color: #0d0a2e; }
-        .btn-brass:hover { background: #9585f8; }
-        .btn-slate { background: #263140; color: #e8e3d5; border: 1px solid #3a4859; }
-        .btn-slate:hover { background: #2d3a4a; }
-        .btn-ghost { background: transparent; color: #9aa5b3; border: 1px solid #263140; }
-        .btn-ghost:hover { background: #1a2530; color: #e8e3d5; }
-
-        .is-hidden { display: none !important; }
-
-        /* ── HERO ── */
-        .hero {
-            position: relative;
-            z-index: 1;
-            text-align: center;
-            padding: 88px 24px 56px;
-        }
-        .hero-eyebrow {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12px;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-            color: #7c6af5;
-            margin-bottom: 18px;
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .hero-eyebrow::before, .hero-eyebrow::after {
-            content: '';
-            width: 24px; height: 1px;
-            background: rgba(124,106,245,0.5);
-        }
-        .hero h1 {
-            font-family: 'Fraunces', serif;
-            font-weight: 900;
-            font-size: clamp(2.6rem, 6vw, 4.2rem);
-            letter-spacing: -0.02em;
-            line-height: 1.02;
-            color: #f5f1e8;
-            margin: 0 0 16px;
-        }
-        .hero h1 em {
-            font-style: italic;
-            font-weight: 500;
-            color: #7c6af5;
-        }
-        .hero p {
-            color: #9aa5b3;
-            font-size: 17px;
-            max-width: 460px;
-            margin: 0 auto;
-            line-height: 1.6;
-        }
-
-        /* ── TILES — styled like game cards, corner index instead of ── */
-        /* ── numbered badges, since these are two "cards on the table" ── */
-        .tile-grid {
-            position: relative;
-            z-index: 1;
-            max-width: 880px;
-            margin: 0 auto;
-            padding: 8px 24px 100px;
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 22px;
-        }
-        @media (max-width: 720px) {
-            .tile-grid { grid-template-columns: 1fr; }
-        }
-
-        .game-card {
-            position: relative;
-            background: #1a2530;
-            border: 1px solid #263140;
-            border-radius: 18px;
-            padding: 34px 30px 30px;
-            text-decoration: none;
-            display: block;
-            overflow: hidden;
-            transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
-        }
-        .game-card::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(160deg, rgba(255,255,255,0.03), transparent 40%);
-            pointer-events: none;
-        }
-        .game-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 24px 48px rgba(0,0,0,0.35);
-        }
-        .game-card.suit-brass:hover { border-color: #7c6af5; box-shadow: 0 24px 48px rgba(124,106,245,0.14); }
-        .game-card.suit-slate:hover { border-color: #5b7a99; box-shadow: 0 24px 48px rgba(91,122,153,0.16); }
-        .game-card.suit-emerald:hover { border-color: #10b981; /* Premium Emerald Green */
-         box-shadow: 0 24px 48px rgba(16, 185, 129, 0.16); 
-}
-        .card-index {
-            position: absolute;
-            top: 18px; right: 20px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 11px;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-            opacity: 0.55;
-        }
-        .suit-brass .card-index { color: #7c6af5; }
-        .suit-slate .card-index { color: #5b7a99; }
-        .suit-emerald .card-index { color: #10b981;}
-
-        .card-glyph { font-size: 2.1rem; margin-bottom: 18px; display: block; }
-
-        .card-title {
-            font-family: 'Fraunces', serif;
-            font-weight: 700;
-            font-size: 1.5rem;
-            color: #f5f1e8;
-            margin: 0 0 4px;
-        }
-        .card-tag {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 10.5px;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            padding: 3px 9px;
-            border-radius: 5px;
-            display: inline-block;
-            margin-bottom: 14px;
-        }
-        .suit-brass .card-tag { background: rgba(124,106,245,0.15); color: #9585f8; }
-        .suit-slate .card-tag { background: rgba(91,122,153,0.18); color: #8fb0cc; }
-        .suit-emerald .card-tag { 
-    background: rgb(252, 255, 48); 
-    color: #751e1e; 
-}
-
-        .card-desc {
-            color: #9aa5b3;
-            font-size: 14px;
-            line-height: 1.6;
-            margin: 0 0 22px;
-        }
-        .card-cta {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            font-weight: 700;
-            font-size: 13.5px;
-        }
-        .suit-brass .card-cta { color: #7c6af5; }
-        .suit-slate .card-cta { color: #7fa3c4; }
-        .suit-emerald .card-cta { color: #10b981;}
-        .card-cta .arrow { transition: transform 0.2s; }
-        .game-card:hover .card-cta .arrow { transform: translateX(3px); }
-
-        .card-placeholder {
-            grid-column: 1 / -1;
-            border: 1px dashed #263140;
-            border-radius: 18px;
-            padding: 26px;
-            text-align: center;
-        }
-        .card-placeholder p {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12px;
-            letter-spacing: 0.06em;
-            color: #45505e;
-            margin: 0;
-        }
-
-        /* ── Modal shell (auth + profile edit) ── */
-        .modal-backdrop {
-            position: fixed; inset: 0;
-            background: rgba(10,14,19,0.82);
-            backdrop-filter: blur(5px);
-            z-index: 50;
-            display: flex; align-items: center; justify-content: center;
-            padding: 1rem;
-        }
-        .modal-box {
-            background: #1a2530;
-            border: 1px solid #263140;
-            border-radius: 18px;
-            width: 100%; max-width: 380px;
-            padding: 30px;
-        }
-        .modal-box h2 {
-            font-family: 'Fraunces', serif;
-            font-weight: 700;
-        }
-
-        footer.site-footer {
-            position: relative;
-            z-index: 1;
-            text-align: center;
-            padding: 26px 24px 34px;
-            color: #45505e;
-            font-size: 12.5px;
-            font-family: 'JetBrains Mono', monospace;
-            letter-spacing: 0.02em;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Game Hub</title>
+<meta name="description" content="Chat with friends, hang out in lounges and play Dutch and DiceUp together.">
+<meta name="theme-color" content="#2c2070">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<script>
+    // Apply saved look before first paint so there is no flash of the wrong theme.
+    try {
+        const t = localStorage.getItem('hub.theme');
+        if (t) document.documentElement.dataset.theme = t;
+        const a = localStorage.getItem('hub.accent');
+        if (a) document.documentElement.style.setProperty('--accent', a);
+        if (localStorage.getItem('hub.compact') === '1') document.documentElement.classList.add('compact');
+        const fs = localStorage.getItem('hub.fontScale');
+        if (fs) document.documentElement.style.setProperty('--font-scale', fs);
+    } catch (e) {}
+</script>
 </head>
 <body>
 
-    <div class="table-glow"></div>
+<!-- ── Sign in ─────────────────────────────────────────── -->
+<div id="gate" class="gate" hidden>
+    <div class="gate-art" aria-hidden="true">
+        <img src="assets/img/gate-scene.svg" alt="">
+    </div>
+    <form class="gate-card" id="gateForm" novalidate>
+        <img class="gate-logo" src="assets/img/icon.svg" alt="" width="48" height="48">
+        <h1 id="gateTitle">Welcome back</h1>
+        <p class="gate-sub" id="gateSub">Sign in to chat with your friends and jump into a game.</p>
+        <button type="button" class="btn btn-google" id="googleBtn">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+            Continue with Google
+        </button>
+        <div class="gate-or"><span>or use email</span></div>
+        <label class="field" id="gateNameField" hidden>
+            <span>Username</span>
+            <input id="gateName" autocomplete="nickname" maxlength="24">
+        </label>
+        <label class="field">
+            <span>Email</span>
+            <input id="gateEmail" type="email" autocomplete="email" required>
+        </label>
+        <label class="field">
+            <span>Password</span>
+            <input id="gatePass" type="password" autocomplete="current-password" required minlength="6">
+        </label>
+        <button type="button" class="link-btn gate-forgot" id="gateForgot">Forgot your password?</button>
+        <p class="gate-error" id="gateError" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="gateSubmit">Sign in</button>
+        <p class="gate-switch"><span id="gateSwitchText">New here?</span> <button type="button" class="link-btn" id="gateSwitch">Create an account</button></p>
+    </form>
+</div>
 
-    <!-- ── NAV ── -->
-    <nav class="top-nav">
-        <div class="brand-mark">
-            <span class="brand-glyph">🃏</span>
-            <span class="brand-name">Game Hub</span>
-        </div>
-        <div class="flex items-center gap-3">
-            <button id="profileBar" class="is-hidden">
-                <div id="profileBarAvatar" class="avatar-circle">?</div>
-                <span id="profileBarName" class="text-sm font-semibold text-[#e8e3d5] max-w-[110px] truncate"></span>
-            </button>
-            <div id="authArea" class="flex items-center gap-3"></div>
-        </div>
+<!-- ── Loading ─────────────────────────────────────────── -->
+<div id="boot" class="boot">
+    <img src="assets/img/icon.svg" alt="" width="56" height="56">
+    <p>Loading Game Hub…</p>
+</div>
+
+<!-- ── App ─────────────────────────────────────────────── -->
+<div id="app" class="app" hidden>
+    <nav class="rail" aria-label="Servers">
+        <button class="rail-btn rail-home is-active" id="railHome" data-tip="Direct messages" aria-label="Direct messages">
+            <span class="rail-pill"></span>
+            <span class="rail-face"><img src="assets/img/icon.svg" alt="" width="30" height="30"></span>
+            <span class="rail-badge" id="railHomeBadge" hidden></span>
+        </button>
+        <div class="rail-sep"></div>
+        <div class="rail-list" id="railServers"></div>
+        <button class="rail-btn rail-add" id="railAdd" data-tip="Add a server" aria-label="Add a server">
+            <span class="rail-face">＋</span>
+        </button>
+        <button class="rail-btn rail-games" id="railGames" data-tip="Game library" aria-label="Game library">
+            <span class="rail-face">🎲</span>
+        </button>
     </nav>
 
-    <!-- ── HERO ── -->
-    <header class="hero">
-        <span class="hero-eyebrow">Pull up a chair</span>
-        <h1>Welcome back to<br><em>the table.</em></h1>
-        <p>Your games and your people, in one place. Pick something below to get started.</p>
-    </header>
+    <aside class="side" id="side">
+        <header class="side-head" id="sideHead"></header>
+        <div class="side-body" id="sideBody"></div>
+        <div class="lounge-bar" id="loungeBar" hidden></div>
+        <div class="me-bar" id="meBar">
+            <button class="me-who" id="meWho" aria-label="Your status">
+                <span class="me-av" id="meAv"></span>
+                <span class="me-text">
+                    <span class="me-name" id="meName"></span>
+                    <span class="me-status" id="meStatus">Online</span>
+                </span>
+            </button>
+            <button class="icon-btn" id="meSound" data-tip="Mute sounds" aria-label="Mute sounds">
+                <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M11 5 6 9H3v6h3l5 4V5zm4.5 3.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2l1.4-1.4zm2.8-2.8a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8l1.4-1.4z"/></svg>
+            </button>
+            <button class="icon-btn" id="meSettings" data-tip="Settings" aria-label="Settings">
+                <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+            </button>
+        </div>
+    </aside>
 
-    <!-- ── TILES ── -->
-    <main class="tile-grid">
-        <a class="game-card suit-brass" href="dutch.html">
-            <span class="card-index">Game</span>
-            <span class="card-glyph">🃏</span>
-            <h2 class="card-title">Dutch</h2>
-            <span class="card-tag">Card Game</span>
-            <p class="card-desc">The classic card game. Create a room, invite friends, and play Dutch together.</p>
-            <div class="card-cta">Play now <span class="arrow">→</span></div>
-        </a>
-
-        <a class="game-card suit-slate" href="chat.html">
-            <span class="card-index">Chat</span>
-            <span class="card-glyph">🗨️</span>
-            <h2 class="card-title">Chat</h2>
-            <span class="card-tag">Servers &amp; DMs</span>
-            <p class="card-desc">Servers and direct messages, built right into the site. Join a server with friends or message any player directly.</p>
-            <div class="card-cta">Open chat <span class="arrow">→</span></div>
-        </a>
-
-        <a class="game-card suit-emerald" href="page1.html">
-    <span class="card-index">Game</span>
-    <span class="card-glyph">🎩</span>
-    <h2 class="card-title">Diceup - Beta</h2>
-    <span class="card-tag">⚠️BETA</span>
-    <p class="card-desc">The classic property trading game. Buy, sell, and scheme your way to bankruptcy or fortune.</p>
-    <div class="card-cta">Play now <span class="arrow">→</span></div>
-</a>
-        <div class="card-placeholder">
-            <p>MORE ON THE WAY</p>
+    <main class="main" id="main">
+        <header class="main-head" id="mainHead">
+            <button class="icon-btn only-mobile" id="openSide" aria-label="Open channels">
+                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+            </button>
+            <div class="main-title" id="mainTitle"></div>
+            <div class="main-actions" id="mainActions"></div>
+        </header>
+        <div class="main-body" id="mainBody">
+            <section class="view" id="viewChat" hidden>
+                <div class="chat-col">
+                    <div class="msgs" id="msgs" tabindex="-1" aria-live="polite"></div>
+                    <button class="jump-new" id="jumpNew" hidden>Jump to present</button>
+                    <div class="composer-wrap">
+                        <div class="typing" id="typing" aria-live="polite"></div>
+                        <div class="reply-bar" id="replyBar" hidden></div>
+                        <div class="mention-pop" id="mentionPop" hidden></div>
+                        <div class="composer" id="composer">
+                            <button class="icon-btn comp-btn" id="compGame" data-tip="Start an activity" aria-label="Start an activity">
+                                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.1 1.5L14 15.5h-4L8 17.5A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9H8zm8 1a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>
+                            </button>
+                            <textarea id="input" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>
+                            <button class="icon-btn comp-btn" id="compEmoji" data-tip="Emoji" aria-label="Emoji">
+                                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-3.5 6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 18a5.5 5.5 0 0 1-5-3.2h10A5.5 5.5 0 0 1 12 18z"/></svg>
+                            </button>
+                        </div>
+                        <div class="comp-meta"><span id="charCount"></span></div>
+                    </div>
+                </div>
+            </section>
+            <section class="view" id="viewFriends" hidden></section>
+            <section class="view" id="viewLounge" hidden></section>
+            <section class="view" id="viewEmpty" hidden></section>
         </div>
     </main>
 
-    <footer class="site-footer">Game Hub — built for the table, not the timeline.</footer>
+    <aside class="members" id="members" hidden></aside>
 
-    <!-- ── AUTH MODAL ── -->
-    <div id="authModal" class="modal-backdrop is-hidden">
-        <div class="modal-box space-y-5">
-            <h2 class="text-2xl font-bold text-[#f5f1e8]">Sign in</h2>
-            <p class="text-[#9aa5b3] text-sm">You need an account to play and chat.</p>
-
-            <div id="authError" class="is-hidden text-rose-400 text-sm bg-rose-900/30 border border-rose-800 rounded-lg px-3 py-2"></div>
-
-            <div class="space-y-3">
-                <input type="email" id="authEmail" placeholder="Email" autocomplete="email" />
-                <input type="password" id="authPassword" placeholder="Password" autocomplete="current-password" />
+    <section class="dock" id="dock" hidden aria-label="Activity">
+        <div class="dock-grip" id="dockGrip" aria-hidden="true"></div>
+        <header class="dock-head">
+            <span class="dock-game" id="dockGame"></span>
+            <span class="dock-room" id="dockRoom"></span>
+            <div class="dock-actions">
+                <button class="icon-btn" id="dockShare" data-tip="Post invite in chat" aria-label="Post invite in chat">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1z"/></svg>
+                </button>
+                <button class="icon-btn" id="dockExpand" data-tip="Focus game" aria-label="Focus game">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>
+                </button>
+                <button class="icon-btn" id="dockPop" data-tip="Open in new tab" aria-label="Open in new tab">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>
+                </button>
+                <button class="icon-btn danger" id="dockClose" data-tip="Leave activity" aria-label="Leave activity">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg>
+                </button>
             </div>
+        </header>
+        <iframe id="dockFrame" title="Activity" allow="autoplay; clipboard-write; fullscreen"></iframe>
+    </section>
 
-            <div class="flex gap-3">
-                <button id="signInBtn" class="btn btn-brass flex-1">Sign In</button>
-                <button id="signUpBtn" class="btn btn-slate flex-1">Sign Up</button>
-            </div>
+    <div class="scrim" id="scrim" hidden></div>
+</div>
 
-            <button id="googleBtn" class="btn btn-ghost w-full">
-                <svg width="16" height="16" viewBox="0 0 48 48">
-                    <path fill="#4285F4" d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 11.8 2 2 11.8 2 24s9.8 22 22 22c11 0 21-8 21-21 0-1.4-.1-2.7-.5-4z"/>
-                </svg>
-                Continue with Google
-            </button>
+<div id="layer"></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
 
-            <button id="cancelAuthBtn" class="w-full py-2 text-[#56606d] hover:text-[#9aa5b3] text-sm transition bg-transparent border-none cursor-pointer">Cancel</button>
-        </div>
-    </div>
-
-    <!-- ── EDIT PROFILE MODAL ── -->
-    <!-- Reads/writes the same users/{uid} Firestore doc that Dutch and Chat
-         use, so a nickname/avatar change here shows up there too, and
-         vice versa — kept live via onSnapshot -->
-    <div id="profileEditModal" class="modal-backdrop is-hidden">
-        <div class="modal-box space-y-5" style="max-height:90vh;overflow-y:auto;">
-            <div class="flex items-center justify-between">
-                <h2 class="text-2xl font-bold text-[#f5f1e8]">Edit Profile</h2>
-                <button id="closeProfileEditBtn" class="text-[#56606d] hover:text-[#e8e3d5] text-xl font-bold w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#0d1319] transition bg-transparent border-none cursor-pointer">✕</button>
-            </div>
-            <p class="text-[#9aa5b3] text-sm -mt-3">Your nickname and avatar are shared across every game in the hub.</p>
-
-            <div class="space-y-1.5">
-                <label class="block text-left text-xs font-bold text-[#9aa5b3] uppercase tracking-wider">Display Name</label>
-                <input type="text" id="profileNameInput" placeholder="Enter display name..." maxlength="24" />
-            </div>
-
-            <div class="space-y-1.5">
-                <label class="block text-left text-xs font-bold text-[#9aa5b3] uppercase tracking-wider">Avatar</label>
-                <div id="profileAvatarGrid" class="grid grid-cols-6 gap-2"></div>
-                <p class="text-left text-[11px] text-[#56606d]">Pick an icon, or clear it to use your Google photo instead.</p>
-                <button id="profileClearAvatarBtn" class="text-left text-[11px] text-[#7c6af5] hover:text-[#9585f8] transition underline bg-transparent border-none cursor-pointer">Use Google photo instead</button>
-            </div>
-
-            <button id="profileSaveBtn" class="btn btn-brass w-full">Save Changes</button>
-            <p id="profileSavedHint" class="is-hidden text-center text-xs text-emerald-400">✓ Profile updated — synced everywhere</p>
-
-            <div id="addPasswordSection" class="is-hidden pt-2" style="border-top:1px solid #232d38;">
-                <button id="openAddPasswordBtn" class="text-left text-xs text-[#7c6af5] hover:text-[#9585f8] transition underline bg-transparent border-none cursor-pointer">🔐 Add a password to this account</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Add password modal — lets a Google-signed-in user link an
-         email/password credential to the SAME account/uid, so they can
-         also sign in with email afterward. -->
-    <div id="addPasswordModal" class="modal-backdrop is-hidden">
-        <div class="modal-box space-y-5">
-            <div class="flex items-center justify-between">
-                <h2 class="text-2xl font-bold text-[#f5f1e8]">Add a Password</h2>
-                <button id="closeAddPasswordBtn" class="text-[#56606d] hover:text-[#e8e3d5] text-xl font-bold w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#0d1319] transition bg-transparent border-none cursor-pointer">✕</button>
-            </div>
-            <p class="text-[#9aa5b3] text-sm -mt-3">You signed up with Google. Add a password so you can also sign in with your email — same account, same profile either way.</p>
-
-            <div class="space-y-1.5">
-                <label class="block text-left text-xs font-bold text-[#9aa5b3] uppercase tracking-wider">Email</label>
-                <input type="email" id="addPasswordEmailInput" disabled style="opacity:0.7;" />
-            </div>
-            <div class="space-y-1.5">
-                <label class="block text-left text-xs font-bold text-[#9aa5b3] uppercase tracking-wider">New Password</label>
-                <input type="password" id="addPasswordInput" placeholder="••••••••" autocomplete="new-password" />
-                <p class="text-left text-[11px] text-[#56606d]">At least 6 characters.</p>
-            </div>
-            <div class="space-y-1.5">
-                <label class="block text-left text-xs font-bold text-[#9aa5b3] uppercase tracking-wider">Confirm Password</label>
-                <input type="password" id="addPasswordConfirmInput" placeholder="••••••••" autocomplete="new-password" />
-            </div>
-
-            <p id="addPasswordError" class="is-hidden text-left text-xs text-rose-400 bg-rose-950/40 border border-rose-900 rounded-lg px-3 py-2"></p>
-            <p id="addPasswordSuccess" class="is-hidden text-left text-xs text-emerald-400 bg-emerald-950/40 border border-emerald-900 rounded-lg px-3 py-2"></p>
-
-            <button id="addPasswordSubmitBtn" class="btn btn-brass w-full">Add Password</button>
-        </div>
-    </div>
-
-    <!-- ── FIREBASE + LOGIC ── -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import {
-            getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot
-        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-        import {
-            getAuth, GoogleAuthProvider, signInWithPopup,
-            signOut, onAuthStateChanged,
-            createUserWithEmailAndPassword, signInWithEmailAndPassword,
-            linkWithCredential, EmailAuthProvider
-        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-
-        // ─────────────────────────────────────────────
-        // Firebase init
-        // ─────────────────────────────────────────────
-        const firebaseConfig = {
-            apiKey: "AIzaSyDTIz9LcVxLwJ4l5keMeSSAoCh2oTSWg9E",
-            authDomain: "dutch-card-game-60d1c.firebaseapp.com",
-            projectId: "dutch-card-game-60d1c",
-            storageBucket: "dutch-card-game-60d1c.firebasestorage.app",
-            messagingSenderId: "91699670709",
-            appId: "1:91699670709:web:230f57e39f8f55128398fc",
-            databaseURL: "https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app"
-        };
-
-        const app  = initializeApp(firebaseConfig);
-        const db   = getFirestore(app);
-        const auth = getAuth(app);
-        const googleProvider = new GoogleAuthProvider();
-
-        let currentUser    = null;
-        let currentProfile = null;
-        let profileUnsub   = null;
-        let pendingAvatarChoice = undefined; // undefined = unchanged, null = cleared to Google photo, string = chosen emoji
-        // Holds a Google credential that couldn't sign in directly because
-        // the email already has a password account under a different uid.
-        // Linked onto that account once they sign in with their password.
-        let pendingLinkCredential = null;
-
-        const AVATAR_PRESETS = ['🐱', '🐶', '🦊', '🐻', '🐼', '🦁', '🐸', '🐵', '🦉', '🐯', '🐧', '🦄', '🃏', '🎲', '👑', '🔥', '⭐', '🌙'];
-
-        // ─────────────────────────────────────────────
-        // DOM refs
-        // ─────────────────────────────────────────────
-        const authModal    = document.getElementById('authModal');
-        const authError    = document.getElementById('authError');
-        const authEmail    = document.getElementById('authEmail');
-        const authPassword = document.getElementById('authPassword');
-
-        const profileBar       = document.getElementById('profileBar');
-        const profileEditModal = document.getElementById('profileEditModal');
-        const profileNameInput = document.getElementById('profileNameInput');
-        const profileAvatarGrid = document.getElementById('profileAvatarGrid');
-        const profileSavedHint  = document.getElementById('profileSavedHint');
-
-        // ─────────────────────────────────────────────
-        // Visibility helpers (avoid Tailwind CDN race)
-        // ─────────────────────────────────────────────
-        const show = el => el.classList.remove('is-hidden');
-        const hide = el => el.classList.add('is-hidden');
-
-        // ─────────────────────────────────────────────
-        // Auth modal
-        // ─────────────────────────────────────────────
-        function openAuthModal() {
-            authEmail.value    = '';
-            authPassword.value = '';
-            hide(authError);
-            show(authModal);
-            setTimeout(() => authEmail.focus(), 50);
-        }
-        function closeAuthModal() { hide(authModal); pendingLinkCredential = null; }
-
-        authModal.addEventListener('click', e => { if (e.target === authModal) closeAuthModal(); });
-        document.getElementById('cancelAuthBtn').addEventListener('click', closeAuthModal);
-
-        document.getElementById('signInBtn').addEventListener('click', async () => {
-            const email = authEmail.value.trim();
-            const pass  = authPassword.value;
-            if (!email || !pass) { showAuthError('Please enter your email and password.'); return; }
-            try {
-                const cred = await signInWithEmailAndPassword(auth, email, pass);
-                if (pendingLinkCredential) {
-                    try {
-                        await linkWithCredential(cred.user, pendingLinkCredential);
-                    } catch (linkErr) {
-                        console.warn('Google link after password sign-in failed:', linkErr.code || linkErr);
-                    } finally {
-                        pendingLinkCredential = null;
-                    }
-                }
-                closeAuthModal();
-            } catch(e) { showAuthError(e.message); }
-        });
-
-        document.getElementById('signUpBtn').addEventListener('click', async () => {
-            const email = authEmail.value.trim();
-            const pass  = authPassword.value;
-            if (!email || !pass) { showAuthError('Please enter an email and password.'); return; }
-            try {
-                await createUserWithEmailAndPassword(auth, email, pass);
-                closeAuthModal();
-            } catch(e) { showAuthError(e.message); }
-        });
-
-        document.getElementById('googleBtn').addEventListener('click', async () => {
-            try {
-                await signInWithPopup(auth, googleProvider);
-                closeAuthModal();
-            } catch(e) {
-                const code = (e.message || '').match(/auth\/[\w-]+/)?.[0];
-                if (code === 'auth/account-exists-with-different-credential') {
-                    // Same email already has a password account under a
-                    // different uid — hold the Google credential and have
-                    // them sign in with their password to link it, instead
-                    // of silently landing on a second blank-profile account.
-                    pendingLinkCredential = GoogleAuthProvider.credentialFromError(e);
-                    openAuthModal();
-                    authEmail.value = e.customData?.email || '';
-                    authError.textContent = "This email already has a password on this account. Sign in below to link Google sign-in to it — afterward either method works.";
-                    show(authError);
-                } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-                    showAuthError(e.message);
-                }
-            }
-        });
-
-        authPassword.addEventListener('keydown', e => {
-            if (e.key === 'Enter') document.getElementById('signInBtn').click();
-        });
-
-        function showAuthError(rawMsg) {
-            const map = {
-                'auth/invalid-email':        'Please enter a valid email address.',
-                'auth/user-not-found':        'No account found with that email.',
-                'auth/wrong-password':        'Incorrect password — please try again.',
-                'auth/invalid-credential':    'Incorrect email or password.',
-                'auth/email-already-in-use':  'An account with that email already exists.',
-                'auth/weak-password':         'Password must be at least 6 characters.',
-                'auth/too-many-requests':     'Too many attempts — please wait and try again.',
-                'auth/popup-closed-by-user':   null,
-                'auth/cancelled-popup-request': null,
-            };
-            const code = (rawMsg || '').match(/auth\/[\w-]+/)?.[0] || '';
-            const msg  = code in map ? map[code] : 'Something went wrong — please try again.';
-            if (msg === null) return;
-            authError.textContent = msg;
-            show(authError);
-        }
-
-        // ─────────────────────────────────────────────
-        // Auth state listener
-        // ─────────────────────────────────────────────
-        onAuthStateChanged(auth, user => {
-            currentUser = user;
-            renderNavAuthArea(user);
-            if (user) {
-                closeAuthModal();
-                subscribeToProfile(user);
-                show(profileBar);
-            } else {
-                if (profileUnsub) { profileUnsub(); profileUnsub = null; }
-                currentProfile = null;
-                hide(profileBar);
-            }
-        });
-
-        function renderNavAuthArea(user) {
-            const area = document.getElementById('authArea');
-            if (user) {
-                area.innerHTML = `<button id="signOutNavBtn" class="btn btn-ghost">Sign out</button>`;
-                document.getElementById('signOutNavBtn').addEventListener('click', () => signOut(auth));
-            } else {
-                area.innerHTML = `<button id="openModalNavBtn" class="btn btn-slate">Sign in</button>`;
-                document.getElementById('openModalNavBtn').addEventListener('click', openAuthModal);
-            }
-        }
-
-        // ─────────────────────────────────────────────
-        // Profile (shared users/{uid} doc — same one Dutch and Chat use)
-        // ─────────────────────────────────────────────
-        function renderAvatarInto(el, photoURL, avatarEmoji) {
-            if (!el) return;
-            if (avatarEmoji) {
-                el.textContent = avatarEmoji;
-                el.style.backgroundImage = '';
-            } else if (photoURL) {
-                el.textContent = '';
-                el.style.backgroundImage = `url('${photoURL}')`;
-            } else {
-                el.textContent = '?';
-                el.style.backgroundImage = '';
-            }
-        }
-
-        function defaultStats() {
-            return { gamesPlayed: 0, gamesWon: 0, totalScore: 0, bestScore: null, totalRounds: 0, xp: 0 };
-        }
-
-        // Subscribes live to users/{uid} so a nickname/avatar change made in
-        // Dutch or Chat (or any other game sharing this doc) reflects here
-        // instantly, and vice versa. Creates the doc on first sign-in.
-        async function subscribeToProfile(user, retryCount = 0) {
-            if (profileUnsub) { profileUnsub(); profileUnsub = null; }
-            const ref = doc(db, 'users', user.uid);
-
-            try {
-                const snap = await getDoc(ref);
-                if (!snap.exists()) {
-                    await setDoc(ref, {
-                        displayName: user.displayName || '',
-                        email: user.email || '',
-                        photoURL: user.photoURL || '',
-                        username: user.displayName || (user.email ? user.email.split('@')[0] : 'Player'),
-                        avatarEmoji: null,
-                        stats: defaultStats(),
-                        // Token economy — shared with Dutch/Monopoly via the
-                        // same users/{uid} doc and Firestore rules. This was
-                        // previously missing here, so an account whose very
-                        // first sign-in happened on this page never got its
-                        // starting tokens. New accounts get 3 free hosts;
-                        // bypassTokens is Console-only.
-                        tokens: 3,
-                        bypassTokens: false,
-                        lastAdGrant: null
-                    });
-                }
-            } catch (err) {
-                // Right after createUserWithEmailAndPassword, the ID token's
-                // claims can take a moment to propagate, so this can
-                // occasionally hit a transient permission-denied even
-                // though the user IS signed in. Retry with backoff rather
-                // than silently leaving the account without a doc.
-                console.warn('subscribeToProfile failed (attempt', retryCount + 1, '):', err);
-                if (retryCount < 3) {
-                    setTimeout(() => subscribeToProfile(user, retryCount + 1), 800 * (retryCount + 1));
-                }
-                return;
-            }
-
-            profileUnsub = onSnapshot(ref, s => {
-                if (!s.exists()) return;
-                currentProfile = s.data();
-                const name = currentProfile.username || currentUser.displayName || 'Player';
-                const avatarEmoji = currentProfile.avatarEmoji || null;
-                const photo = currentUser.photoURL || '';
-                renderAvatarInto(document.getElementById('profileBarAvatar'), photo, avatarEmoji);
-                document.getElementById('profileBarName').textContent = name;
-            });
-        }
-
-        profileBar.addEventListener('click', openProfileEditModal);
-
-        function openProfileEditModal() {
-            pendingAvatarChoice = undefined;
-            profileNameInput.value = currentProfile?.username || currentUser?.displayName || '';
-            renderProfileAvatarGrid();
-            hide(profileSavedHint);
-            // Only offer "Add password" to accounts without an existing
-            // password credential linked (i.e. signed in via Google).
-            const hasPasswordProvider = currentUser?.providerData?.some(p => p.providerId === 'password');
-            document.getElementById('addPasswordSection')?.classList.toggle('is-hidden', !!hasPasswordProvider);
-            show(profileEditModal);
-            setTimeout(() => profileNameInput.focus(), 50);
-        }
-        function closeProfileEditModal() { hide(profileEditModal); }
-
-        document.getElementById('closeProfileEditBtn').addEventListener('click', closeProfileEditModal);
-        profileEditModal.addEventListener('click', e => { if (e.target === profileEditModal) closeProfileEditModal(); });
-
-        function renderProfileAvatarGrid() {
-            const currentChoice = pendingAvatarChoice !== undefined ? pendingAvatarChoice : (currentProfile?.avatarEmoji || null);
-            profileAvatarGrid.innerHTML = AVATAR_PRESETS.map(emoji => {
-                const selected = emoji === currentChoice;
-                return `<button type="button" data-emoji="${emoji}" class="avatar-pick-btn${selected ? ' selected' : ''}">${emoji}</button>`;
-            }).join('');
-            profileAvatarGrid.querySelectorAll('.avatar-pick-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    pendingAvatarChoice = btn.dataset.emoji;
-                    renderProfileAvatarGrid();
-                });
-            });
-        }
-
-        document.getElementById('profileClearAvatarBtn').addEventListener('click', () => {
-            pendingAvatarChoice = null;
-            renderProfileAvatarGrid();
-        });
-
-        document.getElementById('profileSaveBtn').addEventListener('click', async () => {
-            if (!currentUser) return;
-            const newUsername = profileNameInput.value.trim() || currentProfile?.username || 'Player';
-            const newAvatarEmoji = pendingAvatarChoice !== undefined ? pendingAvatarChoice : (currentProfile?.avatarEmoji || null);
-
-            await updateDoc(doc(db, 'users', currentUser.uid), {
-                username: newUsername,
-                avatarEmoji: newAvatarEmoji
-            });
-
-            try {
-                await setDoc(doc(db, 'leaderboard', currentUser.uid), {
-                    displayName: newUsername,
-                    avatarEmoji: newAvatarEmoji,
-                    photoURL: currentProfile?.photoURL || null
-                }, { merge: true });
-            } catch (lbErr) {
-                console.warn('Could not sync leaderboard entry:', lbErr);
-            }
-
-            show(profileSavedHint);
-            setTimeout(() => {
-                hide(profileSavedHint);
-                closeProfileEditModal();
-            }, 900);
-        });
-
-        // ── Add Password (link email/password to an existing Google
-        // account — same uid, same profile either way afterward) ──
-        const addPasswordModal = document.getElementById('addPasswordModal');
-        function openAddPasswordModal() {
-            document.getElementById('addPasswordEmailInput').value = currentUser?.email || '';
-            document.getElementById('addPasswordInput').value = '';
-            document.getElementById('addPasswordConfirmInput').value = '';
-            hide(document.getElementById('addPasswordError'));
-            hide(document.getElementById('addPasswordSuccess'));
-            show(addPasswordModal);
-        }
-        function closeAddPasswordModal() { hide(addPasswordModal); }
-
-        document.getElementById('openAddPasswordBtn')?.addEventListener('click', openAddPasswordModal);
-        document.getElementById('closeAddPasswordBtn').addEventListener('click', closeAddPasswordModal);
-        addPasswordModal.addEventListener('click', e => { if (e.target === addPasswordModal) closeAddPasswordModal(); });
-
-        document.getElementById('addPasswordSubmitBtn').addEventListener('click', async () => {
-            const errEl = document.getElementById('addPasswordError');
-            const successEl = document.getElementById('addPasswordSuccess');
-            hide(errEl);
-            hide(successEl);
-            if (!currentUser) { closeAddPasswordModal(); return; }
-
-            const email = currentUser.email;
-            const password = document.getElementById('addPasswordInput').value;
-            const confirm = document.getElementById('addPasswordConfirmInput').value;
-
-            const showErr = (msg) => { errEl.textContent = msg; show(errEl); };
-
-            if (!email) { showErr("Your account doesn't have an email on file."); return; }
-            if (!password || password.length < 6) { showErr('Password should be at least 6 characters.'); return; }
-            if (password !== confirm) { showErr("Passwords don't match."); return; }
-
-            const btn = document.getElementById('addPasswordSubmitBtn');
-            btn.disabled = true;
-            const originalLabel = btn.textContent;
-            btn.textContent = 'Adding...';
-            try {
-                const credential = EmailAuthProvider.credential(email, password);
-                await linkWithCredential(currentUser, credential);
-                document.getElementById('addPasswordSection')?.classList.add('is-hidden');
-                successEl.textContent = 'Password added! You can now sign in with either Google or your email and this password.';
-                show(successEl);
-                setTimeout(closeAddPasswordModal, 2000);
-            } catch (err) {
-                const code = err && err.code;
-                if (code === 'auth/provider-already-linked') showErr('This account already has a password set.');
-                else if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') showErr('Another account is already using this email/password combination.');
-                else if (code === 'auth/weak-password') showErr('Password should be at least 6 characters.');
-                else if (code === 'auth/requires-recent-login') showErr('For security, please sign out and back in with Google, then try again.');
-                else showErr("Couldn't add password — please try again.");
-            } finally {
-                btn.disabled = false;
-                btn.textContent = originalLabel;
-            }
-        });
-        document.getElementById('addPasswordInput').addEventListener('keydown', e => {
-            if (e.key === 'Enter') document.getElementById('addPasswordConfirmInput').focus();
-        });
-        document.getElementById('addPasswordConfirmInput').addEventListener('keydown', e => {
-            if (e.key === 'Enter') document.getElementById('addPasswordSubmitBtn').click();
-        });
-    </script>
+<script type="module" src="assets/js/main.js"></script>
 </body>
 </html>

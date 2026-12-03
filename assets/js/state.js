@@ -1,0 +1,84 @@
+// Shared app state. Modules read and write S directly and call
+// emit('name') so other parts can redraw.
+
+export const S = {
+    user: null,            // Firebase auth user
+    me: null,              // users/{uid} doc data
+    servers: {},           // serverId -> pointer {name, icon, color}
+    serverDocs: {},        // serverId -> full server doc (members etc.) for open/loaded servers
+    dms: {},               // dmId -> pointer {otherUid, otherName, ...}
+    friends: {},           // otherUid -> {state, name, since}
+    profiles: {},          // uid -> live users/{uid} subset
+    presence: {},          // uid -> {s, act, since}
+    channels: {},          // channelId -> data (active server only)
+    ctx: null,             // {type:'home'|'friends'|'dm'|'server'|'library', id, channelId}
+    lastMsg: {},           // ctxKey -> ms of newest message
+    read: {},              // ctxKey -> ms read up to (local)
+    mentions: {},          // ctxKey -> count of unread mentions
+    lounge: null,          // {serverId, channelId} the lounge I am in
+    lounges: {},           // serverId -> {channelId -> {uid -> person}}
+    loungeActs: {},        // serverId -> {channelId -> activity}
+    activity: null,        // {game, code, status, ctx, launchedFrom}
+    prefs: {
+        sound: true,
+        desktop: false,
+        collapsed: {},
+        mutedServers: {}
+    }
+};
+
+const listeners = {};
+export function on(evt, fn) { (listeners[evt] ||= []).push(fn); }
+export function emit(evt, data) { (listeners[evt] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(evt, e); } }); }
+
+export const ctxKey = (c) => {
+    if (!c) return null;
+    if (c.type === 'dm') return `d_${c.id}`;
+    if (c.type === 'server' && c.channelId) return `s_${c.id}_${c.channelId}`;
+    return null;
+};
+
+export function loadPrefs(uid) {
+    try {
+        const raw = localStorage.getItem(`hub.prefs.${uid}`);
+        if (raw) Object.assign(S.prefs, JSON.parse(raw));
+        const rd = localStorage.getItem(`hub.read.${uid}`);
+        if (rd) S.read = JSON.parse(rd) || {};
+    } catch {}
+}
+export function savePrefs() {
+    if (!S.user) return;
+    try { localStorage.setItem(`hub.prefs.${S.user.uid}`, JSON.stringify(S.prefs)); } catch {}
+}
+let readSaveT = null;
+export function markRead(key, ms = Date.now()) {
+    if (!key) return;
+    if ((S.read[key] || 0) >= ms && !S.mentions[key]) return;
+    S.read[key] = Math.max(S.read[key] || 0, ms);
+    delete S.mentions[key];
+    clearTimeout(readSaveT);
+    readSaveT = setTimeout(() => {
+        try { localStorage.setItem(`hub.read.${S.user?.uid}`, JSON.stringify(S.read)); } catch {}
+    }, 300);
+    emit('unread');
+}
+export function isUnread(key) {
+    if (!key) return false;
+    const last = S.lastMsg[key] || 0;
+    return last > (S.read[key] || 0);
+}
+
+// Display info for any uid: live profile first, then whatever copies we have.
+export function who(uid, fallback = {}) {
+    if (uid === S.user?.uid && S.me) return { uid, ...S.me, username: S.me.username || 'Player' };
+    const p = S.profiles[uid];
+    if (p) return { uid, ...fallback, ...p, username: p.username || fallback.username || fallback.name || 'Player' };
+    return { uid, username: fallback.username || fallback.name || 'Player', ...fallback };
+}
+
+export function statusOf(uid) {
+    const p = S.presence[uid];
+    if (!p) return 'offline';
+    if (p.s === 'idle' || p.s === 'dnd') return p.s;
+    return 'online';
+}

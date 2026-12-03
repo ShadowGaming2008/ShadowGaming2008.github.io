@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 180">
+  <ellipse cx="140" cy="164" rx="104" ry="9" fill="#1d1530" opacity=".15"/>
+  <rect x="58" y="72" width="164" height="86" rx="16" fill="#1d1530" transform="translate(0 5)"/>
+  <rect x="58" y="72" width="164" height="86" rx="16" fill="#fff6e3" stroke="#1d1530" stroke-width="5"/>
+  <rect x="104" y="92" width="72" height="18" rx="9" fill="#ffecc7" stroke="#1d1530" stroke-width="3.5"/>
+  <rect x="88" y="120" width="104" height="18" rx="9" fill="#ffecc7" stroke="#1d1530" stroke-width="3.5"/>
+  <g>
+    <rect x="84" y="50" width="48" height="34" rx="16" fill="#49b6ff" stroke="#1d1530" stroke-width="4.5"/>
+    <circle cx="108" cy="38" r="17" fill="#f2b48a" stroke="#1d1530" stroke-width="4.5"/>
+    <path d="M92 34 C94 18 122 16 124 34 C116 26 102 26 92 34 Z" fill="#1d1530"/>
+  </g>
+  <g>
+    <rect x="148" y="50" width="48" height="34" rx="16" fill="#ffecc7" stroke="#1d1530" stroke-width="4.5" stroke-dasharray="8 7"/>
+    <circle cx="172" cy="38" r="17" fill="#ffecc7" stroke="#1d1530" stroke-width="4.5" stroke-dasharray="8 7"/>
+    <text x="172" y="46" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial Black, sans-serif" font-weight="900" font-size="22" fill="#7d7391">?</text>
+  </g>
+  <path d="M232 40 C234 30 236 28 246 26 C236 24 234 22 232 12 C230 22 228 24 218 26 C228 28 230 30 232 40 Z" fill="#ffc933" stroke="#1d1530" stroke-width="3.5" stroke-linejoin="round"/>
+</svg>

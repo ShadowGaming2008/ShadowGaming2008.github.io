@@ -1,0 +1,77 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "presence": {
+      "$code": {
+        ".read": true,
+        "$pid": {
+          ".write": "auth == null || auth.uid == $pid || !data.exists()"
+        }
+      }
+    },
+
+    "chatPresence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+
+    "typing": {
+      "$ctx": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid",
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+
+    "lastMsg": {
+      ".read": "auth != null",
+      "$kind": {
+        "$id": {
+          ".write": "auth != null",
+          "$cid": {
+            ".validate": "newData.hasChildren(['t', 'by']) && newData.child('by').val() == auth.uid"
+          },
+          "t": { ".validate": "newData.isNumber()" },
+          "by": { ".validate": "newData.val() == auth.uid" }
+        }
+      }
+    },
+
+    "inbox": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".indexOn": ["t"],
+        "$item": {
+          ".write": "auth != null && (auth.uid == $uid || (!data.exists() && newData.child('from').val() == auth.uid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['k', 'from', 'text', 't']) && newData.child('text').isString() && newData.child('text').val().length <= 300)"
+        }
+      }
+    },
+
+    "lounges": {
+      "$sid": {
+        ".read": "auth != null",
+        "$cid": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid"
+          }
+        }
+      }
+    },
+
+    "loungeAct": {
+      "$sid": {
+        ".read": "auth != null",
+        "$cid": {
+          ".write": "auth != null && (!data.exists() || data.child('host').val() == auth.uid || !newData.exists() || newData.child('host').val() == auth.uid)"
+        }
+      }
+    }
+  }
+}
