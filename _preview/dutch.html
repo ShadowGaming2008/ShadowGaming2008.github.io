@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base href="/">
+<script type="importmap">{"imports":{"https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js":"/_preview/fb-app.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js":"/_preview/fb-firestore.js?v=2","https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js":"/_preview/fb-auth-dutch.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js":"/_preview/fb-database.js"}}</script>
+<script type="module" src="/_preview/seed-dutch.js?v=2"></script>
+    <script>if (new URLSearchParams(location.search).get('embed') === '1' || window.parent !== window) document.documentElement.classList.add('is-embedded');</script>
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0c1524">
+    <title>Dutch - The Card Game</title>
+    <link rel="icon" href="assets/img/dutch-icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&family=Young+Serif&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/dutch.css">
+</head>
+<body>
+
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5zM4 20.5A2.5 2.5 0 016.5 18H20v3H6.5A2.5 2.5 0 014 20.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8.5 20h7M10 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+        <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-share" viewBox="0 0 24 24"><path d="M18 3a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-cards" viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 6.5l-1.2.4a1.5 1.5 0 00-1 1.9l3.4 11a1.5 1.5 0 001.9 1l6-1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 6l12 12" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14.5a6.5 6.5 0 013.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V5a1 1 0 011-1h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="currentColor"/></symbol>
+        <symbol id="i-google" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.1 8 3l5.7-5.7C34.6 6 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 16 18.9 13 24 13c3.1 0 5.8 1.1 8 3l5.7-5.7C34.6 6 29.6 4 24 4c-7.6 0-14.1 4.3-17.7 10.7z"/><path fill="#4CAF50" d="M24 44c5.5 0 10.4-1.8 14.1-5l-6.5-5.5c-2 1.4-4.6 2.3-7.6 2.3-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.8 39.6 16.3 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.3-4.1 5.7l6.5 5.5C41.5 36 44 30.5 44 24c0-1.3-.1-2.7-.4-3.5z"/></symbol>
+    </svg>
+
+    <header class="topbar">
+        <div class="tb-left">
+            <a href="./index.html" target="_top" id="backHomeLink" class="tb-back" title="Back to Game Hub"><svg><use href="#i-back"/></svg><span class="tb-label">Hub</span></a>
+            <span class="tb-sep tb-sep-home"></span>
+            <span class="tb-mark"><b>Dutch</b><span class="tb-room" id="tbRoomCode"></span></span>
+        </div>
+        <div class="tb-right">
+            <button id="optionsBtn" class="icon-btn" title="Table options" aria-label="Table options" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-dots"/></svg></button>
+            <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+            <button id="rulesBtn" class="icon-btn" title="How to play" aria-label="How to play"><svg><use href="#i-book"/></svg></button>
+            <button id="leaderboardBtn" class="icon-btn" title="Leaderboard" aria-label="Leaderboard"><svg><use href="#i-trophy"/></svg></button>
+            <span class="tb-sep"></span>
+            <span id="tokenBalanceDisplay" class="hidden token-chip" title="Tokens: spend 1 to host a table"></span>
+            <button id="watchAdBtn" class="hidden btn btn-quiet btn-sm" title="Watch a short ad to earn 1 token">+1 token</button>
+            <button id="headerSignInBtn" class="btn btn-quiet btn-sm">Sign in</button>
+            <button id="headerAccountBtn" class="hidden tb-account" aria-label="Account">
+                <div id="headerAvatar" class="avatar"></div>
+                <span id="headerAccountName" class="tb-account-name"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Table options -->
+    <div id="optionsMenu" class="hidden menu" role="menu">
+        <button id="optShareBtn" class="menu-item" role="menuitem"><svg><use href="#i-share"/></svg>Share invite</button>
+        <button id="optFullscreenBtn" class="menu-item" role="menuitem"><svg><use href="#i-expand"/></svg><span id="optFullscreenLabel">Full screen</span></button>
+        <button id="optTipsBtn" class="menu-item" role="menuitem"><svg><use href="#i-bulb"/></svg><span id="optTipsLabel">Hide tips</span></button>
+        <button id="vote-kick-btn" class="menu-item" role="menuitem"><svg><use href="#i-ban"/></svg>Vote to kick a player</button>
+        <hr>
+        <button id="optLeaveBtn" class="menu-item is-danger" role="menuitem"><svg><use href="#i-out"/></svg>Leave table</button>
+    </div>
+
+    <!-- Account menu -->
+    <div id="accountDropdown" class="hidden menu">
+        <div class="menu-head">
+            <div id="dropdownAvatar" class="avatar avatar-lg"></div>
+            <div style="min-width:0">
+                <div id="dropdownName" class="menu-name"></div>
+                <div id="dropdownEmail" class="menu-sub"></div>
+            </div>
+        </div>
+        <button id="openMyStatsBtn" class="menu-item"><svg><use href="#i-chart"/></svg>My stats</button>
+        <button id="openSkinsBtn" class="menu-item"><svg><use href="#i-cards"/></svg>Card backs</button>
+        <button id="openEditProfileBtn" class="menu-item"><svg><use href="#i-pen"/></svg>Edit profile</button>
+        <button id="addPasswordBtn" class="menu-item hidden"><svg><use href="#i-key"/></svg>Add a password</button>
+        <button id="headerSignOutBtn" class="menu-item is-danger"><svg><use href="#i-out"/></svg>Sign out</button>
+    </div>
+
+    <!-- My stats -->
+    <div id="statsModal" class="hidden dlg-backdrop">
+        <div class="dlg" role="dialog" aria-labelledby="statsTitle">
+            <div class="dlg-head"><h3 id="statsTitle" class="dlg-title">My stats</h3><button id="closeStatsBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body">
+                <div id="statsSummaryGrid" class="stat-grid"></div>
+                <div id="statsLevelSection">
+                    <h4 class="dlg-section-title">Level and XP</h4>
+                    <div id="statsLevelCard" class="level-card"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card backs -->
+    <div id="skinsModal" class="hidden dlg-backdrop">
+        <div class="dlg dlg-wide" role="dialog" aria-labelledby="skinsTitle">
+            <div class="dlg-head"><h3 id="skinsTitle" class="dlg-title">Card backs</h3><button id="closeSkinsBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body">
+                <p class="dlg-text-sm" style="margin-bottom:14px">New backs unlock as you level up. Everyone at the table sees the one you pick.</p>
+                <div id="skinsGrid" class="skin-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit profile -->
+    <div id="editProfileModal" class="hidden dlg-backdrop">
+        <div class="dlg" role="dialog" aria-labelledby="editProfileTitle">
+            <div class="dlg-head"><h3 id="editProfileTitle" class="dlg-title">Edit profile</h3><button id="closeEditProfileBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body stack">
+                <div>
+                    <label class="field-label" for="editProfileUsernameInput">Display name</label>
+                    <input type="text" id="editProfileUsernameInput" placeholder="Your name at the table" maxlength="24" class="field">
+                </div>
+                <div>
+                    <span class="field-label">Avatar</span>
+                    <div id="avatarPickerGrid" class="avatar-grid"></div>
+                    <p class="hint">Pick an icon, or <button id="clearAvatarBtn" type="button" class="link-btn">use your Google photo</button>.</p>
+                </div>
+                <button id="saveEditProfileBtn" class="btn btn-brass btn-block btn-lg">Save changes</button>
+                <p id="editProfileSavedHint" class="hidden hint hint-ok" style="text-align:center">Profile saved</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Email sign in / sign up -->
+    <div id="emailAuthModal" class="hidden dlg-backdrop">
+        <div class="dlg" role="dialog" aria-labelledby="emailAuthTitle">
+            <div class="dlg-head"><h3 id="emailAuthTitle" class="dlg-title">Sign In</h3><button id="closeEmailAuthBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body stack">
+                <div>
+                    <label class="field-label" for="emailAuthEmailInput">Email</label>
+                    <input type="email" id="emailAuthEmailInput" placeholder="you@example.com" autocomplete="email" class="field">
+                </div>
+                <div>
+                    <label class="field-label" for="emailAuthPasswordInput">Password</label>
+                    <input type="password" id="emailAuthPasswordInput" placeholder="At least 6 characters" autocomplete="current-password" class="field">
+                </div>
+                <p id="emailAuthError" class="hidden note note-error"></p>
+                <button id="emailAuthSubmitBtn" class="btn btn-brass btn-block btn-lg">Sign In</button>
+                <div class="divider">or</div>
+                <button id="modalGoogleSignInBtn" class="btn btn-google btn-block"><svg width="18" height="18"><use href="#i-google"/></svg>Continue with Google</button>
+                <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                    <button id="emailAuthForgotBtn" class="link-btn">Forgot password?</button>
+                    <button id="emailAuthToggleModeBtn" class="link-btn is-muted">Need an account? <span class="underline">Sign up</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add a password to a Google account (same uid, so stats and tokens stay) -->
+    <div id="addPasswordModal" class="hidden dlg-backdrop">
+        <div class="dlg" role="dialog" aria-labelledby="addPasswordTitle">
+            <div class="dlg-head"><h3 id="addPasswordTitle" class="dlg-title">Add a password</h3><button id="closeAddPasswordBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body stack">
+                <p class="dlg-text-sm">You signed up with Google. Add a password to sign in with your email too. It's the same account either way.</p>
+                <div>
+                    <label class="field-label" for="addPasswordEmailInput">Email</label>
+                    <input type="email" id="addPasswordEmailInput" disabled class="field">
+                </div>
+                <div>
+                    <label class="field-label" for="addPasswordInput">New password</label>
+                    <input type="password" id="addPasswordInput" placeholder="At least 6 characters" autocomplete="new-password" class="field">
+                </div>
+                <div>
+                    <label class="field-label" for="addPasswordConfirmInput">Confirm password</label>
+                    <input type="password" id="addPasswordConfirmInput" autocomplete="new-password" class="field">
+                </div>
+                <p id="addPasswordError" class="hidden note note-error"></p>
+                <p id="addPasswordSuccess" class="hidden note note-ok"></p>
+                <button id="addPasswordSubmitBtn" class="btn btn-brass btn-block btn-lg">Add password</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="stage">
+
+        <!-- LANDING -->
+        <section id="screen-landing" class="screen-art">
+            <div class="art-panel">
+                <h1 class="wordmark">Dutch</h1>
+                <p class="wordmark-sub">Four cards face down, and you only get to see two. Swap, spy and snap your way to the lowest hand, then knock.</p>
+
+                <div class="stack">
+                    <div>
+                        <label class="field-label" for="usernameInput">Your name</label>
+                        <input type="text" id="usernameInput" placeholder="What should the table call you?" maxlength="24" class="field">
+                        <p id="usernameSaveHint" class="hidden hint hint-ok">Saved to your account</p>
+                    </div>
+                    <button id="createRoomBtn" class="btn btn-brass btn-block btn-lg" disabled>Start a table</button>
+                    <div class="divider">or join a friend</div>
+                    <div class="join-row">
+                        <input type="text" id="roomCodeInput" placeholder="CODE" maxlength="6" autocomplete="off" class="field field-code" aria-label="Table code">
+                        <button id="joinRoomBtn" class="btn btn-quiet" disabled>Join</button>
+                    </div>
+                </div>
+
+                <div class="divider"></div>
+                <div class="auth-block">
+                    <button id="landingSignInBtn" class="btn btn-google btn-block"><svg width="18" height="18"><use href="#i-google"/></svg>Sign in with Google to save stats</button>
+                    <button id="landingEmailSignInBtn" class="link-btn is-muted">or sign in with email</button>
+                    <div id="landingSignedInChip" class="hidden signed-chip" style="width:100%">
+                        <div id="landingAvatar" class="avatar"></div>
+                        <span id="landingSignedInName" class="signed-chip-name"></span>
+                        <span class="signed-chip-tag">Signed in</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="embeddedSignInPrompt" class="hidden screen-art">
+            <div class="art-panel embed-prompt">
+                <h1 class="wordmark" style="font-size:60px">Dutch</h1>
+                <p style="margin-top:14px">Sign in to the hub to play.</p>
+                <a href="./index.html" target="_top" class="btn btn-brass">Go to the hub</a>
+            </div>
+        </section>
+
+        <!-- LOBBY -->
+        <section id="screen-lobby" class="hidden lobby">
+            <div class="lobby-card">
+                <div class="ticket">
+                    <span class="ticket-label">Table code</span>
+                    <span id="lobbyCodeDisplay" class="ticket-code">----</span>
+                    <button id="copyCodeBtn" class="btn btn-quiet btn-sm ticket-copy" type="button"><svg width="15" height="15"><use href="#i-copy"/></svg>Copy code</button>
+                    <p class="ticket-foot">Friends join with this code from the Dutch home screen. Two to six players.</p>
+                </div>
+                <div class="lobby-main">
+                    <div>
+                        <h2 class="lobby-title">Waiting for players</h2>
+                        <p class="lobby-sub">Everyone readies up, then the host deals.</p>
+                    </div>
+                    <div id="lobbyPlayerList" class="seats"></div>
+                    <div class="lobby-actions">
+                        <button id="readyBtn" class="btn btn-ok btn-lg">I'm ready</button>
+                        <button id="startMatchBtn" class="hidden btn btn-brass btn-lg">Deal the cards</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- GAME -->
+        <section id="screen-game" class="hidden">
+            <div id="table-root" data-players="4">
+                <div class="seat-slot" id="seat-tl"></div>
+                <div class="seat-slot" id="seat-tc"></div>
+                <div class="seat-slot" id="seat-tr"></div>
+                <div class="seat-slot" id="seat-l"></div>
+                <div class="seat-slot" id="seat-r"></div>
+                <div class="seat-slot" id="seat-bl"></div>
+                <div class="seat-slot" id="seat-bc"></div>
+                <div class="seat-slot" id="seat-br"></div>
+
+                <aside id="notifPanel" aria-label="Notifications">
+                    <div class="np-head">
+                        <span class="np-tip"><svg aria-hidden="true"><use href="#i-bulb"/></svg>Tip</span>
+                        <div id="gameTurnBanner">Waiting...</div>
+                        <!-- Host-only safety valve, shown after a turn looks stuck for a while -->
+                        <button id="forceUnstickBtn" class="hidden btn btn-danger-quiet btn-xs" title="Use this if an ability or give-away can't be completed.">Force end turn</button>
+                        <button id="hideTipsBtn" class="np-close" type="button" aria-label="Hide tips" title="Hide tips"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+                    </div>
+                    <div class="coach">
+                        <div id="abilityPanel" class="hidden">
+                            <div id="abilityIcon" class="power-badge is-sm"></div>
+                            <div style="min-width:0">
+                                <div id="abilityTitle">Power</div>
+                                <div id="abilityDesc"></div>
+                                <div id="abilityStep"><i id="abilityStepDot1" class="step-dot is-on"></i><i id="abilityStepDot2" class="hidden step-dot"></i></div>
+                            </div>
+                        </div>
+                        <div id="actionInstruction">Select a deck or card to begin.</div>
+                    </div>
+                    <div id="log-entries" aria-live="polite"></div>
+                </aside>
+                <div id="cardTip" role="tooltip" hidden></div>
+
+                <div id="zone-center">
+                    <div class="board-island">
+                        <div class="pile">
+                            <div id="drawDeck" class="draw-deck-stack" role="button" tabindex="0" aria-label="Draw a card">
+                                <div class="deck-layer-3"></div>
+                                <div class="deck-layer-2"></div>
+                                <div class="deck-top"></div>
+                            </div>
+                            <span class="pile-label">Draw pile</span>
+                        </div>
+
+                        <div id="drawnCardArea">
+                            <div id="drawnCardDisplay"></div>
+                            <div class="drawn-actions">
+                                <button id="discardDrawnBtn" class="btn btn-violet btn-sm hidden">Use power</button>
+                                <button id="discardDrawnNoAbilityBtn" class="btn btn-quiet btn-sm hidden">Discard it</button>
+                            </div>
+                        </div>
+
+                        <div class="pile">
+                            <div id="discardPileWrapper" class="discard-stack">
+                                <div class="stack-shadow-2"></div>
+                                <div class="stack-shadow-1"></div>
+                                <div id="discardPile" class="stack-top is-empty">Empty</div>
+                            </div>
+                            <span class="pile-label">Discard</span>
+                        </div>
+                    </div>
+                    <button id="callDutchBtn" title="End the round: everyone else gets one last turn"><svg aria-hidden="true"><use href="#i-bell"/></svg>Call Dutch</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ROUND END -->
+        <section id="screen-roundend" class="hidden results">
+            <div class="results-card">
+                <h2 class="results-title">Cards up</h2>
+                <p id="roundEndSubtitle"></p>
+                <div id="roundEndScores"></div>
+                <div class="results-actions">
+                    <button id="nextRoundBtn" class="hidden btn btn-brass btn-lg">Deal next round</button>
+                    <button id="endGameBtn" class="hidden btn btn-quiet btn-lg">Back to lobby</button>
+                </div>
+                <p id="nextRoundWaitMsg" class="hidden">Waiting for the host to deal the next round.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Leaderboard -->
+    <div id="leaderboardModal" class="hidden dlg-backdrop">
+        <div class="dlg dlg-wide" role="dialog" aria-labelledby="lbTitle">
+            <div class="dlg-head"><h3 id="lbTitle" class="dlg-title">Leaderboard</h3><button id="closeLeaderboardBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div id="leaderboardContent" class="lb-list"><p class="empty-state">Loading...</p></div>
+            <div class="dlg-foot">Signed-in players, ranked by wins</div>
+        </div>
+    </div>
+
+    <!-- Rules -->
+    <div id="rulesModal" class="hidden dlg-backdrop">
+        <div class="dlg dlg-wide" role="dialog" aria-labelledby="rulesTitle">
+            <div class="dlg-head"><h3 id="rulesTitle" class="dlg-title">How to play Dutch</h3><button id="closeRulesBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body rules">
+                <h4>The goal</h4>
+                <p>Finish the round with the lowest total in your hand. You never see most of your cards, so remember what you peek at.</p>
+                <h4>Start of a round</h4>
+                <p>You get four cards face down. Hold to peek at cards 3 and 4, once each. After that you only see a card again if a power lets you.</p>
+                <h4>Your turn</h4>
+                <p>Draw from the pile or take the top discard. Swap it with one of your cards, or discard it. Discarding a 7 to K straight from the draw pile lets you use its power.</p>
+                <h4>Powers</h4>
+                <div class="rule-rows">
+                    <div class="rule-row"><span class="mini-face">7 8</span>Peek at one of your own cards</div>
+                    <div class="rule-row"><span class="mini-face">9 10</span>Peek at an opponent's card</div>
+                    <div class="rule-row"><span class="mini-face">J Q</span>Black only: blind swap one of yours with an opponent's</div>
+                    <div class="rule-row"><span class="mini-face">K</span>Black only: peek at two cards, then swap if you like</div>
+                </div>
+                <h4>Card values</h4>
+                <div class="rule-rows">
+                    <div class="rule-row"><span class="mini-face">A</span>Ace<span class="val">1</span></div>
+                    <div class="rule-row"><span class="mini-face">2-10</span>Number cards<span class="val">Face value</span></div>
+                    <div class="rule-row"><span class="mini-face">J Q K</span>Jacks, queens, black kings<span class="val">10</span></div>
+                    <div class="rule-row"><span class="mini-face is-red">K&#9829;</span>Red kings<span class="val is-good">&minus;2</span></div>
+                    <div class="rule-row"><span class="mini-face is-joker">&#9733;</span>Jokers<span class="val is-good">0</span></div>
+                </div>
+                <h4>Snapping</h4>
+                <p>Whenever a card lands on the discard pile, anyone can snap a card of the same rank onto it, from any hand, at any time. Only one snap per discard. Snap the wrong card and you take a penalty card. Snap an opponent's card and you give them one of yours.</p>
+                <h4>Calling Dutch</h4>
+                <p>At the start of your turn, knock to call Dutch. Everyone else gets one last full turn, there's a short last chance to snap, then all cards go face up. If your hand is empty on your turn, you draw a card, look at it and keep it.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settingsModal" class="hidden dlg-backdrop">
+        <div class="dlg" role="dialog" aria-labelledby="settingsTitle">
+            <div class="dlg-head"><h3 id="settingsTitle" class="dlg-title">Settings</h3><button id="settingsCloseBtn" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+            <div class="dlg-body">
+                <div class="set-row">
+                    <div class="set-top"><span class="set-name">Music</span><span style="display:flex;align-items:center;gap:10px"><span id="musicVolLabel" class="set-val">50%</span><button id="musicToggleBtn" class="toggle-btn">On</button></span></div>
+                    <input id="musicVolSlider" type="range" min="0" max="100" value="50" aria-label="Music volume">
+                </div>
+                <div class="set-row">
+                    <div class="set-top"><span class="set-name">Sound effects</span><span style="display:flex;align-items:center;gap:10px"><span id="sfxVolLabel" class="set-val">80%</span><button id="sfxToggleBtn" class="toggle-btn">On</button></span></div>
+                    <input id="sfxVolSlider" type="range" min="0" max="100" value="80" aria-label="Sound effects volume">
+                </div>
+                <div class="set-row">
+                    <div class="set-top"><span class="set-name">How long messages stay</span><span id="notifyDurationLabel" class="set-val">4.5s</span></div>
+                    <input id="notifyDurationSlider" type="range" min="1500" max="10000" step="500" value="4500" aria-label="Message duration">
+                    <p class="hint">Applies to pop-up messages like snap results and turn events.</p>
+                </div>
+                <p class="hint" style="text-align:center;margin-top:20px">Saved automatically on this device.</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="rotatePrompt" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
+        <div class="rotate-card">
+            <svg viewBox="0 0 96 96" aria-hidden="true">
+                <rect x="30" y="10" width="36" height="72" rx="8" fill="#e4eaf5"/>
+                <rect x="35" y="18" width="26" height="50" rx="3" fill="#18407c"/>
+                <rect x="40" y="30" width="7" height="10" rx="1.5" fill="#f7f8fc"/>
+                <rect x="49" y="30" width="7" height="10" rx="1.5" fill="#f7f8fc"/>
+                <circle cx="48" cy="75" r="2.6" fill="#ff7a1a"/>
+            </svg>
+            <h2 id="rotateTitle">Turn your phone sideways</h2>
+            <p>The table needs room for everyone's cards. Rotate to landscape to keep playing.</p>
+            <button id="rotateFullscreenBtn" class="btn btn-brass btn-block">Go fullscreen</button>
+        </div>
+    </div>
+    <div id="toastContainer" aria-live="polite"></div>
+
+    <!-- Party chat -->
+    <div id="chat-launcher" role="button" tabindex="0" title="Party chat" aria-label="Party chat">
+        <svg><use href="#i-chat"/></svg>
+        <span class="launcher-label">Party chat</span>
+        <span class="launcher-badge" id="chat-badge"></span>
+    </div>
+    <div id="party-chat-panel" class="chat-collapsed">
+        <div id="chat-main-col">
+            <div class="chat-header" id="chat-toggle">
+                <div class="chat-header-left"><span class="chat-hash">#</span><span class="chat-title">table-chat</span></div>
+                <div class="chat-header-actions">
+                    <button class="chat-header-btn is-active" id="chat-members-toggle" title="Show players" aria-label="Show players"><svg><use href="#i-users"/></svg></button>
+                    <button class="chat-header-btn" id="chat-close-btn" title="Minimise" aria-label="Minimise"><svg><use href="#i-minus"/></svg></button>
+                </div>
+            </div>
+            <div id="chat-messages">
+                <div id="chat-empty">No messages yet. Say hello to the table.</div>
+            </div>
+            <div id="chat-input-row">
+                <input id="chat-input" type="text" maxlength="200" placeholder="Message the table" autocomplete="off" />
+                <button id="chat-send-btn" title="Send" aria-label="Send"><svg><use href="#i-send"/></svg></button>
+            </div>
+        </div>
+        <div id="chat-members">
+            <div class="chat-members-heading" id="chat-members-heading">Players: 0</div>
+            <div id="chat-members-list"></div>
+        </div>
+    </div>
+
+    <!-- Big announcements -->
+    <div id="abilityFlash" class="hidden">
+        <div id="abilityFlashContent" class="flash-card">
+            <div id="abilityFlashIcon" class="power-badge"></div>
+            <div>
+                <div id="abilityFlashTitle"></div>
+                <div id="abilityFlashDesc"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+</body>
+</html>

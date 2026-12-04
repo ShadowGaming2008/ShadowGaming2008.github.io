@@ -7,6 +7,7 @@ import { promptBox } from './ui.js';
 import { GAMES, gameUrl, standaloneUrl, STATUS_LABEL } from './activities.js';
 import * as Chat from './chat.js';
 import { refreshPresence, go, profileCard } from './main.js';
+import { ic } from './icons.js';
 
 const appEl = () => $('#app');
 let postedFor = null;   // room code we already posted an invite for
@@ -255,8 +256,8 @@ function renderLoungeBar() {
     const sname = S.serverDocs[S.lounge.serverId]?.name || S.servers[S.lounge.serverId]?.name || '';
     bar.hidden = false;
     bar.innerHTML = `<div class="lb-text"><div class="lb-state"><span class="signal"><i></i><i></i><i></i></span>In a lounge</div><div class="lb-where" id="lbWhere">${esc(ch?.name || 'Game lounge')} / ${esc(sname)}</div></div>
-        <button class="icon-btn" id="lbGame" data-tip="Start a game" aria-label="Start a game" style="color:var(--brass)">🎲</button>
-        <button class="icon-btn danger" id="lbLeave" data-tip="Leave lounge" aria-label="Leave lounge"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-2h9V5h-9V3zm-1 5 1.4 1.4L8.8 11H16v2H8.8l1.6 1.6L9 16l-4-4 4-4z"/></svg></button>`;
+        <button class="icon-btn" id="lbGame" data-tip="Start a game" aria-label="Start a game" style="color:var(--online)">${ic('gamepad', 20)}</button>
+        <button class="icon-btn danger" id="lbLeave" data-tip="Leave lounge" aria-label="Leave lounge">${ic('leave', 18)}</button>`;
     $('#lbWhere').onclick = () => go({ type: 'server', id: S.lounge.serverId, channelId: S.lounge.channelId });
     $('#lbLeave').onclick = () => leaveLounge();
     $('#lbGame').onclick = () => go({ type: 'server', id: S.lounge.serverId, channelId: S.lounge.channelId });

@@ -9,7 +9,7 @@ export const GAMES = {
         url: 'dutch.html',
         art: 'assets/img/dutch-cover.svg',
         icon: 'assets/img/dutch-icon.svg',
-        emoji: '🃏',
+        glyph: 'cards',
         players: '2–6 players',
         length: '10–20 min',
         blurb: 'Remember your hidden cards, swap smart and call Dutch when your hand is the lowest.'
@@ -20,7 +20,7 @@ export const GAMES = {
         url: 'games/diceup/index.html',
         art: 'assets/img/diceup-cover.svg',
         icon: 'assets/img/diceup-icon.svg',
-        emoji: '🎲',
+        glyph: 'dice',
         players: '2–6 players',
         length: '30–60 min',
         blurb: 'Roll, buy up the board, build hotels and trade your way to the last fortune standing.'

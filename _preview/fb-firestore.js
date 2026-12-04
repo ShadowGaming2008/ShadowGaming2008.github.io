@@ -9,6 +9,7 @@ export class Timestamp {
   toMillis() { return this.seconds * 1000 + Math.floor(this.nanoseconds / 1e6); }
   toDate() { return new Date(this.toMillis()); }
   static now() { return fromMillis(Date.now()); }
+  static fromMillis(ms) { return fromMillis(ms); }
   static fromDate(d) { return fromMillis(d.getTime()); }
 }
 const fromMillis = ms => new Timestamp(Math.floor(ms/1000), (ms%1000)*1e6);
@@ -26,7 +27,7 @@ function applyMerge(old, values, merge = false) {
     if (val?.__op === 'arrayUnion' || val?.__op === 'arrayRemove') {
       const arr = Array.isArray(at[k]) ? at[k] : [];
       at[k] = val.__op === 'arrayUnion' ? [...arr, ...val.items.filter(x=>!arr.some(y=>JSON.stringify(y)===JSON.stringify(x)))].map(copy) : arr.filter(x=>!val.items.some(y=>JSON.stringify(y)===JSON.stringify(x)));
-    } else if (merge && val && typeof val === 'object' && !(val instanceof Timestamp)) at[k] = applyMerge(at[k] || {}, val, true);
+    } else if (merge && val && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Timestamp)) at[k] = applyMerge(at[k] || {}, val, true);
     else at[k] = copy(val);
   }
   return out;
@@ -74,5 +75,5 @@ export async function deleteDoc(ref) { docs.delete(ref.path);changed(); }
 export async function addDoc(ref, data) { const r={type:'doc',path:`${ref.path}/preview${++autoId}`,id:`preview${autoId}`};await setDoc(r,data);return r; }
 export async function runTransaction(db, fn) { const tx={get:getDoc,set:(r,d,o)=>{tx.ops.push(()=>setDoc(r,d,o));},update:(r,d)=>tx.ops.push(()=>updateDoc(r,d)),delete:r=>tx.ops.push(()=>deleteDoc(r)),ops:[]};const result=await fn(tx);for(const op of tx.ops)await op();return result; }
 export function writeBatch(db) { const ops=[];return {set:(r,d,o)=>{ops.push(()=>setDoc(r,d,o));return this;},update:(r,d)=>{ops.push(()=>updateDoc(r,d));return this;},delete:r=>{ops.push(()=>deleteDoc(r));return this;},commit:async()=>{for(const op of ops)await op();}}; }
-export function __seed(path,data) { docs.set(path,applyMerge(undefined,data)); }
+export function __seed(path,data) { docs.set(path,applyMerge(undefined,data)); changed(); }
 export function __clear() { docs.clear(); }

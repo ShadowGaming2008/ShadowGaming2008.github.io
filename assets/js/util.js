@@ -1,4 +1,5 @@
 // Small helpers shared by the app shell.
+import { glyph, glyphKey, AVATAR_GLYPHS } from './icons.js';
 
 export function esc(s) {
     return String(s == null ? '' : s)
@@ -93,9 +94,10 @@ export function hashColor(str) {
 export function avatar(p = {}, size = 40) {
     const name = p.username || p.name || 'Player';
     const bg = colorCss(p.profileColor) || hashColor(name);
-    const fs = Math.round(size * (p.avatarEmoji ? 0.52 : 0.42));
-    if (p.avatarEmoji) {
-        return `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(p.avatarEmoji)}</span>`;
+    const key = glyphKey(p.avatarEmoji);
+    const fs = Math.round(size * 0.42);
+    if (key) {
+        return `<span class="av" style="width:${size}px;height:${size}px;background:${bg};color:#fff;--glyph-ink:rgba(20,22,28,.62)">${glyph(key, Math.round(size * .68))}</span>`;
     }
     if (p.photoURL) {
         return `<span class="av" style="width:${size}px;height:${size}px;background:${bg} center/cover no-repeat url('${esc(p.photoURL)}')"></span>`;
@@ -227,8 +229,8 @@ export function levelFromXP(xp) {
     return level;
 }
 
-export const AVATARS = ['🐱', '🐶', '🦊', '🐻', '🐼', '🦁', '🐸', '🐵', '🦉', '🐯', '🐧', '🦄', '🃏', '🎲', '👑', '🔥', '⭐', '🌙'];
-export const ACCENTS = ['#7c6af5', '#4f7df0', '#2fb17a', '#e5484d', '#e8b04b', '#d94e9a', '#1ea7c9', '#f07a3c'];
+export const AVATARS = AVATAR_GLYPHS.map(k => `g:${k}`);
+export const ACCENTS = ['#5865f2', '#4f7df0', '#2fb17a', '#e5484d', '#e8b04b', '#d94e9a', '#1ea7c9', '#f07a3c'];
 export const QUICK_REACTIONS = ['👍', '😂', '❤️', '🔥', '😮', '😢', '🎉', '👀'];
 export const EMOJI_SET = {
     'Smileys': '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 💩 🤡 👻 👽 🤖'.split(' '),

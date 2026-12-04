@@ -12,6 +12,7 @@ import {
 import {
     getDatabase, ref, set, onDisconnect, onValue, remove, serverTimestamp as rtdbServerTimestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { glyph, glyphKey, AVATAR_GLYPHS } from './assets/js/icons.js';
 
 // ==========================================
 // FIREBASE CONFIGURATION
@@ -52,6 +53,13 @@ function stripLeadingEmoji(text) {
 }
 
 function showToast(message, type = 'info', duration = NOTIFY_MS) {
+    const tone0 = ['info', 'success', 'error', 'warning', 'ability'].includes(type) ? type : 'info';
+    const feed = document.getElementById('log-entries');
+    const gameOn = !document.getElementById('screen-game')?.classList.contains('hidden');
+    if (feed && gameOn && typeof appendToActivityLog === 'function') {
+        appendToActivityLog(message, `note note-${tone0}`);
+        return;
+    }
     const container = document.getElementById('toastContainer');
     const toast = document.createElement('div');
     const tone = ['info', 'success', 'error', 'warning', 'ability'].includes(type) ? type : 'info';
@@ -259,9 +267,9 @@ const CARD_SKINS = [
     { id: 'violet',   name: 'Violet Dusk',    level: 18, glyph: '✪', swatch: 'linear-gradient(135deg,#2e1065,#6d28d9,#1a0a38)' },
     { id: 'rosegold', name: 'Rose Gold',      level: 22, glyph: '✦', swatch: 'linear-gradient(135deg,#4c1d2e,#9f4a63,#2a0f18)' },
     { id: 'onyx',     name: 'Onyx Black',     level: 27, glyph: '◆', swatch: 'linear-gradient(135deg,#18181b,#09090b,#000000)' },
-    { id: 'inferno',  name: 'Inferno',        level: 32, glyph: '🔥', swatch: 'linear-gradient(135deg,#431407,#c2410c,#1f0a02)' },
+    { id: 'inferno',  name: 'Inferno',        level: 32, glyph: '', swatch: 'linear-gradient(135deg,#431407,#c2410c,#1f0a02)' },
     { id: 'gold',     name: 'Royal Gold',     level: 38, glyph: '♛', swatch: 'linear-gradient(135deg,#451a03,#92400e,#1c0a02)' },
-    { id: 'cosmic',   name: 'Cosmic Drift',   level: 45, glyph: '✨', swatch: 'linear-gradient(135deg,#1e0a3c,#581c87,#0c4a6e,#06141f)' },
+    { id: 'cosmic',   name: 'Cosmic Drift',   level: 45, glyph: '', swatch: 'linear-gradient(135deg,#1e0a3c,#581c87,#0c4a6e,#06141f)' },
 ];
 
 function getSkinById(id) {
@@ -292,7 +300,7 @@ function renderSkinsModal() {
         const isEquipped = equipped === skin.id;
         const swatch = skin.id === 'classic'
             ? `<div class="skin-swatch is-classic">`
-            : `<div class="skin-swatch" data-glyph="${skin.glyph}" style="background:${skin.swatch}">`;
+            : `<div class="skin-swatch skin-${skin.id}">`;
         return `
         <button data-skin="${skin.id}" class="skin-option-btn ${isEquipped ? 'is-equipped' : ''}" ${unlocked ? '' : 'disabled'}>
             ${swatch}${unlocked ? '' : '<span class="skin-lock"><svg><use href="#i-lock"/></svg></span>'}</div>
@@ -315,7 +323,7 @@ async function equipSkin(skinId) {
 
     currentProfile.equippedSkin = skinId;
     await updateDoc(doc(db, "users", currentUser.uid), { equippedSkin: skinId });
-    showToast(`🎴 Equipped "${skin.name}"!`, 'success', 2500);
+    showToast(`Equipped "${skin.name}"!`, 'success', 2500);
     renderSkinsModal();
 
     // If currently seated in an active room, update the live game doc too so
@@ -380,7 +388,7 @@ function calcXPGained(won, myScore, playerCount) {
 
 // Preset emoji avatars a signed-in user can pick instead of their Google
 // photo. Deliberately a mixed, casual set rather than any single theme.
-const AVATAR_PRESETS = ['🐱', '🐶', '🦊', '🐻', '🐼', '🦁', '🐸', '🐵', '🦉', '🐯', '🐧', '🦄', '🃏', '🎲', '👑', '🔥', '⭐', '🌙'];
+const AVATAR_PRESETS = AVATAR_GLYPHS.map(g => `g:${g}`);
 
 // Renders either a custom emoji avatar or a Google photo into a container
 // element (a plain div, not an <img> — emoji can't be an img src). Falls
@@ -388,9 +396,8 @@ const AVATAR_PRESETS = ['🐱', '🐶', '🦊', '🐻', '🐼', '🦁', '🐸', 
 function renderAvatarInto(elId, photoURL, avatarEmoji) {
     const el = document.getElementById(elId);
     if (!el) return;
-    if (avatarEmoji) {
-        el.innerHTML = '';
-        el.textContent = avatarEmoji;
+    if (avatarEmoji && glyphKey(avatarEmoji)) {
+        el.innerHTML = glyph(avatarEmoji, 20);
         el.style.backgroundImage = '';
     } else if (safeImageUrl(photoURL)) {
         el.textContent = '';
@@ -868,8 +875,88 @@ document.getElementById("headerSignOutBtn").addEventListener("click", async () =
 });
 
 document.getElementById("headerAccountBtn").addEventListener("click", () => {
+    document.getElementById("optionsMenu")?.classList.add("hidden");
+    document.getElementById("optionsBtn")?.setAttribute("aria-expanded", "false");
     document.getElementById("accountDropdown").classList.toggle("hidden");
 });
+
+// First-time tips: a small card in the table corner says what to do next.
+// On for new players (fewer than 3 rounds played) until they hide it; the
+// options menu turns it back on.
+function tipsOn() {
+    let p = null;
+    try { p = localStorage.getItem('dutch.tips'); } catch (e) { }
+    if (p) return p === 'on';
+    return (Number(currentProfile?.stats?.gamesPlayed) || 0) < 3;
+}
+function applyTips() {
+    const on = tipsOn();
+    document.getElementById('table-root')?.classList.toggle('tips-off', !on);
+    const l = document.getElementById('optTipsLabel');
+    if (l) l.textContent = on ? 'Hide tips' : 'Show tips';
+}
+function setTips(on) {
+    try { localStorage.setItem('dutch.tips', on ? 'on' : 'off'); } catch (e) { }
+    applyTips();
+}
+document.getElementById('hideTipsBtn')?.addEventListener('click', () => { setTips(false); showToast('Tips hidden. You can turn them back on in the table options.'); });
+document.getElementById('optTipsBtn')?.addEventListener('click', () => setTips(!tipsOn()));
+applyTips();
+
+// Table options (the "..." button): share, full screen, vote kick, leave.
+(() => {
+    const btn = document.getElementById('optionsBtn');
+    const menu = document.getElementById('optionsMenu');
+    if (!btn || !menu) return;
+    const close = () => { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); };
+    btn.addEventListener('click', () => {
+        const open = menu.classList.contains('hidden');
+        document.getElementById('accountDropdown')?.classList.add('hidden');
+        menu.classList.toggle('hidden', !open);
+        btn.setAttribute('aria-expanded', String(open));
+        const fs = document.getElementById('optFullscreenLabel');
+        if (fs) fs.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+        document.getElementById('optFullscreenBtn')?.classList.toggle('hidden', !document.documentElement.requestFullscreen);
+        if (open) menu.querySelector('.menu-item:not(:disabled)')?.focus();
+    });
+    document.addEventListener('click', e => {
+        if (menu.classList.contains('hidden')) return;
+        if (!menu.contains(e.target) && !e.target.closest('#optionsBtn')) close();
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.classList.contains('hidden')) { close(); btn.focus(); } });
+    menu.addEventListener('click', e => { if (e.target.closest('.menu-item')) close(); });
+    document.getElementById('optShareBtn')?.addEventListener('click', async () => {
+        const code = gameState.code || roomCode;
+        if (!code) return;
+        const url = new URL('dutch.html', location.href);
+        url.search = '';
+        url.searchParams.set('join', code);
+        const text = `Join my Dutch table: code ${code}`;
+        try {
+            if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'Dutch', text, url: url.href }); return; }
+            await navigator.clipboard.writeText(`${text} ${url.href}`);
+            showToast(`Invite link copied. Table code ${code}.`, 'success', 2600);
+        } catch (_) { showToast(`Table code: ${code}`, 'info', 3000); }
+    });
+    document.getElementById('optFullscreenBtn')?.addEventListener('click', async () => {
+        try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        } catch (_) { showToast('Full screen is not available here.', 'info', 2400); }
+    });
+    document.getElementById('optLeaveBtn')?.addEventListener('click', async () => {
+        if (!roomCode) return;
+        const playing = gameState.status === 'PLAYING';
+        const ok = await showConfirm('Leave this table?', playing ? 'Your cards leave the round and the others play on without you.' : 'You can join again with the table code.');
+        if (!ok) return;
+        await leaveCurrentRoom();
+        [lobbyScreen, gameScreen, roundEndScreen].forEach(el => el.classList.add('hidden'));
+        if (isEmbedded && !currentUser) document.getElementById('embeddedSignInPrompt')?.classList.remove('hidden');
+        else landingScreen.classList.remove('hidden');
+        const tbRoom = document.getElementById('tbRoomCode');
+        if (tbRoom) tbRoom.textContent = '';
+    });
+})();
 document.addEventListener("click", (e) => {
     const dropdown = document.getElementById("accountDropdown");
     if (dropdown.classList.contains("hidden")) return;
@@ -983,7 +1070,7 @@ function renderAvatarPickerGrid() {
     const currentChoice = pendingAvatarChoice !== undefined ? pendingAvatarChoice : (currentProfile?.avatarEmoji || null);
     grid.innerHTML = AVATAR_PRESETS.map(emoji => {
         const selected = emoji === currentChoice;
-        return `<button type="button" data-emoji="${emoji}" class="avatar-pick-btn ${selected ? 'is-picked' : ''}" aria-pressed="${selected}">${emoji}</button>`;
+        return `<button type="button" data-emoji="${emoji}" class="avatar-pick-btn ${selected ? 'is-picked' : ''}" aria-pressed="${selected}" aria-label="${emoji.slice(2)}">${glyph(emoji, 26)}</button>`;
     }).join('');
     grid.querySelectorAll(".avatar-pick-btn").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -1085,9 +1172,9 @@ async function recordRoundResultForCurrentUser(roundKey) {
     // Show XP gained toast (and level-up if applicable)
     setTimeout(() => {
         if (newLevel > oldLevel) {
-            showToast(`🎉 Level Up! You're now Level ${newLevel}: ${LEVEL_NAMES[newLevel] || 'Legend'}!`, 'success', 6000);
+            showToast(`Level up! You're now level ${newLevel}: ${LEVEL_NAMES[newLevel] || 'Legend'}!`, 'success', 6000);
         } else {
-            showToast(`⭐ +${xpGained} XP earned!`, 'info', 3500);
+            showToast(`+${xpGained} XP earned`, 'info', 3500);
         }
     }, 1500);
 
@@ -1244,7 +1331,10 @@ function _savePrefs() {
 }
 
 // ── Music (MP3) ───────────────────────────────────────────────
-const _bgAudio = new Audio('dutch-background-music.wav');
+// The file is only fetched the first time music starts, so it never competes
+// with the game's own traffic while the page loads.
+const _bgAudio = new Audio();
+_bgAudio.preload = 'none';
 _bgAudio.loop   = true;
 _bgAudio.volume = _audioPrefs.musicVol * 0.5;
 
@@ -1253,6 +1343,7 @@ let _musicRunning = false;
 function startMusic() {
     if (_musicRunning) return;
     _musicRunning = true;
+    if (!_bgAudio.src) _bgAudio.src = 'dutch-background-music.mp3';
     _bgAudio.volume = _audioPrefs.musicOn ? _audioPrefs.musicVol * 0.5 : 0;
     _bgAudio.play().catch(() => { _musicRunning = false; });
 }
@@ -1585,7 +1676,8 @@ function faceCardInner(card) {
         return `<div class="corner-tl ${cc}"><div class="rank">&#9733;</div></div>
             <div class="center-suit ${cc}">&#9733;</div>
             <div class="joker-word">JOKER</div>
-            <div class="corner-br ${cc}"><div class="rank">&#9733;</div></div>`;
+            <div class="corner-br ${cc}"><div class="rank">&#9733;</div></div>
+            <span class="card-tip-data" hidden>${escapeHtml(cardTip(card))}</span>`;
     }
     const rank = escapeHtml(card.name);
     const suit = escapeHtml(card.suit);
@@ -1596,7 +1688,24 @@ function faceCardInner(card) {
     return `<div class="corner-tl ${cc}"><div class="rank">${rank}</div><div class="suit-sm">${suit}</div></div>
         ${centre}
         <div class="corner-br ${cc}"><div class="rank">${rank}</div><div class="suit-sm">${suit}</div></div>
-        ${card.isRed && card.name === 'K' ? '<span class="card-value-badge">&minus;2</span>' : ''}`;
+        ${card.isRed && card.name === 'K' ? '<span class="card-value-badge">&minus;2</span>' : ''}
+        <span class="card-tip-data" hidden>${escapeHtml(cardTip(card))}</span>`;
+}
+
+// Short hover/tap tip for a face-up card: what it is worth and what its power does.
+const CARD_TIPS = {
+    '78': 'Peek: discard it after drawing to look at one of your own cards.',
+    '910': 'Spy: discard it after drawing to look at one opponent card.',
+    'jq': "Blind swap: discard it after drawing to trade one of your cards for an opponent's, unseen.",
+    'k': 'Spy and swap: discard it after drawing to look at two cards, then choose whether to swap them.'
+};
+function cardTip(card) {
+    if (!card) return '';
+    if (card.isJoker) return 'Joker. Worth 0 points.';
+    const worth = `Worth ${card.score} point${Math.abs(card.score) === 1 ? '' : 's'}.`;
+    const power = CARD_TIPS[isSpecial(card)];
+    if (card.name === 'K' && card.isRed) return `Red king. ${worth} The best card to keep.`;
+    return power ? `${power} ${worth}` : `${cardLabel(card)}. ${worth} No power.`;
 }
 
 function cardLabel(card) {
@@ -2095,19 +2204,61 @@ function setupRoomSubscription(code) {
     onChatRoomJoined(code);
 }
 
+// Builds the lastAction record the table animates from a move's lastEvent.
+function lastActionFor(event) {
+    const description = event.message || '';
+    const type = /called dutch/i.test(description) ? 'knock' : /snap/i.test(description) ? 'snap' : /swap/i.test(description) ? 'swap' : /peek|look/i.test(description) ? 'peek' : /discard/i.test(description) ? 'discard' : 'move';
+    return { id: event.id, type, by: localPlayerId, slots: event.highlights || [], moves: event.moves || [] };
+}
+
+// True when every value in the patch is plain data we can apply locally
+// (no deleteField / serverTimestamp style placeholders).
+function isPlainPatch(value) {
+    if (value === null || typeof value !== 'object') return true;
+    if (value instanceof Timestamp) return true;
+    if (Array.isArray(value)) return value.every(isPlainPatch);
+    if (Object.getPrototypeOf(value) !== Object.prototype) return false;
+    return Object.values(value).every(isPlainPatch);
+}
+
+// Applies a Firestore-style patch ("players.abc.cards": [...]) to a copy of the state.
+function applyPatch(state, patch) {
+    const next = structuredClone(state);
+    for (const [path, value] of Object.entries(patch)) {
+        const keys = path.split('.');
+        let at = next;
+        for (const k of keys.slice(0, -1)) at = (at[k] && typeof at[k] === 'object') ? at[k] : (at[k] = {});
+        at[keys.at(-1)] = structuredClone(value);
+    }
+    return next;
+}
+
 async function pushState(partial, options = {}) {
     const code = roomCode;
     const expectedVersion = gameState.stateVersion ?? 0;
     if (!code || roomActionBusy) return false;
     roomActionBusy = true;
     setRoomActionButtonsDisabled(true);
+    // Moves show on screen straight away instead of after the server round trips;
+    // the room listener then replaces this with the confirmed state, or we roll back.
+    const before = gameState;
+    let shownEarly = false;
+    if (before.status === 'PLAYING' && isPlainPatch(partial)) {
+        try {
+            const optimistic = applyPatch(before, partial);
+            if (partial.lastEvent?.id && !partial.lastAction) optimistic.lastAction = lastActionFor(partial.lastEvent);
+            gameState = optimistic;
+            renderState();
+            shownEarly = true;
+        } catch (e) { gameState = before; }
+    }
     try {
         const roomRef = doc(db, "rooms", code);
         await runTransaction(db, async tx => {
             const snap = await tx.get(roomRef);
             if (!snap.exists()) throw new Error('stale');
             const current = snap.data();
-            const round = gameState.roundNumber ?? current.roundNumber;
+            const round = before.roundNumber ?? current.roundNumber;
             const patchKeys = Object.keys(partial);
             const isLobbyReady = patchKeys.length === 1 && /^players\.[^.]+\.ready$/.test(patchKeys[0]);
             const isGameMove = !(partial.status === 'PLAYING' || (partial.status === 'LOBBY' && current.status === 'ROUND_END')) && patchKeys.some(k => ['deck','discard','drawnCard','turnPhase','ability','pendingGive','currentTurnIdx','dutchCalledBy','finalTurnsLeft','lastChanceStartedAt'].includes(k) || /^players\.[^.]+\.(cards|score|lastHandScore)$/.test(k));
@@ -2121,7 +2272,7 @@ async function pushState(partial, options = {}) {
                 (current.gameType && current.gameType !== 'dutch') ||
                 (isLobbyReady && current.status !== 'LOBBY') ||
                 (isGameMove && (current.status !== 'PLAYING' || (!options.system && current.turnOrder?.[current.currentTurnIdx] !== localPlayerId))) ||
-                (isGameMove && current.turnPhase !== gameState.turnPhase) ||
+                (isGameMove && current.turnPhase !== before.turnPhase) ||
                 ((isStartOrNext || isEndGame || (partial.players && !isGameMove)) && current.hostId !== localPlayerId) ||
                 (isStartOrNext && !['LOBBY','ROUND_END'].includes(current.status)) ||
                 (partial.status === 'ROUND_END' && (current.status !== 'PLAYING' || (!options.system && current.turnOrder?.[current.currentTurnIdx] !== localPlayerId))) ||
@@ -2141,21 +2292,18 @@ async function pushState(partial, options = {}) {
             // Per-player bookkeeping (opening peeks, card skins) can't clash with
             // a move, so it neither needs nor bumps the version.
             const committed = { ...partial };
-            if (partial.lastEvent?.id) {
-                const description = partial.lastEvent.message || '';
-                const type = /called dutch/i.test(description) ? 'knock' : /snap/i.test(description) ? 'snap' : /swap/i.test(description) ? 'swap' : /peek|look/i.test(description) ? 'peek' : /discard/i.test(description) ? 'discard' : 'move';
-                committed.lastAction = { id: partial.lastEvent.id, type, by: localPlayerId,
-                    slots: partial.lastEvent.highlights || [], moves: partial.lastEvent.moves || [] };
-            }
+            if (partial.lastEvent?.id) committed.lastAction = lastActionFor(partial.lastEvent);
             const oldDiscardIds = new Set((current.discard || []).map(card => card?.id));
             const addedDiscardCard = Array.isArray(partial.discard) && partial.discard.some(card => card?.id && !oldDiscardIds.has(card.id));
             if (addedDiscardCard && !Object.prototype.hasOwnProperty.call(partial, 'discardSnapped')) committed.discardSnapped = false;
             tx.update(roomRef, { ...committed, stateVersion: (current.stateVersion || 0) + (options.anyVersion ? 0 : 1),
                 expireAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000) });
         });
-        if (!options.anyVersion) gameState.stateVersion = expectedVersion + 1;
+        if (!options.anyVersion && (gameState.stateVersion ?? 0) <= expectedVersion) gameState.stateVersion = expectedVersion + 1;
         return true;
     } catch (err) {
+        // Undo the early display unless a newer confirmed state has already arrived.
+        if (shownEarly && (gameState.stateVersion ?? 0) === expectedVersion) { gameState = before; renderState(); }
         showToast('That action is no longer available. Please try again.', 'info', 2500);
         return false;
     } finally {
@@ -2713,6 +2861,7 @@ document.getElementById('forceUnstickBtn')?.addEventListener('click', async () =
 });
 
 function renderGameBoard() {
+    applyTips();
     updateForceUnstickButton();
     const activeTurnPlayerId = activePid();
     const isMyTurn = activeTurnPlayerId === localPlayerId;
@@ -2861,63 +3010,40 @@ function renderGameBoard() {
         setInstruction(gameState.discardSnapped ? "This discard has been snapped. Wait for the next one." : "Know a card that matches the discard? Tap it to snap, from any hand.");
     }
 
-    // Render player areas — perimeter layout
-    const zoneTop = document.getElementById("zone-top");
-    const zoneLeft = document.getElementById("zone-left");
-    const zoneRight = document.getElementById("zone-right");
-    const heroContainer = document.getElementById("heroContainer");
-    zoneTop.innerHTML = "";
-    zoneLeft.innerHTML = "";
-    zoneRight.innerHTML = "";
-    heroContainer.innerHTML = "";
-
-    // Use turnOrder (a real array field, so its order is stable across
-    // Firestore writes/reads) rather than Object.keys(gameState.players) —
-    // plain-object key order from a Firestore map field isn't guaranteed to
-    // stay consistent across snapshots, which was causing opponents to
-    // visually swap seats on screen even though turn order itself hadn't changed.
+    // Seat everyone like a long table (the user's sketch): two seats on each
+    // long side, one at each end, you on the bottom side. Turns pass
+    // clockwise, so from your chair the next player sits to your left, the
+    // order runs up the left, across the top, down the right and back to you.
+    const SEATS = ['tl', 'tc', 'tr', 'l', 'r', 'bl', 'bc', 'br'];
+    SEATS.forEach(k => { const el = document.getElementById(`seat-${k}`); if (el) el.innerHTML = ''; });
     const seatOrder = (gameState.turnOrder && gameState.turnOrder.length)
         ? gameState.turnOrder
         : Object.keys(gameState.players);
-    // Seat everyone the way a real table looks from your chair: turns pass
-    // clockwise, so the player after you sits on your left, then the top row
-    // runs left to right, and the player before you sits on your right.
     const heroIdx = seatOrder.indexOf(localPlayerId);
     const rotated = heroIdx >= 0 ? [...seatOrder.slice(heroIdx + 1), ...seatOrder.slice(0, heroIdx)] : seatOrder;
     const opponents = rotated.filter(pid => pid !== localPlayerId && gameState.players[pid]);
-    const n = opponents.length;
-    // 1 opponent: across the table. 2 or more: one on each side, the rest on top.
-    let topPids = [], leftPids = [], rightPids = [];
-    if (n === 1) {
-        topPids = [opponents[0]];
-    } else if (n > 1) {
-        leftPids = [opponents[0]];
-        topPids = opponents.slice(1, n - 1);
-        rightPids = [opponents[n - 1]];
-    }
-
-    leftPids.forEach(pid => {
-        const el = createPlayerBoardElement(gameState.players[pid], pid, false, topCard, canSnap, 'side');
-        zoneLeft.appendChild(el);
+    const total = opponents.length + 1;
+    // Hero seat first, then the clockwise seats for everyone else.
+    const LAYOUTS = {
+        2: ['bc', 'tc'],
+        3: ['bc', 'l', 'r'],
+        4: ['bl', 'tl', 'tr', 'br'],
+        5: ['bc', 'l', 'tl', 'tr', 'r'],
+        6: ['bl', 'l', 'tl', 'tr', 'r', 'br']
+    };
+    const layout = LAYOUTS[Math.min(6, Math.max(2, total))];
+    const tableRootEl = document.getElementById('table-root');
+    if (tableRootEl) tableRootEl.dataset.players = String(Math.min(6, Math.max(2, total)));
+    opponents.forEach((pid, i) => {
+        const pos = layout[i + 1] || 'tc';
+        const slot = document.getElementById(`seat-${pos}`);
+        const zone = pos === 'l' || pos === 'r' ? `side-${pos}` : (pos.startsWith('t') ? 'top' : 'bottom');
+        slot?.appendChild(createPlayerBoardElement(gameState.players[pid], pid, false, topCard, canSnap, zone));
     });
-    rightPids.forEach(pid => {
-        const el = createPlayerBoardElement(gameState.players[pid], pid, false, topCard, canSnap, 'side');
-        zoneRight.appendChild(el);
-    });
-    topPids.forEach(pid => {
-        const el = createPlayerBoardElement(gameState.players[pid], pid, false, topCard, canSnap, 'top');
-        zoneTop.appendChild(el);
-    });
-
-    // No-op: extra-bottom row removed — every opponent now lives in the
-    // left/top/right zones. Clean up any leftover element from a
-    // previous render/version.
-    const extraZone = document.getElementById('zone-extra-bottom');
-    if (extraZone) extraZone.remove();
 
     const heroObj = gameState.players[localPlayerId];
     if (heroObj) {
-        heroContainer.appendChild(createPlayerBoardElement(heroObj, localPlayerId, true, topCard, canSnap, 'hero'));
+        document.getElementById(`seat-${layout[0]}`)?.appendChild(createPlayerBoardElement(heroObj, localPlayerId, true, topCard, canSnap, 'hero'));
     }
 }
 
@@ -2959,16 +3085,18 @@ function createPlayerBoardElement(player, pid, isHero, topCard, canSnap, zone = 
     const isPendingGiveTo = gameState.pendingGive?.toPid === pid;
     const isAbilityPhase = isMyTurn && gameState.turnPhase === 'AWAIT_ABILITY' && gameState.ability;
     const isActiveTurn = activePid() === pid;
-    const isSide = zone === 'side';
+    const isSide = zone.startsWith('side');
 
     root.className = isHero ? "hero-zone" : "opp-zone";
     root.style.setProperty('--deal-seat-delay', `${Math.max(0, (gameState.turnOrder || []).indexOf(pid)) * 150}ms`);
     if (gameState.discardSnapped) root.classList.add('snap-locked');
     if (isActiveTurn) root.classList.add("active-turn");
-    if (isSide) root.classList.add("side-zone");
+    if (isSide) root.classList.add("seat-side", zone === 'side-r' ? 'seat-r' : 'seat-l');
+    if (zone === 'bottom') root.classList.add('seat-bottom');
 
-    // Card sizes come from CSS (--cw on each zone). Scroll once a hand grows past 4.
-    const needsScroll = player.cards.length > 4;
+    // Card sizes come from CSS (--cw on each zone). Big hands shrink a little instead of scrolling.
+    const needsScroll = false;
+    if (player.cards.length > 4) root.classList.add('many');
 
     const cardsHTML = player.cards.map((card, idx) => {
         const seen = isRevealed(pid, idx);
@@ -3112,7 +3240,7 @@ function reshuffleDiscardIntoDeckIfNeeded(deck, discard, { silent = false } = {}
     // callback can be retried by the SDK on contention, which would fire
     // this toast more than once for what the player experiences as a
     // single click.
-    if (!silent) showToast("🔄 Deck empty. Reshuffled the discard pile!", 'info', NOTIFY_MS);
+    if (!silent) showToast("Deck empty. The discard pile was shuffled in.", 'info', NOTIFY_MS);
     return { deck: reshuffled, discard: [topCard] };
 }
 
@@ -3873,7 +4001,7 @@ async function resolveAbilityClick(pid, idx) {
         const card = gameState.players[pid].cards[idx];
         if (!card) { showToast("That slot is empty. Pick a card that's still in your hand.", 'warning', NOTIFY_MS); return; }
         reveal(pid, idx, card, 2000);
-        showToast(`👁️ You peeked at your card ${idx + 1}. It's ${card.name}${card.isJoker ? '' : card.suit}!`, 'ability', NOTIFY_MS);
+        showToast(`You peeked at your card ${idx + 1}. It's ${card.name}${card.isJoker ? '' : card.suit}!`, 'ability', NOTIFY_MS);
         const myName = gameState.players[localPlayerId]?.name || 'A player';
         await advanceTurn({ ability: null, lastEvent: makeEvent(`${myName} used the 7/8 ability to look at their own card ${idx + 1}.`, null, null, [{ pid, idx }]) });
         return;
@@ -3894,7 +4022,7 @@ async function resolveAbilityClick(pid, idx) {
         const card = targetCards[idx];
         if (!card) { showToast("That slot is empty. Pick a card that's still in their hand.", 'warning', NOTIFY_MS); return; }
         reveal(pid, idx, card, 2000);
-        showToast(`🔍 Spied on ${gameState.players[pid]?.name}'s card ${idx + 1}. It's ${card.name}${card.isJoker ? '' : card.suit}!`, 'ability', NOTIFY_MS);
+        showToast(`Spied on ${gameState.players[pid]?.name}'s card ${idx + 1}. It's ${card.name}${card.isJoker ? '' : card.suit}!`, 'ability', NOTIFY_MS);
         const myName = gameState.players[localPlayerId]?.name || 'A player';
         const targetName = gameState.players[pid]?.name || 'an opponent';
         await advanceTurn({
@@ -3927,7 +4055,7 @@ async function resolveAbilityClick(pid, idx) {
                 await advanceTurn({ ability: null, lastEvent: makeEvent(`${myName}'s J/Q ability was skipped. No opponent had a card left.`) });
                 return;
             }
-            showToast("✓ Your card selected. Now pick an opponent's card to swap with.", 'ability', NOTIFY_MS);
+            showToast("Your card is selected. Now pick an opponent's card to swap with.", 'ability', NOTIFY_MS);
             await pushState({ ability: { ...a, step: 2, ownIdx: idx } });
         } else {
             if (pid === localPlayerId) { showToast("Now pick an OPPONENT'S card to swap with.", 'warning', NOTIFY_MS); return; }
@@ -3936,7 +4064,7 @@ async function resolveAbilityClick(pid, idx) {
             const tmp = myCards[a.ownIdx];
             myCards[a.ownIdx] = oppCards[idx];
             oppCards[idx] = tmp;
-            showToast(`🔀 Swapped with ${gameState.players[pid]?.name}'s card ${idx + 1}!`, 'success', NOTIFY_MS);
+            showToast(`Swapped with ${gameState.players[pid]?.name}'s card ${idx + 1}!`, 'success', NOTIFY_MS);
             const myName = gameState.players[localPlayerId]?.name || 'A player';
             const targetName = gameState.players[pid]?.name || 'an opponent';
             await advanceTurn({
@@ -4002,7 +4130,7 @@ async function resolveAbilityClick(pid, idx) {
             }
 
             reveal(pid, idx, card, KING_NOTIFY_MS);
-            showToast(`👑 First card: ${describeSlot(pid, idx)} is ${card.name}${card.isJoker ? '' : card.suit}. Now pick a second card to peek at.`, 'ability', KING_NOTIFY_MS);
+            showToast(`First card: ${describeSlot(pid, idx)} is ${card.name}${card.isJoker ? '' : card.suit}. Now pick a second card to peek at.`, 'ability', KING_NOTIFY_MS);
             await pushState({ ability: { ...a, step: 2, first: { pid, idx } } });
             return;
         }
@@ -4041,7 +4169,7 @@ async function resolveAbilityClick(pid, idx) {
                     if (firstPid !== secondPid) updates[`players.${secondPid}.cards`] = secondCards;
                     const involvesMe = firstPid === localPlayerId || secondPid === localPlayerId;
                     const otherPid = firstPid === localPlayerId ? secondPid : (secondPid === localPlayerId ? firstPid : null);
-                    showToast(`🔄 Swapped ${describeSlot(firstPid, firstIdx)} with ${describeSlot(secondPid, secondIdx)}!`, 'success', NOTIFY_MS);
+                    showToast(`Swapped ${describeSlot(firstPid, firstIdx)} with ${describeSlot(secondPid, secondIdx)}!`, 'success', NOTIFY_MS);
                     const publicMsg = `${myName} used the Black King ability and swapped ${describeSlot(firstPid, firstIdx)} with ${describeSlot(secondPid, secondIdx)}.`;
                     let targetMsg = null;
                     if (involvesMe && otherPid) {
@@ -4064,7 +4192,7 @@ async function resolveAbilityClick(pid, idx) {
 
                 } else if (choice === 'pick_any') {
                     // Enter free-pick mode — step 3: player clicks any first card to swap
-                    showToast("👑 Now pick any card as the first card to swap.", 'ability', NOTIFY_MS);
+                    showToast("Now pick any card as the first card to swap.", 'ability', NOTIFY_MS);
                     await pushState({
                         ability: {
                             ...a,
@@ -4095,7 +4223,7 @@ async function resolveAbilityClick(pid, idx) {
 
         if (a.step === 3) {
             // Free-pick mode: player selects the first card they want to swap (any card on the board)
-            showToast(`✓ Selected ${describeSlot(pid, idx)}. Now pick the second card to swap it with.`, 'ability', NOTIFY_MS);
+            showToast(`Selected ${describeSlot(pid, idx)}. Now pick the second card to swap it with.`, 'ability', NOTIFY_MS);
             await pushState({ ability: { ...a, step: 4, swapFirst: { pid, idx } } });
             return;
         }
@@ -4118,7 +4246,7 @@ async function resolveAbilityClick(pid, idx) {
             const myName = gameState.players[localPlayerId]?.name || 'A player';
             const involvesMe = sfPid === localPlayerId || pid === localPlayerId;
             const otherPid = sfPid === localPlayerId ? pid : (pid === localPlayerId ? sfPid : null);
-            showToast(`🔄 Swapped ${describeSlot(sfPid, sfIdx)} with ${describeSlot(pid, idx)}!`, 'success', NOTIFY_MS);
+            showToast(`Swapped ${describeSlot(sfPid, sfIdx)} with ${describeSlot(pid, idx)}!`, 'success', NOTIFY_MS);
             const publicMsg = `${myName} used the Black King ability and swapped ${describeSlot(sfPid, sfIdx)} with ${describeSlot(pid, idx)}.`;
             let targetMsg = null;
             if (involvesMe && otherPid) {
@@ -4211,7 +4339,7 @@ async function attemptSnap(pid, idx) {
     // wondering if their click registered at all. Cleared as soon as we
     // have an answer, so on a fast connection this never appears.
     const slowNoticeTimer = setRoomTimeout(() => {
-        showToast("⚡ Processing your snap...", 'info', 1200);
+        showToast("Checking your snap...", 'info', 1200);
     }, 500);
 
     playSfx('cardSnap');
@@ -4333,25 +4461,25 @@ async function attemptSnap(pid, idx) {
 
     switch (result.outcome) {
         case 'snap-own':
-            showToast("⚡ Snap! Card removed from your hand!", 'success', NOTIFY_MS);
+            showToast("Snap! The card left your hand.", 'success', NOTIFY_MS);
             highlightSlots([{ pid, idx }], NOTIFY_MS);
             break;
         case 'snap-opponent':
             if (result.giverHasCard) {
-                showToast(`⚡ Snapped ${result.oppName}'s card! Now pick one of your cards to give them.`, 'success', NOTIFY_MS);
+                showToast(`Snapped ${result.oppName}'s card! Now pick one of your cards to give them.`, 'success', NOTIFY_MS);
             } else {
-                showToast(`⚡ Snapped ${result.oppName}'s card! You had nothing to give back.`, 'success', NOTIFY_MS);
+                showToast(`Snapped ${result.oppName}'s card! You had nothing to give back.`, 'success', NOTIFY_MS);
             }
             highlightSlots([{ pid, idx }], NOTIFY_MS);
             break;
         case 'wrong':
             playSfx('error');
             if (gameState.players[pid]?.cards?.[idx]) reveal(pid, idx, gameState.players[pid].cards[idx], 900);
-            showToast("❌ Wrong snap! Penalty card added to your hand.", 'error', NOTIFY_MS);
+            showToast("Wrong snap. A penalty card was added to your hand.", 'error', NOTIFY_MS);
             highlightSlots([{ pid: localPlayerId, idx: result.penaltyIdx }], NOTIFY_MS);
             break;
         case 'too-slow':
-            showToast("❌ Too slow! Someone already snapped that. Penalty card added.", 'error', NOTIFY_MS);
+            showToast("Too slow, someone snapped that first. A penalty card was added.", 'error', NOTIFY_MS);
             highlightSlots([{ pid: localPlayerId, idx: result.penaltyIdx }], NOTIFY_MS);
             break;
         case 'no-cards':
@@ -4453,8 +4581,8 @@ function formatChatTime(ts) {
 
 // Renders a Discord-style avatar circle: emoji > photo > initial-letter fallback
 function buildAvatarStyle(name, avatarEmoji, photoURL) {
-    if (avatarEmoji) {
-        return { html: escapeHtml(avatarEmoji), bg: '' };
+    if (avatarEmoji && glyphKey(avatarEmoji)) {
+        return { html: glyph(avatarEmoji, 20), bg: '' };
     } else if (photoURL) {
         try {
             const url = new URL(photoURL, location.origin);
@@ -4678,3 +4806,44 @@ function onChatRoomLeft() {
     chatLastGroupSenderId = null;
     chatLastGroupEl = null;
 }
+
+
+// Card tips: hover a face-up card (or tap it on touch screens) to see its value and power.
+(() => {
+    const tip = document.getElementById('cardTip');
+    if (!tip) return;
+    let current = null, hideTimer = 0;
+    const findCard = (el) => {
+        for (let n = el; n && n !== document.body; n = n.parentElement) {
+            if (n.querySelector?.(':scope > .card-tip-data')) return n;
+        }
+        return null;
+    };
+    const show = (card) => {
+        const text = card.querySelector(':scope > .card-tip-data')?.textContent;
+        if (!text) return hide();
+        clearTimeout(hideTimer);
+        current = card;
+        tip.textContent = text;
+        tip.hidden = false;
+        const r = card.getBoundingClientRect(), t = tip.getBoundingClientRect();
+        let x = r.left + r.width / 2 - t.width / 2;
+        x = Math.max(8, Math.min(innerWidth - t.width - 8, x));
+        let y = r.top - t.height - 8;
+        if (y < 8) y = r.bottom + 8;
+        tip.style.left = `${x}px`;
+        tip.style.top = `${y}px`;
+    };
+    const hide = () => { current = null; tip.hidden = true; };
+    document.addEventListener('pointerover', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        const card = findCard(e.target);
+        if (card) show(card); else if (current) hideTimer = setTimeout(hide, 80);
+    });
+    document.addEventListener('click', (e) => {
+        const card = findCard(e.target);
+        if (card && card !== current) show(card); else if (!card) hide();
+    }, true);
+    addEventListener('scroll', hide, true);
+    addEventListener('resize', hide);
+})();

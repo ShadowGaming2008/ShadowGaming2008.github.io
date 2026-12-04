@@ -1,5 +1,6 @@
 // Modals, popovers, menus and tooltips.
 import { esc, el, EMOJI_SET } from './util.js';
+import { ic, glyph, glyphKey } from './icons.js';
 
 const layer = () => document.getElementById('layer');
 let openPop = null;
@@ -47,7 +48,10 @@ export function menu(anchor, items, opts = {}) {
     const node = el(`<div class="menu" role="menu"></div>`);
     items.filter(Boolean).forEach(it => {
         if (it === 'sep') { node.appendChild(el('<hr>')); return; }
-        const b = el(`<button role="menuitem" class="${it.danger ? 'danger' : ''}">${it.icon || ''}<span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></button>`);
+        const label = String(it.label || '').toLowerCase();
+        const iconName = it.icon || (label.includes('profile') || label.includes('friend') ? 'user' : label.includes('invite') ? 'user-plus' : label.includes('copy') ? 'copy' : label.includes('pin') ? 'pin' : label.includes('mute') ? 'sound-off' : label.includes('leave') || label.includes('sign out') ? 'leave' : label.includes('delete') || label.includes('remove') || it.danger ? 'trash' : label.includes('setting') || label.includes('edit') ? 'gear' : label.includes('search') ? 'search' : label.includes('reply') || label.includes('message') ? 'chat' : 'dots');
+        const itemIcon = glyphKey(iconName) ? glyph(iconName, 16) : ic(/^[a-z-]+$/.test(iconName) ? iconName : 'dots', 16);
+        const b = el(`<button role="menuitem" class="${it.danger ? 'danger' : ''}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${itemIcon}</button>`);
         b.addEventListener('click', () => { closePopover(); it.onClick?.(); });
         node.appendChild(b);
     });
@@ -63,7 +67,7 @@ export function modal({ title, sub, body = '', foot = '', wide = false, left = f
             <div class="modal-head${left ? ' left' : ''}">
                 ${title ? `<h2>${esc(title)}</h2>` : ''}
                 ${sub ? `<p>${sub}</p>` : ''}
-                <button class="icon-btn modal-x" aria-label="Close">✕</button>
+                <button class="icon-btn modal-x" aria-label="Close">${ic('x', 18)}</button>
             </div>
             <div class="modal-body"></div>
             ${foot ? `<div class="modal-foot"></div>` : ''}
@@ -134,10 +138,10 @@ export function emojiPicker(anchor, onPick, opts = {}) {
     let recent = [];
     try { recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch {}
     const cats = { ...(recent.length ? { 'Recent': recent } : {}), ...EMOJI_SET };
-    const catIcons = { Recent: '🕘', Smileys: '😀', Gestures: '👍', Hearts: '❤️', Games: '🎲', Food: '🍕', Animals: '🐶' };
+    const catIcons = { Recent: 'clock', Smileys: 'smile', Gestures: 'thumb', Hearts: 'heart', Games: 'gamepad', Food: 'cup', Animals: 'paw' };
     const node = el(`<div class="picker">
         <input class="input" placeholder="Find an emoji" aria-label="Find an emoji">
-        <div class="pk-cats">${Object.keys(cats).map(c => `<button data-cat="${c}" data-tip="${c}">${catIcons[c] || '•'}</button>`).join('')}</div>
+        <div class="pk-cats">${Object.keys(cats).map(c => `<button data-cat="${c}" data-tip="${c}">${ic(catIcons[c] || 'dots', 18)}</button>`).join('')}</div>
         <div class="pk-grid"></div>
     </div>`);
     const grid = node.querySelector('.pk-grid');

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Icons</title>
+<style>
+body{background:#2b2d31;color:#dbdee1;font:13px system-ui;margin:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,88px);gap:8px;margin-bottom:24px}
+.c{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;background:#313338;border-radius:8px}
+.c small{color:#949ba4;font-size:11px}
+.g{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff}
+</style></head><body>
+<div class="grid" id="a"></div><div class="grid" id="b"></div>
+<script type="module">
+import { ic, glyph, GLYPHS } from '../assets/js/icons.js';
+const src = await (await fetch('../assets/js/icons.js')).text();
+const names = [...src.matchAll(/^\s+'?([a-z-]+)'?: '/gm)].map(m => m[1]);
+document.getElementById('a').innerHTML = names.map(n => `<div class="c">${ic(n, 26)}<small>${n}</small></div>`).join('');
+const cols = ['#5865f2','#e5484d','#2fb17a','#e8b04b','#d94e9a','#1ea7c9','#f07a3c','#8f7dff'];
+document.getElementById('b').innerHTML = GLYPHS.map((n, i) => `<div class="c"><span class="g" style="background:${cols[i % 8]}">${glyph(n, 28)}</span><small>${n}</small></div>`).join('');
+</script></body></html>

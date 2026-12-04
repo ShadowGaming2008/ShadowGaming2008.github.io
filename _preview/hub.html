@@ -6,11 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Game Hub</title>
 <meta name="description" content="Chat with friends, hang out in lounges and play Dutch and DiceUp together.">
-<meta name="theme-color" content="#2c2070">
+<meta name="theme-color" content="#313338">
 <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/app.css">
 <script>
     // Apply saved look before first paint so there is no flash of the wrong theme.
@@ -30,15 +29,12 @@
 
 <!-- ── Sign in ─────────────────────────────────────────── -->
 <div id="gate" class="gate" hidden>
-    <div class="gate-art" aria-hidden="true">
-        <img src="assets/img/gate-scene.svg" alt="">
-    </div>
     <form class="gate-card" id="gateForm" novalidate>
         <img class="gate-logo" src="assets/img/icon.svg" alt="" width="48" height="48">
-        <h1 id="gateTitle">Welcome back</h1>
+        <h1 id="gateTitle">Welcome back!</h1>
         <p class="gate-sub" id="gateSub">Sign in to chat with your friends and jump into a game.</p>
         <button type="button" class="btn btn-google" id="googleBtn">
-            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+            <span id="googleIcon" aria-hidden="true"></span>
             Continue with Google
         </button>
         <div class="gate-or"><span>or use email</span></div>
@@ -78,10 +74,10 @@
         <div class="rail-sep"></div>
         <div class="rail-list" id="railServers"></div>
         <button class="rail-btn rail-add" id="railAdd" data-tip="Add a server" aria-label="Add a server">
-            <span class="rail-face">＋</span>
+            <span class="rail-face" id="railAddIcon"></span>
         </button>
         <button class="rail-btn rail-games" id="railGames" data-tip="Game library" aria-label="Game library">
-            <span class="rail-face">🎲</span>
+            <span class="rail-face" id="railGamesIcon"></span>
         </button>
     </nav>
 
@@ -173,7 +169,7 @@
 <div id="layer"></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
-<script type="module" src="/_preview/seed-hub.js"></script>
+<script type="module" src="/_preview/seed-hub.js?v=10"></script>
 <script type="module" src="/assets/js/main.js"></script>
 </body>
 </html>

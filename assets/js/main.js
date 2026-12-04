@@ -16,6 +16,16 @@ import { modal, menu, popover, closePopover, confirmBox, promptBox, closeTopModa
 import { GAMES } from './activities.js';
 import * as Chat from './chat.js';
 import * as Dock from './dock.js';
+import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
+
+const shellIcons = { meSound: 'sound', meSettings: 'gear', openSide: 'menu', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
+for (const [id, name] of Object.entries(shellIcons)) {
+    const svg = document.getElementById(id)?.querySelector('svg');
+    if (svg) svg.outerHTML = ic(name, id === 'openSide' ? 20 : 18);
+}
+$('#railAddIcon').innerHTML = ic('plus', 24);
+$('#railGamesIcon').innerHTML = ic('gamepad', 24);
+$('#googleIcon').innerHTML = ic('globe', 18);
 
 // ─────────────────────────────────────────────────────────────────
 // Sign in
@@ -26,7 +36,7 @@ let gateMode = 'signin';
 function setGateMode(mode) {
     gateMode = mode;
     const up = mode === 'signup';
-    $('#gateTitle').textContent = up ? 'Create your account' : 'Welcome back';
+    $('#gateTitle').textContent = up ? 'Create your account' : 'Welcome back!';
     $('#gateSub').textContent = up ? 'Pick a username your friends will recognise.' : 'Sign in to chat with your friends and jump into a game.';
     $('#gateNameField').hidden = !up;
     $('#gateSubmit').textContent = up ? 'Create account' : 'Sign in';
@@ -334,10 +344,11 @@ function renderRail() {
         const active = S.ctx?.type === 'server' && S.ctx.id === id;
         const { unread, mentions } = serverUnread(id);
         const live = Object.values(S.loungeActs[id] || {}).some(Boolean) || Object.keys(S.lounges[id] || {}).some(ch => Object.keys(S.lounges[id][ch] || {}).length);
-        const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 3);
+        const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase();
+        const iconHtml = glyphKey(icon) ? glyph(icon, 28) : esc(initials);
         return `<button class="rail-btn${active ? ' is-active' : ''}${unread ? ' has-unread' : ''}" data-sid="${id}" data-tip="${esc(name)}" aria-label="${esc(name)}">
             <span class="rail-pill"></span>
-            <span class="rail-face" style="${active || icon ? `background:${color};` : ''}${icon ? 'font-size:24px;' : ''}">${esc(icon || initials)}</span>
+            <span class="rail-face" style="background:${color};color:#fff">${iconHtml}</span>
             ${live ? '<span class="rail-face-live" style="position:absolute;right:10px;top:-1px;width:14px;height:14px;border-radius:50%;background:var(--brass);border:3px solid var(--rail)"></span>' : ''}
             ${mentions ? `<span class="rail-badge">${mentions > 99 ? '99+' : mentions}</span>` : ''}
         </button>`;
@@ -601,7 +612,7 @@ function render() {
         renderHomeSide();
         Chat.close();
         Dock.renderLibrary($('#viewEmpty'));
-        setHead(`<span class="t-ico">🎲</span><span class="t-name">Game library</span>`);
+        setHead(`<span class="t-ico">${ic('gamepad', 20)}</span><span class="t-name">Game library</span>`);
         $('#mainActions').innerHTML = '';
         showView('viewEmpty');
         showMembers(false);
@@ -660,8 +671,13 @@ on('lounges', () => {
 function setHead(html) { $('#mainTitle').innerHTML = html; }
 function showMembers(show) {
     const m = $('#members');
-    const want = show && !S.prefs.hideMembers && !appEl.classList.contains('dock-open');
+    const mobile = matchMedia('(max-width: 1100px)').matches;
+    let mobileOpen = false;
+    try { mobileOpen = localStorage.getItem('hub.mobileMembersOpen') === '1'; } catch {}
+    const want = show && !(mobile ? !mobileOpen : S.prefs.hideMembers) && !appEl.classList.contains('dock-open');
     m.hidden = !want;
+    m.classList.toggle('overlay-open', want && mobile);
+    if (mobile) $('#scrim').hidden = !want;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -676,13 +692,13 @@ function renderHomeSide() {
     const c = S.ctx;
     $('#sideBody').innerHTML = `
         <button class="nav-row${c.type === 'friends' ? ' is-active' : ''}" data-nav="friends">
-            <span class="nav-ico"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.7-4-7-4zm7.5-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm.9 2.1c1.7.6 3.6 1.7 3.6 3.9v2h-3v-2c0-1.5-.3-2.8-.6-3.9z"/></svg></span>
+            <span class="nav-ico">${ic('users', 22)}</span>
             Friends${incoming ? `<span class="count">${incoming}</span>` : ''}
         </button>
         <button class="nav-row${c.type === 'library' ? ' is-active' : ''}" data-nav="library">
-            <span class="nav-ico" style="color:var(--brass)">🎲</span> Game library
+            <span class="nav-ico" style="color:var(--online)">${ic('gamepad', 18)}</span> Game library
         </button>
-        <div class="sec-label"><span>Direct messages</span><button id="newDmBtn" data-tip="New message" aria-label="New message">+</button></div>
+        <div class="sec-label"><span>Direct messages</span><button id="newDmBtn" data-tip="New message" aria-label="New message">${ic('plus', 16)}</button></div>
         ${ids.length ? ids.map(id => {
             const d = S.dms[id];
             const p = who(d.otherUid, { name: d.otherName, avatarEmoji: d.otherAvatarEmoji, photoURL: d.otherPhotoURL, profileColor: d.otherProfileColor });
@@ -694,7 +710,7 @@ function renderHomeSide() {
                 <span class="av-wrap">${avatar(p, 32)}<span class="status-dot ${act ? 'playing' : st}"></span></span>
                 <span class="dm-text"><span class="dm-name">${esc(p.username)}</span>${sub ? `<span class="dm-sub${act ? ' playing' : ''}">${esc(sub)}</span>` : ''}</span>
                 ${unread ? '<span class="count" style="background:var(--danger)">•</span>' : ''}
-                <span class="row-x" data-close-dm="${id}" role="button" aria-label="Close conversation">✕</span>
+                <span class="row-x" data-close-dm="${id}" role="button" aria-label="Close conversation">${ic('x', 14)}</span>
             </button>`;
         }).join('') : `<p style="color:var(--faint);font-size:13px;padding:8px">No conversations yet. Add a friend or press + to message someone.</p>`}
     `;
@@ -764,13 +780,13 @@ $('#sideBody').addEventListener('contextmenu', (e) => {
 let friendsTab = 'online';
 function renderFriendsView() {
     const incoming = Object.values(S.friends).filter(f => f.state === 'in').length;
-    setHead(`<span class="t-ico"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.7-4-7-4zm7.5-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm.9 2.1c1.7.6 3.6 1.7 3.6 3.9v2h-3v-2c0-1.5-.3-2.8-.6-3.9z"/></svg></span><span class="t-name">Friends</span>
+    setHead(`<span class="t-ico">${ic('user', 20)}</span><span class="t-name">Friends</span>
         <span style="width:1px;height:24px;background:var(--line);margin:0 6px"></span>
         <div class="f-tabs">
             ${['online', 'all', 'pending'].map(t => `<button class="f-tab${friendsTab === t ? ' is-active' : ''}" data-ftab="${t}">${t === 'online' ? 'Online' : t === 'all' ? 'All' : 'Pending'}${t === 'pending' && incoming ? `<span class="count">${incoming}</span>` : ''}</button>`).join('')}
             <button class="f-tab add${friendsTab === 'add' ? ' is-active' : ''}" data-ftab="add">Add friend</button>
         </div>`);
-    $('#mainActions').innerHTML = `<button class="icon-btn" id="newDmTop" data-tip="New message" aria-label="New message"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm7 3v3H8v2h3v3h2v-3h3v-2h-3V7h-2z"/></svg></button>`;
+    $('#mainActions').innerHTML = `<button class="icon-btn" id="newDmTop" data-tip="New message" aria-label="New message">${ic('chat-plus', 20)}</button>`;
     $('#newDmTop').addEventListener('click', newDmModal);
     $$('#mainTitle [data-ftab]').forEach(b => b.addEventListener('click', () => { friendsTab = b.dataset.ftab; renderFriendsView(); }));
     $('#viewFriends').innerHTML = `<div class="friends"><div class="friends-main"><div class="f-body" id="fBody"></div></div><aside class="active-now" id="activeNow"></aside></div>`;
@@ -786,14 +802,14 @@ function friendRow(uid, f) {
     let sub, acts;
     if (f.state === 'in') {
         sub = 'Sent you a friend request';
-        acts = `<button class="round-btn ok" data-f-accept="${uid}" data-tip="Accept" aria-label="Accept">✓</button><button class="round-btn no" data-f-remove="${uid}" data-tip="Decline" aria-label="Decline">✕</button>`;
+        acts = `<button class="round-btn ok" data-f-accept="${uid}" data-tip="Accept" aria-label="Accept">${ic('check', 18)}</button><button class="round-btn no" data-f-remove="${uid}" data-tip="Decline" aria-label="Decline">${ic('x', 18)}</button>`;
     } else if (f.state === 'out') {
         sub = 'Request sent';
-        acts = `<button class="round-btn no" data-f-remove="${uid}" data-tip="Cancel request" aria-label="Cancel request">✕</button>`;
+        acts = `<button class="round-btn no" data-f-remove="${uid}" data-tip="Cancel request" aria-label="Cancel request">${ic('x', 18)}</button>`;
     } else {
         sub = act ? `Playing ${GAMES[act.g]?.name || 'a game'}` : (p.customStatus || ({ online: 'Online', idle: 'Idle', dnd: 'Do not disturb', offline: 'Offline' })[st]);
-        acts = `<button class="round-btn" data-f-msg="${uid}" data-tip="Message" aria-label="Message"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg></button>
-                <button class="round-btn" data-f-more="${uid}" data-tip="More" aria-label="More">⋮</button>`;
+        acts = `<button class="round-btn" data-f-msg="${uid}" data-tip="Message" aria-label="Message">${ic('chat', 18)}</button>
+                <button class="round-btn" data-f-more="${uid}" data-tip="More" aria-label="More">${ic('dots', 18)}</button>`;
     }
     return `<div class="f-row" data-f-open="${uid}">
         <span class="av-wrap">${avatar(p, 36)}<span class="status-dot ${act ? 'playing' : st}"></span></span>
@@ -1003,7 +1019,7 @@ function sortedChannelIds() {
 function renderServerHead() {
     const sd = S.serverDocs[S.ctx?.id];
     if (!sd || S.ctx.type !== 'server') return;
-    $('#sideHead').innerHTML = `<button class="server-menu-btn" id="serverMenuBtn" aria-haspopup="menu"><h2>${esc(sd.name || 'Server')}</h2><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg></button>`;
+    $('#sideHead').innerHTML = `<button class="server-menu-btn" id="serverMenuBtn" aria-haspopup="menu"><h2>${esc(sd.name || 'Server')}</h2>${ic('chevron-down', 18)}</button>`;
     $('#serverMenuBtn').addEventListener('click', (e) => serverMenu(sd.id, e.currentTarget));
 }
 
@@ -1022,11 +1038,11 @@ function renderChannels() {
         const active = S.ctx.channelId === id;
         if (col('text') && !active && !isUnread(key)) return '';
         const mentions = S.mentions[key] || 0;
-        return `<button class="ch-row${active ? ' is-active' : ''}${isUnread(key) && !active ? ' unread' : ''}" data-ch="${id}">
+        return `<div role="button" tabindex="0" class="ch-row${active ? ' is-active' : ''}${isUnread(key) && !active ? ' unread' : ''}" data-ch="${id}">
             <span class="ch-ico">#</span><span class="ch-name">${esc(ch.name)}</span>
             ${mentions ? `<span class="count">${mentions}</span>` : ''}
-            <span class="ch-tools">${owner ? `<button data-ch-invite="1" data-tip="Invite people" aria-label="Invite people">👤</button><button data-ch-edit="${id}" data-tip="Edit channel" aria-label="Edit channel">⚙</button>` : ''}</span>
-        </button>`;
+            <span class="ch-tools">${owner ? `<button data-ch-invite="1" data-tip="Invite people" aria-label="Invite people">${ic('user-plus', 16)}</button><button data-ch-edit="${id}" data-tip="Edit channel" aria-label="Edit channel">${ic('gear', 16)}</button>` : ''}</span>
+        </div>`;
     }).join('');
     const loungeRows = lounges.map(id => {
         const ch = S.channels[id];
@@ -1035,10 +1051,10 @@ function renderChannels() {
         const active = S.ctx.channelId === id;
         const pids = Object.keys(people);
         if (col('lounge') && !pids.length && !active) return '';
-        return `<button class="ch-row lounge${active ? ' is-active' : ''}${pids.length ? ' live' : ''}" data-ch="${id}">
-            <span class="ch-ico">${act ? '🎲' : '◉'}</span><span class="ch-name">${esc(ch.name)}</span>
-            <span class="ch-tools">${owner ? `<button data-ch-edit="${id}" data-tip="Edit lounge" aria-label="Edit lounge">⚙</button>` : ''}</span>
-        </button>
+        return `<div role="button" tabindex="0" class="ch-row lounge${active ? ' is-active' : ''}${pids.length ? ' live' : ''}" data-ch="${id}">
+            <span class="ch-ico">${act ? ic('gamepad', 16) : ic('lounge', 16)}</span><span class="ch-name">${esc(ch.name)}</span>
+            <span class="ch-tools">${owner ? `<button data-ch-edit="${id}" data-tip="Edit lounge" aria-label="Edit lounge">${ic('gear', 16)}</button>` : ''}</span>
+        </div>
         ${act ? `<div class="lounge-live">Playing <b>${esc(GAMES[act.g]?.name || 'a game')}</b>, ${act.st === 'playing' ? 'in progress' : 'lobby open'}</div>` : ''}
         ${pids.length ? `<div class="lounge-people">${pids.map(uid => {
             const p = who(uid, people[uid]);
@@ -1046,9 +1062,9 @@ function renderChannels() {
         }).join('')}</div>` : ''}`;
     }).join('');
     $('#sideBody').innerHTML = `
-        <div class="sec-label toggle${col('text') ? ' collapsed' : ''}" data-sec="text"><span><span class="caret">▼</span> Text channels</span>${owner ? '<button data-add-ch="text" data-tip="Create channel" aria-label="Create channel">+</button>' : ''}</div>
+        <div class="sec-label toggle${col('text') ? ' collapsed' : ''}" data-sec="text"><span><span class="caret">${ic('chevron-down', 12)}</span> Text channels</span>${owner ? `<button data-add-ch="text" data-tip="Create channel" aria-label="Create channel">${ic('plus', 16)}</button>` : ''}</div>
         ${textRows || (owner ? '' : '<p class="hint" style="margin:6px 8px">No text channels yet.</p>')}
-        <div class="sec-label toggle${col('lounge') ? ' collapsed' : ''}" data-sec="lounge"><span><span class="caret">▼</span> Game lounges</span>${owner ? '<button data-add-ch="lounge" data-tip="Create lounge" aria-label="Create lounge">+</button>' : ''}</div>
+        <div class="sec-label toggle${col('lounge') ? ' collapsed' : ''}" data-sec="lounge"><span><span class="caret">${ic('chevron-down', 12)}</span> Game lounges</span>${owner ? `<button data-add-ch="lounge" data-tip="Create lounge" aria-label="Create lounge">${ic('plus', 16)}</button>` : ''}</div>
         ${loungeRows || '<p class="hint" style="margin:6px 8px">Lounges are where you hang out and play together. ' + (owner ? 'Press + to make one.' : 'The owner can add one.') + '</p>'}
     `;
     // stop child buttons from being swallowed by the ch-row handler
@@ -1068,7 +1084,7 @@ function showChannel() {
         return;
     }
     if (ch.type === 'lounge') {
-        setHead(`<span class="t-ico" style="color:var(--brass)">◉</span><span class="t-name">${esc(ch.name)}</span>${ch.topic ? `<span class="t-topic">${esc(ch.topic)}</span>` : ''}`);
+        setHead(`<span class="t-ico" style="color:var(--brass)">${ic('lounge', 20)}</span><span class="t-name">${esc(ch.name)}</span>${ch.topic ? `<span class="t-topic">${esc(ch.topic)}</span>` : ''}`);
         $('#mainActions').innerHTML = '';
         Dock.renderLoungeView($('#viewLounge'), sid, cid);
         showView('viewLounge');
@@ -1093,7 +1109,7 @@ function renderMembers() {
     const offline = rows.filter(r => r.st === 'offline').sort((a, b) => a.p.username.localeCompare(b.p.username));
     const row = (r) => `<button class="mem-row${r.st === 'offline' ? ' offline' : ''}" data-mem="${r.uid}">
         <span class="av-wrap">${avatar(r.p, 32)}${r.st !== 'offline' ? `<span class="status-dot ${r.act ? 'playing' : r.st}"></span>` : ''}</span>
-        <span class="mem-text"><span class="mem-name">${esc(r.p.username)}${r.uid === sd.ownerId ? ' <span class="owner-crown" title="Server owner">♛</span>' : ''}</span>
+        <span class="mem-text"><span class="mem-name">${esc(r.p.username)}${r.uid === sd.ownerId ? ` <span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}</span>
         ${r.act ? `<span class="mem-sub playing">Playing ${esc(GAMES[r.act.g]?.name || 'a game')}</span>` : r.p.customStatus && r.st !== 'offline' ? `<span class="mem-sub">${esc(r.p.customStatus)}</span>` : ''}</span>
     </button>`;
     $('#members').innerHTML = `
@@ -1112,6 +1128,16 @@ $('#members').addEventListener('contextmenu', (e) => {
 });
 
 export function toggleMembers() {
+    const mobile = matchMedia('(max-width: 1100px)').matches;
+    if (mobile) {
+        const m = $('#members');
+        const open = m.hidden || !m.classList.contains('overlay-open');
+        m.hidden = !open;
+        m.classList.toggle('overlay-open', open);
+        try { localStorage.setItem('hub.mobileMembersOpen', open ? '1' : '0'); } catch {}
+        $('#scrim').hidden = !open;
+        return;
+    }
     S.prefs.hideMembers = !S.prefs.hideMembers;
     savePrefs();
     showMembers(S.ctx?.type === 'server');
@@ -1141,23 +1167,23 @@ function addServerModal(tab = 'choose', code = '') {
     const m = modal({ title: 'Add a server', sub: 'Make a place for your friends, or join one with an invite code.' });
     const drawChoose = () => {
         m.body.innerHTML = `
-            <button class="choice" data-c="create"><span class="c-ico">🏠</span><span><b>Create my own</b><small>For you and your friends</small></span><span class="c-go">›</span></button>
-            <button class="choice" data-c="join"><span class="c-ico">🔑</span><span><b>Join with an invite</b><small>Paste a code a friend sent you</small></span><span class="c-go">›</span></button>`;
+            <button class="choice" data-c="create"><span class="c-ico">${ic('house', 24)}</span><span><b>Create my own</b><small>For you and your friends</small></span><span class="c-go">${ic('chevron-right', 18)}</span></button>
+            <button class="choice" data-c="join"><span class="c-ico">${ic('key', 24)}</span><span><b>Join with an invite</b><small>Paste a code a friend sent you</small></span><span class="c-go">${ic('chevron-right', 18)}</span></button>`;
         m.body.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => b.dataset.c === 'create' ? drawCreate() : drawJoin()));
     };
-    let icon = '🎮', color = '#7c6af5';
+    let icon = 'g:controller', color = '#5865f2';
     const drawCreate = () => {
         m.node.querySelector('.modal-head h2').textContent = 'Create your server';
         m.node.querySelector('.modal-head p').textContent = 'Give it a name and an icon. You can change both later.';
         m.body.innerHTML = `
-            <div style="display:flex;justify-content:center;margin-bottom:16px"><span class="rail-face" id="csPrev" style="width:80px;height:80px;font-size:40px;border-radius:24px;background:${color}">${icon}</span></div>
+            <div style="display:flex;justify-content:center;margin-bottom:16px"><span class="rail-face" id="csPrev" style="width:80px;height:80px;font-size:40px;border-radius:24px;background:${color}">${glyph(glyphKey(icon) || 'controller', 48)}</span></div>
             <label class="field"><span>Server name</span><input id="csName" maxlength="40" value="${esc((S.me.username || 'My') + "'s server")}"></label>
-            <div class="field"><span>Icon</span><div class="emoji-grid" id="csIcons">${['🎮', '🃏', '🎲', '🏆', '🔥', '🌙', '👾', '🍕', '🎧', '⚡', '🐸', '💎', '🌊', '🚀', '🦊', '👑', '🍀', '🎯'].map(e => `<button data-i="${e}" class="${e === icon ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+            <div class="field"><span>Icon</span><div class="emoji-grid" id="csIcons">${SERVER_GLYPHS.map(k => `<button data-i="g:${k}" aria-label="${k}" class="${glyphKey(icon) === k ? 'on' : ''}">${glyph(k, 24)}</button>`).join('')}</div></div>
             <div class="field"><span>Colour</span><div class="swatches" id="csColors">${ACCENTS.map(c => `<button class="swatch${c === color ? ' on' : ''}" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>`;
         m.foot && (m.foot.innerHTML = '');
         const foot = m.node.querySelector('.modal-foot') || m.node.querySelector('.modal').appendChild(el('<div class="modal-foot"></div>'));
         foot.innerHTML = `<button class="btn btn-ghost left" data-a="back">Back</button><button class="btn btn-primary" data-a="go">Create server</button>`;
-        m.body.querySelector('#csIcons').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; icon = b.dataset.i; m.body.querySelectorAll('#csIcons button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#csPrev').textContent = icon; });
+        m.body.querySelector('#csIcons').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; icon = b.dataset.i; m.body.querySelectorAll('#csIcons button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#csPrev').innerHTML = glyph(icon, 48); });
         m.body.querySelector('#csColors').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; color = b.dataset.col; m.body.querySelectorAll('#csColors button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#csPrev').style.background = color; });
         foot.querySelector('[data-a="back"]').addEventListener('click', () => { foot.remove(); drawChoose(); });
         foot.querySelector('[data-a="go"]').addEventListener('click', async (e) => {
@@ -1280,15 +1306,15 @@ function inviteModal(sid) {
 function serverSettings(sid) {
     const sd = S.serverDocs[sid];
     if (!sd) return;
-    let icon = sd.icon || '🎮', color = sd.color || '#7c6af5';
+    let icon = sd.icon || 'g:controller', color = sd.color || '#5865f2';
     const m = modal({
         title: 'Server settings', left: true, wide: true,
         body: `
             <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
-                <span class="rail-face" id="ssPrev" style="width:80px;height:80px;font-size:40px;border-radius:24px;background:${color}">${esc(icon)}</span>
+                <span class="rail-face" id="ssPrev" style="width:80px;height:80px;font-size:40px;border-radius:24px;background:${color}">${glyph(glyphKey(icon) || 'controller', 48)}</span>
                 <div style="flex:1;min-width:240px">
                     <label class="field"><span>Server name</span><input id="ssName" maxlength="40" value="${esc(sd.name)}"></label>
-                    <div class="field"><span>Icon</span><div class="emoji-grid" id="ssIcons">${['🎮', '🃏', '🎲', '🏆', '🔥', '🌙', '👾', '🍕', '🎧', '⚡', '🐸', '💎', '🌊', '🚀', '🦊', '👑', '🍀', '🎯'].map(e => `<button data-i="${e}" class="${e === icon ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+                    <div class="field"><span>Icon</span><div class="emoji-grid" id="ssIcons">${SERVER_GLYPHS.map(k => `<button data-i="g:${k}" aria-label="${k}" class="${glyphKey(icon) === k ? 'on' : ''}">${glyph(k, 24)}</button>`).join('')}</div></div>
                     <div class="field"><span>Colour</span><div class="swatches" id="ssColors">${ACCENTS.map(c => `<button class="swatch${c === color ? ' on' : ''}" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
                 </div>
             </div>
@@ -1298,11 +1324,11 @@ function serverSettings(sid) {
             <h3 style="font-size:13px;color:var(--muted);margin:18px 0 8px">Members: ${Object.keys(sd.members || {}).length}</h3>
             <div style="max-height:220px;overflow:auto">${Object.entries(sd.members || {}).map(([uid, mm]) => {
                 const p = who(uid, { name: mm.name, avatarEmoji: mm.avatarEmoji, profileColor: mm.profileColor });
-                return `<div class="f-row" style="cursor:default"><span class="av-wrap">${avatar(p, 32)}</span><div class="f-text"><div class="f-name">${esc(p.username)}${uid === sd.ownerId ? ' <span class="owner-crown">♛</span>' : ''}</div></div>${uid !== sd.ownerId ? `<button class="btn btn-sm btn-ghost" data-kick="${uid}">Remove</button>` : ''}</div>`;
+        return `<div class="f-row" style="cursor:default"><span class="av-wrap">${avatar(p, 32)}</span><div class="f-text"><div class="f-name">${esc(p.username)}${uid === sd.ownerId ? ` <span class="owner-crown">${ic('crown', 14)}</span>` : ''}</div></div>${uid !== sd.ownerId ? `<button class="btn btn-sm btn-ghost" data-kick="${uid}">Remove</button>` : ''}</div>`;
             }).join('')}</div>`,
         foot: `<button class="btn btn-danger left" data-a="del">Delete server</button><button class="btn btn-ghost" data-a="no">Cancel</button><button class="btn btn-primary" data-a="save">Save changes</button>`
     });
-    m.body.querySelector('#ssIcons').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; icon = b.dataset.i; m.body.querySelectorAll('#ssIcons button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#ssPrev').textContent = icon; });
+    m.body.querySelector('#ssIcons').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; icon = b.dataset.i; m.body.querySelectorAll('#ssIcons button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#ssPrev').innerHTML = glyph(icon, 48); });
     m.body.querySelector('#ssColors').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; color = b.dataset.col; m.body.querySelectorAll('#ssColors button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#ssPrev').style.background = color; });
     m.body.querySelector('#ssRegen').addEventListener('click', async () => {
         try {
@@ -1454,9 +1480,9 @@ $('#meWho').addEventListener('click', (e) => {
     const node = el(`<div class="menu" style="width:260px"></div>`);
     node.innerHTML = `<div style="padding:8px 10px;display:flex;gap:10px;align-items:center">${avatar(S.me, 40)}<div><b>${esc(S.me.username)}</b><small style="display:block;color:var(--faint)">${esc(S.me.customStatus || '')}</small></div></div><hr>
         ${Object.entries(STATUS).map(([k, v]) => `<button data-st="${k}"><span class="m-dot" style="background:${v.color}"></span><span>${v.label}${v.sub ? `<small>${v.sub}</small>` : ''}</span></button>`).join('')}
-        <hr><button data-cs="1">✏️ <span>${S.me.customStatus ? 'Edit custom status' : 'Set a custom status'}</span></button>
-        <button data-prof="1">👤 <span>Edit profile</span></button>
-        <button data-copy="1">📋 <span>Copy user ID</span></button>`;
+        <hr><button data-cs="1">${ic('edit', 16)} <span>${S.me.customStatus ? 'Edit custom status' : 'Set a custom status'}</span></button>
+        <button data-prof="1">${ic('user', 16)} <span>Edit profile</span></button>
+        <button data-copy="1">${ic('copy', 16)} <span>Copy user ID</span></button>`;
     node.addEventListener('click', async (ev) => {
         const b = ev.target.closest('button');
         if (!b) return;
@@ -1551,7 +1577,7 @@ function openSettings(tab = 'profile') {
             <button data-t="logout" class="danger">Sign out</button>
         </div></nav>
         <div class="settings-main"><div id="setPane"></div></div>
-        <button class="settings-close" aria-label="Close settings"><span>✕</span>Esc</button>
+        <button class="settings-close" aria-label="Close settings">${ic('x', 16)} Esc</button>
     </div>`);
     document.getElementById('layer').appendChild(node);
     const pane = node.querySelector('#setPane');
@@ -1604,7 +1630,7 @@ function openSettings(tab = 'profile') {
     node.querySelector('.settings-close').addEventListener('click', close);
     let cur = tab;
     const colorInputs = (key, val) => `
-        <div class="seg" style="margin-bottom:10px"><button data-${key}-mode="solid" class="${val?.type !== 'gradient' ? 'on' : ''}">Solid</button><button data-${key}-mode="gradient" class="${val?.type === 'gradient' ? 'on' : ''}">Gradient</button>${key === 'ban' ? `<button data-ban-mode="none" class="${!val ? 'on' : ''}">Match profile colour</button>` : ''}</div>
+        <div class="seg" style="margin-bottom:10px"><button data-${key}-mode="solid" class="${(key === 'ban' ? val && val.type !== 'gradient' : val?.type !== 'gradient') ? 'on' : ''}">Solid</button><button data-${key}-mode="gradient" class="${val?.type === 'gradient' ? 'on' : ''}">Gradient</button>${key === 'ban' ? `<button data-ban-mode="none" class="${!val ? 'on' : ''}">Match profile colour</button>` : ''}</div>
         <div style="display:flex;gap:12px;align-items:center">
             <input type="color" data-${key}="c1" value="${val?.c1 || '#7c6af5'}" aria-label="First colour" style="width:48px;height:36px;border:0;background:none;padding:0">
             ${val?.type === 'gradient' ? `<input type="color" data-${key}="c2" value="${val?.c2 || '#e8b04b'}" aria-label="Second colour" style="width:48px;height:36px;border:0;background:none;padding:0">
@@ -1629,7 +1655,7 @@ function openSettings(tab = 'profile') {
             pane.innerHTML = `<h2>Profile</h2><div class="profile-preview"><div>
                 <label class="field"><span>Username</span><input id="spName" maxlength="24" value="${esc(draft.username)}"></label>
                 <label class="field"><span>About me</span><textarea id="spBio" maxlength="190" placeholder="A line or two about you">${esc(draft.bio)}</textarea></label>
-                <div class="field"><span>Avatar</span><div class="emoji-grid" id="spAv">${AVATARS.map(a => `<button data-a="${a}" class="${draft.avatarEmoji === a ? 'on' : ''}">${a}</button>`).join('')}</div>
+                <div class="field"><span>Avatar</span><div class="emoji-grid" id="spAv">${AVATARS.map(a => `<button data-a="${a}" aria-label="${a.slice(2)}" class="${draft.avatarEmoji === a || glyphKey(draft.avatarEmoji) === a.slice(2) ? 'on' : ''}">${glyph(a, 24)}</button>`).join('')}</div>
                 <p class="hint" style="margin-top:8px">${S.me.photoURL ? 'With no emoji picked, your Google photo is used. ' : ''}<button class="link-btn" id="spNoAv">Use ${S.me.photoURL ? 'my photo' : 'my initial'} instead</button></p></div>
                 <div class="field"><span>Avatar colour</span>${colorInputs('pc', draft.profileColor)}</div>
                 <div class="field"><span>Banner</span>${colorInputs('ban', draft.bannerColor)}</div>
@@ -1720,9 +1746,9 @@ function quickSwitcher() {
     Object.entries(S.friends).filter(([, f]) => f.state === 'friends').forEach(([uid, f]) => {
         if (!Object.values(S.dms).some(d => d.otherUid === uid)) items.push({ label: who(uid, { name: f.name }).username, sub: 'Friend', go: () => openDmWith(uid), av: who(uid, { name: f.name }) });
     });
-    Object.entries(S.servers).forEach(([id, s]) => items.push({ label: S.serverDocs[id]?.name || s.name, sub: 'Server', go: () => go({ type: 'server', id }), icon: S.serverDocs[id]?.icon || s.icon || '🏠' }));
-    if (S.ctx?.type === 'server') Object.entries(S.channels).forEach(([cid, c]) => items.push({ label: (c.type === 'lounge' ? '' : '#') + c.name, sub: S.serverDocs[S.ctx.id]?.name, go: () => go({ type: 'server', id: S.ctx.id, channelId: cid }), icon: c.type === 'lounge' ? '◉' : '#' }));
-    Object.values(GAMES).forEach(g => items.push({ label: `Play ${g.name}`, sub: 'Activity', go: () => Dock.openActivity(g.id, { host: true }), icon: g.emoji }));
+    Object.entries(S.servers).forEach(([id, s]) => items.push({ label: S.serverDocs[id]?.name || s.name, sub: 'Server', go: () => go({ type: 'server', id }), icon: S.serverDocs[id]?.icon || s.icon || 'g:controller' }));
+    if (S.ctx?.type === 'server') Object.entries(S.channels).forEach(([cid, c]) => items.push({ label: (c.type === 'lounge' ? '' : '#') + c.name, sub: S.serverDocs[S.ctx.id]?.name, go: () => go({ type: 'server', id: S.ctx.id, channelId: cid }), icon: c.type === 'lounge' ? 'lounge' : '#' }));
+    Object.values(GAMES).forEach(g => items.push({ label: `Play ${g.name}`, sub: 'Activity', go: () => Dock.openActivity(g.id, { host: true }), icon: `g:${g.glyph}` }));
     const node = el(`<div class="modal-back"><div class="modal qs"><input class="input" placeholder="Where would you like to go?" aria-label="Search"><div class="qs-list"></div><p class="qs-hint">Use ↑ ↓ to choose and Enter to open.</p></div></div>`);
     document.getElementById('layer').appendChild(node);
     const input = node.querySelector('input'), list = node.querySelector('.qs-list');
@@ -1731,7 +1757,7 @@ function quickSwitcher() {
         const t = input.value.trim().toLowerCase();
         shown = items.filter(i => i.label.toLowerCase().includes(t)).slice(0, 12);
         sel = Math.min(sel, Math.max(0, shown.length - 1));
-        list.innerHTML = shown.map((i, n) => `<button class="qs-row${n === sel ? ' sel' : ''}" data-n="${n}">${i.av ? avatar(i.av, 24) : `<span style="width:24px;text-align:center">${esc(i.icon)}</span>`}<span>${esc(i.label)}</span><small>${esc(i.sub || '')}</small></button>`).join('') || '<p class="sp-empty">Nothing matches that.</p>';
+        list.innerHTML = shown.map((i, n) => `<button class="qs-row${n === sel ? ' sel' : ''}" data-n="${n}">${i.av ? avatar(i.av, 24) : `<span class="qs-icon">${glyphKey(i.icon) ? glyph(i.icon, 22) : ic(i.icon === '#' ? 'hash' : 'lounge', 18)}</span>`}<span>${esc(i.label)}</span><small>${esc(i.sub || '')}</small></button>`).join('') || '<p class="sp-empty">Nothing matches that.</p>';
     };
     const close = () => node.remove();
     const pick = (n) => { const i = shown[n]; if (i) { close(); i.go(); } };
@@ -1770,7 +1796,26 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Mobile nav drawer
-$('#openSide').addEventListener('click', () => { appEl.classList.add('nav-open'); $('#scrim').hidden = false; });
-$('#scrim').addEventListener('click', () => { appEl.classList.remove('nav-open'); $('#scrim').hidden = true; });
+$('#openSide').addEventListener('click', () => {
+    const open = appEl.classList.toggle('side-open');
+    if (open) { $('#members').hidden = true; $('#members').classList.remove('overlay-open'); try { localStorage.setItem('hub.mobileMembersOpen', '0'); } catch {} }
+    $('#scrim').hidden = !open;
+});
+$('#scrim').addEventListener('click', () => { appEl.classList.remove('side-open', 'nav-open'); $('#scrim').hidden = true; $('#members').classList.remove('overlay-open'); $('#members').hidden = true; try { localStorage.setItem('hub.mobileMembersOpen', '0'); } catch {} });
+const closeMobileNav = () => {
+    if (!matchMedia('(max-width: 760px), (max-height: 520px) and (orientation: landscape)').matches) return;
+    appEl.classList.remove('side-open');
+    $('#members').classList.remove('overlay-open');
+    $('#members').hidden = true;
+    try { localStorage.setItem('hub.mobileMembersOpen', '0'); } catch {}
+    $('#scrim').hidden = true;
+};
+$('#side').addEventListener('click', e => { if (e.target.closest('[data-ch], [data-dm], [data-nav]')) closeMobileNav(); });
+$('.rail').addEventListener('click', e => { if (e.target.closest('.rail-btn')) closeMobileNav(); });
 
 export { quickSwitcher, openSettings };
+
+// Channel rows are divs (they hold their own tool buttons), so give them button keys.
+document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ch-row[role="button"]')) { e.preventDefault(); e.target.click(); }
+});

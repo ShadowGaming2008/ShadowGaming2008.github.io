@@ -8,58 +8,58 @@ const no = (msg) => { throw new RuleError(msg); };
 
 // ── Board ────────────────────────────────────────────────────────
 export const GROUPS = {
-    brown: { color: '#8a5a3c', house: 50, name: 'Mudflats' },
-    sky: { color: '#4fb6e8', house: 50, name: 'Harbour' },
-    pink: { color: '#d94e9a', house: 100, name: 'Blossom' },
-    orange: { color: '#f07a3c', house: 100, name: 'Ember' },
-    red: { color: '#e5484d', house: 150, name: 'Lantern' },
-    yellow: { color: '#e8c13b', house: 150, name: 'Goldleaf' },
-    green: { color: '#2fb17a', house: 200, name: 'Evergreen' },
-    navy: { color: '#4f63e0', house: 200, name: 'Skyline' }
+    brown: { color: '#8a5a3c', house: 50, name: 'Portugal', flag: 'pt' },
+    sky: { color: '#4fb6e8', house: 50, name: 'Mexico', flag: 'mx' },
+    pink: { color: '#d94e9a', house: 100, name: 'Spain', flag: 'es' },
+    orange: { color: '#f07a3c', house: 100, name: 'India', flag: 'in' },
+    red: { color: '#e5484d', house: 150, name: 'Australia', flag: 'au' },
+    yellow: { color: '#e8c13b', house: 150, name: 'Canada', flag: 'ca' },
+    green: { color: '#2fb17a', house: 200, name: 'South Korea', flag: 'kr' },
+    navy: { color: '#4f63e0', house: 200, name: 'Japan', flag: 'jp' }
 };
 
 const P = (name, group, price, rent) => ({ type: 'prop', name, group, price, rent });
 export const TILES = [
-    { type: 'start', name: 'Payday' },
-    P('Mudflat Lane', 'brown', 60, [2, 10, 30, 90, 160, 250]),
+    { type: 'start', name: 'Start' },
+    P('Porto', 'brown', 60, [2, 10, 30, 90, 160, 250]),
     { type: 'treasury', name: 'Treasury' },
-    P('Pebble Row', 'brown', 60, [4, 20, 60, 180, 320, 450]),
+    P('Lisbon', 'brown', 60, [4, 20, 60, 180, 320, 450]),
     { type: 'tax', name: 'Income tax', amount: 200 },
-    { type: 'station', name: 'North Station', price: 200 },
-    P('Harbour Walk', 'sky', 100, [6, 30, 90, 270, 400, 550]),
+    { type: 'station', name: 'Atlas Airport', price: 200 },
+    P('Guadalajara', 'sky', 100, [6, 30, 90, 270, 400, 550]),
     { type: 'lucky', name: 'Lucky draw' },
-    P('Gull Street', 'sky', 100, [6, 30, 90, 270, 400, 550]),
-    P('Pier Plaza', 'sky', 120, [8, 40, 100, 300, 450, 600]),
+    P('Monterrey', 'sky', 100, [6, 30, 90, 270, 400, 550]),
+    P('Mexico City', 'sky', 120, [8, 40, 100, 300, 450, 600]),
     { type: 'jail', name: 'Lockup' },
-    P('Candy Court', 'pink', 140, [10, 50, 150, 450, 625, 750]),
-    { type: 'utility', name: 'Power Plant', price: 150 },
-    P('Bloom Avenue', 'pink', 140, [10, 50, 150, 450, 625, 750]),
-    P('Petal Park', 'pink', 160, [12, 60, 180, 500, 700, 900]),
-    { type: 'station', name: 'East Port', price: 200 },
-    P('Kiln Road', 'orange', 180, [14, 70, 200, 550, 750, 950]),
+    P('Valencia', 'pink', 140, [10, 50, 150, 450, 625, 750]),
+    { type: 'utility', name: 'Power Grid', price: 150 },
+    P('Seville', 'pink', 140, [10, 50, 150, 450, 625, 750]),
+    P('Madrid', 'pink', 160, [12, 60, 180, 500, 700, 900]),
+    { type: 'station', name: 'Meridian Airport', price: 200 },
+    P('Jaipur', 'orange', 180, [14, 70, 200, 550, 750, 950]),
     { type: 'treasury', name: 'Treasury' },
-    P('Sunset Strip', 'orange', 180, [14, 70, 200, 550, 750, 950]),
-    P('Marigold Way', 'orange', 200, [16, 80, 220, 600, 800, 1000]),
+    P('Mumbai', 'orange', 180, [14, 70, 200, 550, 750, 950]),
+    P('Delhi', 'orange', 200, [16, 80, 220, 600, 800, 1000]),
     { type: 'vacation', name: 'Vacation' },
-    P('Cinder Square', 'red', 220, [18, 90, 250, 700, 875, 1050]),
+    P('Perth', 'red', 220, [18, 90, 250, 700, 875, 1050]),
     { type: 'lucky', name: 'Lucky draw' },
-    P('Lantern Lane', 'red', 220, [18, 90, 250, 700, 875, 1050]),
-    P('Ruby Row', 'red', 240, [20, 100, 300, 750, 925, 1100]),
-    { type: 'station', name: 'South Airfield', price: 200 },
-    P('Honey Hill', 'yellow', 260, [22, 110, 330, 800, 975, 1150]),
-    P('Saffron Street', 'yellow', 260, [22, 110, 330, 800, 975, 1150]),
+    P('Melbourne', 'red', 220, [18, 90, 250, 700, 875, 1050]),
+    P('Sydney', 'red', 240, [20, 100, 300, 750, 925, 1100]),
+    { type: 'station', name: 'Compass Airport', price: 200 },
+    P('Montreal', 'yellow', 260, [22, 110, 330, 800, 975, 1150]),
+    P('Vancouver', 'yellow', 260, [22, 110, 330, 800, 975, 1150]),
     { type: 'utility', name: 'Water Works', price: 150 },
-    P('Goldleaf Gardens', 'yellow', 280, [24, 120, 360, 850, 1025, 1200]),
+    P('Toronto', 'yellow', 280, [24, 120, 360, 850, 1025, 1200]),
     { type: 'gotojail', name: 'Go to lockup' },
-    P('Fern Boulevard', 'green', 300, [26, 130, 390, 900, 1100, 1275]),
-    P('Jade Terrace', 'green', 300, [26, 130, 390, 900, 1100, 1275]),
+    P('Busan', 'green', 300, [26, 130, 390, 900, 1100, 1275]),
+    P('Incheon', 'green', 300, [26, 130, 390, 900, 1100, 1275]),
     { type: 'treasury', name: 'Treasury' },
-    P('Emerald Heights', 'green', 320, [28, 150, 450, 1000, 1200, 1400]),
-    { type: 'station', name: 'West Depot', price: 200 },
+    P('Seoul', 'green', 320, [28, 150, 450, 1000, 1200, 1400]),
+    { type: 'station', name: 'Horizon Airport', price: 200 },
     { type: 'lucky', name: 'Lucky draw' },
-    P('Sapphire Bay', 'navy', 350, [35, 175, 500, 1100, 1300, 1500]),
+    P('Osaka', 'navy', 350, [35, 175, 500, 1100, 1300, 1500]),
     { type: 'tax', name: 'Luxury tax', amount: 100 },
-    P('Skyline Peak', 'navy', 400, [50, 200, 600, 1400, 1700, 2000])
+    P('Tokyo', 'navy', 400, [50, 200, 600, 1400, 1700, 2000])
 ];
 export const JAIL = 10, GO_TO_JAIL = 30, VACATION = 20;
 export const STATION_RENT = [25, 50, 100, 200];
@@ -72,35 +72,35 @@ export const mortgageValue = (i) => Math.floor(TILES[i].price / 2);
 export const unmortgageCost = (i) => Math.ceil(mortgageValue(i) * 1.1);
 
 export const PLAYER_COLORS = ['#e5484d', '#4f7df0', '#2fb17a', '#e8b04b', '#d94e9a', '#8f7dff'];
-export const TOKENS = ['🚗', '🎩', '🐶', '🚀', '🦆', '⛵', '🎸', '🍩', '👟', '🐱', '🦖', '🎈'];
+export const TOKENS = ['car', 'hat', 'rocket', 'boat', 'duck', 'cat', 'balloon', 'donut', 'shoe', 'crown', 'plane', 'anchor'];
 
 // ── Cards ────────────────────────────────────────────────────────
 export const CARDS = {
     lucky: [
-        { id: 'l1', text: 'Advance to Payday. Collect $200.', act: { goto: 0 } },
-        { id: 'l2', text: 'Take a trip to Ruby Row. Collect $200 if you pass Payday.', act: { goto: 24 } },
-        { id: 'l3', text: 'Advance to Skyline Peak.', act: { goto: 39 } },
+        { id: 'l1', text: 'Advance to Start. Collect $200.', act: { goto: 0 } },
+        { id: 'l2', text: 'Take a trip to Sydney. Collect $200 if you pass Start.', act: { goto: 24 } },
+        { id: 'l3', text: 'Advance to Tokyo.', act: { goto: 39 } },
         { id: 'l4', text: 'Advance to the nearest station. Pay the owner twice the rent.', act: { nearest: 'station', mult: 2 } },
         { id: 'l5', text: 'Advance to the nearest utility. Pay the owner 10 times your dice.', act: { nearest: 'utility', util10: true } },
         { id: 'l6', text: 'Your app went viral. Collect $150.', act: { money: 150 } },
         { id: 'l7', text: 'Bank pays you a dividend of $50.', act: { money: 50 } },
         { id: 'l8', text: 'Get out of lockup free. Keep this card until you need it.', act: { jailFree: true } },
         { id: 'l9', text: 'Go back 3 spaces.', act: { back: 3 } },
-        { id: 'l10', text: 'Go straight to lockup. Do not pass Payday.', act: { jail: true } },
+        { id: 'l10', text: 'Go straight to lockup. Do not pass Start.', act: { jail: true } },
         { id: 'l11', text: 'Building repairs: pay $25 per house and $100 per hotel.', act: { repairs: [25, 100] } },
         { id: 'l12', text: 'Parking ticket. Pay $15.', act: { money: -15 } },
         { id: 'l13', text: 'You were voted best host. Pay each player $50.', act: { each: -50 } },
         { id: 'l14', text: 'Your startup loan matures. Collect $150.', act: { money: 150 } },
-        { id: 'l15', text: 'Ride the ferry to North Station. Collect $200 if you pass Payday.', act: { goto: 5 } },
-        { id: 'l16', text: 'Advance to Candy Court. Collect $200 if you pass Payday.', act: { goto: 11 } }
+        { id: 'l15', text: 'Fly to Atlas Airport. Collect $200 if you pass Start.', act: { goto: 5 } },
+        { id: 'l16', text: 'Advance to Valencia. Collect $200 if you pass Start.', act: { goto: 11 } }
     ],
     treasury: [
-        { id: 't1', text: 'Advance to Payday. Collect $200.', act: { goto: 0 } },
+        { id: 't1', text: 'Advance to Start. Collect $200.', act: { goto: 0 } },
         { id: 't2', text: 'Bank error in your favour. Collect $200.', act: { money: 200 } },
         { id: 't3', text: 'Dentist bill. Pay $50.', act: { money: -50 } },
         { id: 't4', text: 'You sold some old games. Collect $50.', act: { money: 50 } },
         { id: 't5', text: 'Get out of lockup free. Keep this card until you need it.', act: { jailFree: true } },
-        { id: 't6', text: 'Go straight to lockup. Do not pass Payday.', act: { jail: true } },
+        { id: 't6', text: 'Go straight to lockup. Do not pass Start.', act: { jail: true } },
         { id: 't7', text: 'Holiday savings pay out. Collect $100.', act: { money: 100 } },
         { id: 't8', text: 'Tax refund. Collect $20.', act: { money: 20 } },
         { id: 't9', text: 'It is your birthday. Collect $10 from every player.', act: { each: 10 } },
@@ -149,7 +149,7 @@ function newPlayer(profile, n) {
         name: String(profile.name || 'Player').slice(0, 24),
         avatarEmoji: profile.avatarEmoji || null,
         color: profile.color || PLAYER_COLORS[n % PLAYER_COLORS.length],
-        token: profile.token || TOKENS[n % TOKENS.length],
+        token: TOKENS.includes(profile.token) ? profile.token : TOKENS[n % TOKENS.length],
         cash: 0, pos: 0, inJail: false, jailTries: 0, jailFree: 0,
         bankrupt: false, debt: null, joinedAt: Date.now()
     };
@@ -253,7 +253,7 @@ export function join(s, uid, profile) {
     const usedT = new Set(Object.values(s.players).map(p => p.token));
     const pl = newPlayer(profile, s.order.length);
     pl.color = PLAYER_COLORS.find(c => !used.has(c)) || pl.color;
-    pl.token = TOKENS.find(t => !usedT.has(t)) || pl.token;
+    pl.token = TOKENS.find(t => !usedT.has(t)) || TOKENS[s.order.length % TOKENS.length];
     s.players[uid] = pl;
     s.order.push(uid);
     log(s, `${pl.name} joined.`);
@@ -388,7 +388,7 @@ function moveBy(s, uid, steps, now) {
     const to = (from + steps + 40) % 40;
     if (steps > 0 && to < from) {
         pl.cash += PASS_START;
-        log(s, `${pl.name} passed Payday and collected $${PASS_START}.`, now);
+        log(s, `${pl.name} passed Start and collected $${PASS_START}.`, now);
     }
     pl.pos = to;
     s.turn.path = { uid, from, to, dir: steps >= 0 ? 1 : -1 };

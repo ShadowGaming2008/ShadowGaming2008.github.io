@@ -6,6 +6,7 @@ import {
     ref, set, onValue, onDisconnect, remove
 } from '../../assets/js/firebase.js';
 import * as E from './engine.js';
+import { ic, glyph, glyphKey, TOKEN_GLYPHS } from '../../assets/js/icons.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -23,7 +24,7 @@ const now = () => Date.now() + clockOffset;
 let seenEvent = 0, firstSnap = true;
 let shownPos = {};          // uid -> tile currently drawn
 let animating = false;
-let sideTab = 'log';
+let sideTab = 'players';
 let chatMsgs = [], unreadChat = 0;
 let absentSince = {};
 let lastStatus = null;
@@ -49,6 +50,7 @@ function dialog(html, { onClose, dismiss = true } = {}) {
     return { node: back.firstElementChild, close };
 }
 const money = (n) => `$${Math.round(n).toLocaleString()}`;
+const tokenHtml = (value, size = 22) => `<span class="piece-glyph">${glyph(glyphKey(value) || TOKEN_GLYPHS[0], size)}</span>`;
 const pips = { 1: [[50, 50]], 2: [[25, 25], [75, 75]], 3: [[25, 25], [50, 50], [75, 75]], 4: [[25, 25], [75, 25], [25, 75], [75, 75]], 5: [[25, 25], [75, 25], [50, 50], [25, 75], [75, 75]], 6: [[25, 22], [75, 22], [25, 50], [75, 50], [25, 78], [75, 78]] };
 const dieHtml = (n, rolling) => `<div class="die${rolling ? ' rolling' : ''}">${(pips[n] || pips[1]).map(([x, y]) => `<i style="left:calc(${x}% - .42em);top:calc(${y}% - .42em)"></i>`).join('')}</div>`;
 
@@ -128,7 +130,7 @@ function renderHome() {
                 <div class="join-row"><input class="input" id="joinIn" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button class="btn btn-ghost" id="joinBtn">Join</button></div>
             </div>
         </div>
-        <a class="back-link" href="${HUB}">← Back to Game Hub</a>
+        <a class="back-link" href="${HUB}">${ic('arrow-left')} Back to Game Hub</a>
     </div></div>`;
     $('#hostBtn').onclick = hostRoom;
     const go = () => { const c = $('#joinIn').value.trim().toUpperCase(); if (c.length === 5) joinRoom(c); else toast('Room codes have 5 letters.'); };
@@ -317,17 +319,27 @@ async function act(fn, ...args) {
     busy = true;
     document.body.classList.add('busy');
     $$('.act-btn').forEach(b => b.disabled = true);
+    // Show the result straight away; the server write follows. Same dice and draws are written
+    // when nobody else changed the room in between, so the screen never jumps.
+    const before = room, baseV = before?.v || 0;
+    let early = null;
+    if (before) {
+        try { early = fn(structuredClone(before), ...args); }
+        catch (e) { if (e instanceof E.RuleError) { busy = false; document.body.classList.remove('busy'); renderCenter(); if (!e.quiet) toast(e.message); return false; } }
+        if (early) { room = { ...early, v: baseV }; onRoom(before); }
+    }
     try {
         const r = doc(db, 'rooms', code);
         await runTransaction(db, async (tx) => {
             const s = await tx.get(r);
             if (!s.exists()) throw new E.RuleError('This room no longer exists.');
             const { updatedAt, ...data } = s.data();
-            const next = fn(data, ...args);
+            const next = early && (data.v || 0) === baseV ? early : fn(data, ...args);
             tx.set(r, { ...next, v: (data.v || 0) + 1, updatedAt: serverTimestamp() });
         });
         return true;
     } catch (e) {
+        if (early && room && (room.v || 0) === baseV) { const shown = room; room = before; onRoom(shown); }
         if (e instanceof E.RuleError) { if (!e.quiet) toast(e.message); }
         else { console.warn(e); toast('That did not go through. Check your connection.', 'err'); }
         return false;
@@ -348,9 +360,9 @@ function renderLobby() {
     const seats = s.order.map(u => {
         const p = s.players[u];
         return `<div class="seat${u === user.uid ? ' me' : ''}" style="--seat:${p.color}">
-            <div class="tok">${esc(p.token)}</div>
+            <div class="tok" style="--pc:${p.color}">${tokenHtml(p.token, 24)}</div>
             <div><b>${esc(p.name)}</b><small>${u === s.hostId ? 'Host' : 'Ready'}${presence[u] ? '' : ', away'}</small></div>
-            ${host && u !== user.uid ? `<button class="kick" data-kick="${u}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
+            ${host && u !== user.uid ? `<button class="kick" data-kick="${u}" aria-label="Remove ${esc(p.name)}">${ic('x', 18)}</button>` : ''}
         </div>`;
     }).join('') + Array.from({ length: Math.max(0, s.settings.maxPlayers - s.order.length) }, () => `<div class="seat empty">Open seat</div>`).join('');
     const set = s.settings;
@@ -361,15 +373,21 @@ function renderLobby() {
             <div class="code-pill"><span style="color:var(--muted);font-size:13px">Room code</span><b>${esc(code)}</b><button class="btn btn-ghost btn-sm" id="copyCode">Copy</button></div>
             <button class="btn btn-ghost btn-sm" id="leaveBtn">Leave</button>
         </div>
-        <div>
+        <div class="lobby-invite panel">
+            <div class="panel-head"><h3>Invite players</h3></div>
+            <p>Share your room code so friends can join this table.</p>
+            <button class="btn btn-coral btn-block" id="copyInvite">Copy invite code</button>
+            <small>2 to 6 players</small>
+        </div>
+        <div class="lobby-preview panel"><div class="preview-board"><div class="preview-grid"></div><div class="preview-center"><b>Dice<span>Up</span></b><small>Night Arcade</small></div></div></div>
+        <div class="lobby-roster">
             <div class="seats">${seats}</div>
             ${me ? `<div class="pickers">
                 <h3>Your piece</h3>
-                <div class="pick-row">${E.TOKENS.map(t => { const taken = Object.entries(s.players).some(([u, p]) => u !== user.uid && p.token === t); return `<button data-tok="${t}" class="${me.token === t ? 'on' : ''}${taken ? ' taken' : ''}" ${taken ? 'disabled' : ''} aria-label="Piece ${t}">${t}</button>`; }).join('')}</div>
+                <div class="pick-row">${E.TOKENS.map(t => { const taken = Object.entries(s.players).some(([u, p]) => u !== user.uid && glyphKey(p.token) === t); return `<button data-tok="${t}" class="${glyphKey(me.token) === t ? 'on' : ''}${taken ? ' taken' : ''}" ${taken ? 'disabled' : ''} aria-label="Piece ${t}">${tokenHtml(t, 24)}</button>`; }).join('')}</div>
                 <h3>Your colour</h3>
                 <div class="pick-row">${E.PLAYER_COLORS.map(c => { const taken = Object.entries(s.players).some(([u, p]) => u !== user.uid && p.color === c); return `<button data-col="${c}" class="${me.color === c ? 'on' : ''}${taken ? ' taken' : ''}" ${taken ? 'disabled' : ''} style="background:${c}" aria-label="Colour ${c}"></button>`; }).join('')}</div>
             </div>` : ''}
-        </div>
         <div class="rules">
             <h3>House rules${host ? '' : ' (set by the host)'}</h3>
             <div class="rule"><div>Starting cash<small>Money each player begins with</small></div><select data-set="startCash" ${host ? '' : 'disabled'}>${[1000, 1500, 2000, 2500].map(v => `<option value="${v}" ${set.startCash == v ? 'selected' : ''}>${money(v)}</option>`).join('')}</select></div>
@@ -385,8 +403,10 @@ function renderLobby() {
                 ${host ? `<button class="btn btn-gold btn-block btn-lg act-btn" id="startBtn" ${s.order.length < 2 ? 'disabled' : ''}>Start game</button><p>${s.order.length < 2 ? 'Waiting for at least one more player.' : `${s.order.length} players ready.`}</p>` : `<p>Waiting for ${esc(s.players[s.hostId]?.name || 'the host')} to start.</p>`}
             </div>
         </div>
+        </div>
     </div>`;
     $('#copyCode').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Room code copied.', 'good'); } catch { toast(code); } };
+    $('#copyInvite').onclick = $('#copyCode').onclick;
     $('#leaveBtn').onclick = leaveGame;
     $$('[data-kick]').forEach(b => b.onclick = () => act(E.kick, user.uid, b.dataset.kick, now()));
     $$('[data-tok]').forEach(b => b.onclick = () => act(E.setLook, user.uid, { token: b.dataset.tok }));
@@ -416,21 +436,44 @@ function finishLeave() {
 }
 
 // ── Game screen ───────────────────────────────────────────────────
+// Start sits top-left and play runs clockwise. Returns the first [row, column] of a tile on the 13x13 grid.
 function rc(i) {
-    if (i <= 10) return [11, 11 - i];
-    if (i <= 20) return [11 - (i - 10), 1];
-    if (i <= 30) return [1, 1 + (i - 20)];
-    return [1 + (i - 30), 11];
+    if (i === 0) return [1, 1];
+    if (i < 10) return [1, 2 + i];
+    if (i === 10) return [1, 12];
+    if (i < 20) return [2 + (i - 10), 12];
+    if (i === 20) return [12, 12];
+    if (i < 30) return [12, 12 - (i - 20)];
+    if (i === 30) return [12, 1];
+    return [12 - (i - 30), 1];
 }
-const side = (i) => (i > 0 && i < 10) ? 's-bottom' : (i > 10 && i < 20) ? 's-left' : (i > 20 && i < 30) ? 's-top' : (i > 30) ? 's-right' : 'corner';
-const ICON = { start: '💰', jail: '🔒', vacation: '🏖️', gotojail: '👮', station: '🚉', utility: null, lucky: '❓', treasury: '🏦', tax: '🧾' };
+// Corners are 2x2 cells; edge tiles are 1 cell wide and 2 cells deep, so the ring has no gaps.
+const side = (i) => i % 10 === 0 ? 'corner' : i < 10 ? 's-top' : i < 20 ? 's-right' : i < 30 ? 's-bottom' : 's-left';
+const placeRow = (i, r) => (i % 10 === 0 || i < 10 || (i > 20 && i < 30)) ? `${r} / span 2` : `${r}`;
+const placeCol = (i, c) => (i % 10 === 0 || (i > 10 && i < 20) || i > 30) ? `${c} / span 2` : `${c}`;
+// Simplified country flags, drawn by hand (30x20).
+const FLAGS = {
+    pt: '<rect width="30" height="20" fill="#d4202a"/><rect width="12" height="20" fill="#0a6a3a"/><circle cx="12" cy="10" r="4.2" fill="#f6c431"/><circle cx="12" cy="10" r="2.4" fill="#d4202a"/>',
+    mx: '<rect width="30" height="20" fill="#fff"/><rect width="10" height="20" fill="#0a7a46"/><rect x="20" width="10" height="20" fill="#cf2a36"/><circle cx="15" cy="10" r="2.6" fill="#8a5a2c"/>',
+    es: '<rect width="30" height="20" fill="#c8202e"/><rect y="5" width="30" height="10" fill="#f6c431"/><rect x="7" y="7.5" width="3" height="5" rx=".6" fill="#c8202e"/>',
+    in: '<rect width="30" height="20" fill="#fff"/><rect width="30" height="6.7" fill="#f2912b"/><rect y="13.3" width="30" height="6.7" fill="#148a3c"/><circle cx="15" cy="10" r="2.5" fill="none" stroke="#1d3a8f" stroke-width=".9"/>',
+    au: '<rect width="30" height="20" fill="#1e2f86"/><path d="M0 0l15 10M15 0L0 10" stroke="#fff" stroke-width="2"/><path d="M7.5 0v10M0 5h15" stroke="#fff" stroke-width="3"/><path d="M7.5 0v10M0 5h15" stroke="#d4202a" stroke-width="1.5"/><g fill="#fff"><circle cx="7.5" cy="15" r="1.6"/><circle cx="23" cy="4" r="1"/><circle cx="20" cy="9" r="1"/><circle cx="26" cy="8" r="1"/><circle cx="23" cy="16" r="1.2"/></g>',
+    ca: '<rect width="30" height="20" fill="#fff"/><rect width="7.5" height="20" fill="#d4202a"/><rect x="22.5" width="7.5" height="20" fill="#d4202a"/><path d="M15 4l1.2 2.4 1.6-.6-.5 3.4 1.9-1.4.6 1.2 1.6-.3-.9 2 .8.6-3.6 2.4.3 1.3H15.9v2h-1.8v-2h-2.1l.3-1.3-3.6-2.4.8-.6-.9-2 1.6.3.6-1.2 1.9 1.4-.5-3.4 1.6.6z" fill="#d4202a"/>',
+    kr: '<rect width="30" height="20" fill="#fff"/><path d="M11 10a4 4 0 0 1 8 0z" fill="#cd2e3a"/><path d="M11 10a4 4 0 0 0 8 0z" fill="#0047a0"/><g stroke="#111" stroke-width="1"><path d="M3.5 4.5l3-2M4.5 6l3-2M24.5 2.5l3 2M23.5 4l3 2M3.5 15.5l3 2M4.5 14l3 2M24.5 17.5l3-2M23.5 16l3-2"/></g>',
+    jp: '<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="5.4" fill="#bc002d"/>'
+};
+const flag = (code) => FLAGS[code] ? `<svg class="flag" viewBox="0 0 30 20" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${FLAGS[code]}</svg>` : '';
+const ICON = { start: 'arrow', jail: 'bars', vacation: 'umbrella', gotojail: 'whistle', station: 'train', lucky: 'question', treasury: 'chest', tax: 'receipt' };
 
 function buildGame() {
     $('#root').innerHTML = `<div class="game">
         <div class="col col-left">
             <div class="panel" style="display:flex;flex-direction:column;min-height:0;flex:1">
-                <div class="panel-head"><h3>Players</h3><span style="font-size:12px;color:var(--faint)">Room ${esc(code)}</span></div>
-                <div class="players" id="players"></div>
+                <div class="panel-head"><h3>Room ${esc(code)}</h3><button class="btn btn-ghost btn-sm" id="copyRoomCode">Invite</button></div>
+                <div class="room-invite">Share code <strong>${esc(code)}</strong></div>
+                <div class="panel-head chat-head"><h3>Chat</h3></div>
+                <div class="chat-list" id="leftChat"></div>
+                <form class="chat-form left-chat-form" id="leftChatForm"><input class="input" id="leftChatIn" maxlength="200" placeholder="Message the room" aria-label="Chat message" autocomplete="off"><button class="btn btn-coral btn-sm">Send</button></form>
             </div>
         </div>
         <div class="board-wrap"><div class="board" id="board">
@@ -438,12 +481,14 @@ function buildGame() {
                 const [r, c] = rc(i);
                 const corner = i % 10 === 0;
                 const g = t.group ? E.GROUPS[t.group].color : null;
-                const icon = t.type === 'utility' ? (t.name.startsWith('Power') ? '⚡' : '💧') : ICON[t.type];
-                return `<button class="tile ${side(i)}${corner ? ' corner' : ''}${!t.group && !corner ? ' special' : ''}" data-t="${i}" style="grid-row:${r};grid-column:${c};${g ? `--g:${g}` : ''}" aria-label="${esc(t.name)}">
+                const icon = t.type === 'utility' ? (t.name.startsWith('Power') ? 'bolt' : 'drop') : ICON[t.type];
+                const shortName = t.name.replace(' Boulevard', ' Blvd').replace(' Gardens', ' Gdns').replace(' Avenue', ' Ave').replace(' Airport', ' Air').replace('Guadalajara', 'Guadal.').replace('Mexico City', 'Mexico C.').replace(' Airfield', ' Airfld').replace(' Square', ' Sq').replace(' Street', ' St').replace(' Lane', ' Ln').replace(' Road', ' Rd');
+                return `<button class="tile ${side(i)}${corner ? ' corner' : ''}${!t.group && !corner ? ' special' : ''}" data-t="${i}" style="grid-row:${placeRow(i, r)};grid-column:${placeCol(i, c)};${g ? `--g:${g}` : ''}" aria-label="${esc(t.name)}">
                     ${g ? '<span class="bar"></span>' : ''}
-                    ${icon && !t.group ? `<span class="ic">${icon}</span>` : ''}
-                    <span class="nm">${esc(t.name)}</span>
-                    ${t.price ? `<span class="pr">${money(t.price)}</span>` : t.amount ? `<span class="pr">${money(t.amount)}</span>` : t.type === 'vacation' ? '<span class="pot" data-pot></span>' : '<span></span>'}
+                    ${icon && !t.group ? `<span class="tile-icon">${ic(icon, corner ? 28 : 18)}</span>` : ''}
+                    ${t.group ? `<span class="tile-flag" title="${esc(E.GROUPS[t.group].name)}">${flag(E.GROUPS[t.group].flag)}</span>` : ''}
+                    <span class="nm"><span class="full-name">${esc(t.name)}</span><span class="short-name">${esc(shortName)}</span></span>
+                    ${i === 0 ? '<span class="pr">Collect $200</span>' : t.price ? `<span class="pr">${money(t.price)}</span>` : t.amount ? `<span class="pr">${money(t.amount)}</span>` : t.type === 'vacation' ? '<span class="pot" data-pot></span>' : '<span></span>'}
                     <span class="houses"></span>
                 </button>`;
             }).join('')}
@@ -456,17 +501,19 @@ function buildGame() {
                 <div class="side-body" id="sideBody"></div>
                 <form class="chat-form" id="chatForm" hidden><input class="input" id="chatIn" maxlength="200" placeholder="Say something" aria-label="Chat message" autocomplete="off"><button class="btn btn-ghost btn-sm" style="height:42px">Send</button></form>
             </div>
-            <div style="display:flex;gap:8px">
+            <div class="col-actions" style="display:flex;gap:8px">
                 <button class="btn btn-ghost btn-sm" id="muteBtn" style="flex:1">${localStorage.getItem('diceup.mute') === '1' ? 'Sound off' : 'Sound on'}</button>
                 <button class="btn btn-ghost btn-sm" id="leaveGameBtn" style="flex:1">Leave game</button>
             </div>
         </div>
     </div>`;
     $('#board').addEventListener('click', e => { const t = e.target.closest('[data-t]'); if (t) tileInfo(+t.dataset.t); });
-    $('#players').addEventListener('click', e => { const p = e.target.closest('[data-pl]'); if (p) playerMenu(p.dataset.pl); });
+    $('#sideBody').addEventListener('click', e => { const p = e.target.closest('[data-pl]'); if (p) playerMenu(p.dataset.pl); });
     $('#leaveGameBtn').onclick = leaveGame;
     $('#muteBtn').onclick = (e) => { const m = localStorage.getItem('diceup.mute') === '1'; localStorage.setItem('diceup.mute', m ? '0' : '1'); e.target.textContent = m ? 'Sound on' : 'Sound off'; };
     $('#chatForm').addEventListener('submit', sendChat);
+    $('#leftChatForm').addEventListener('submit', e => sendChat(e, '#leftChatIn'));
+    $('#copyRoomCode').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Room code copied.', 'good'); } catch { toast(code); } };
     new ResizeObserver(() => placeTokens(true)).observe($('#board'));
 }
 
@@ -491,8 +538,8 @@ function renderPlayers() {
         const delta = prevCash[u] !== undefined ? p.cash - prevCash[u] : 0;
         const away = !presence[u] && !p.bankrupt;
         return `<button class="pl${u === turnUid ? ' turn' : ''}${p.bankrupt ? ' out' : ''}" data-pl="${u}" style="--pc:${p.color}">
-            <span class="tok">${esc(p.token)}</span>
-            <span class="nm"><span>${esc(p.name)}${u === user.uid ? ' (you)' : ''}</span><small>${p.bankrupt ? 'Bankrupt' : `Worth ${money(E.netWorth(s, u))}`}${p.inJail ? '<span class="badge jail">Lockup</span>' : ''}${p.debt ? `<span class="badge away">Owes ${money(p.debt.amount)}</span>` : ''}${away ? '<span class="badge away">Away</span>' : ''}${p.jailFree ? `<span class="badge">🎟️${p.jailFree > 1 ? '×' + p.jailFree : ''}</span>` : ''}</small></span>
+            <span class="tok" style="--pc:${p.color}">${tokenHtml(p.token, 24)}</span>
+            <span class="nm"><span>${esc(p.name)}${u === user.uid ? ' (you)' : ''}</span><small>${p.bankrupt ? 'Bankrupt' : `Worth ${money(E.netWorth(s, u))}`}${p.inJail ? '<span class="badge jail">Lockup</span>' : ''}${p.debt ? `<span class="badge away">Owes ${money(p.debt.amount)}</span>` : ''}${away ? '<span class="badge away">Away</span>' : ''}${p.jailFree ? `<span class="badge">${ic('key', 14)}${p.jailFree > 1 ? ' x' + p.jailFree : ''}</span>` : ''}</small></span>
             <span class="cash${delta > 0 ? ' up' : delta < 0 ? ' down' : ''}">${money(p.cash)}</span>
             ${chips ? `<span class="chips">${chips}</span>` : ''}
         </button>`;
@@ -505,23 +552,37 @@ function renderTiles() {
     $$('#board .tile').forEach(el => {
         const i = +el.dataset.t;
         const p = s.props[i];
-        el.querySelector('.own')?.remove();
         el.classList.toggle('mort', !!p?.mortgaged);
-        if (p) el.insertAdjacentHTML('beforeend', `<span class="own" style="--oc:${s.players[p.owner]?.color || '#999'}"></span>`);
+        // An owned tile fills with its owner's colour.
+        el.classList.toggle('owned', !!p);
+        if (p) el.style.setProperty('--oc', s.players[p.owner]?.color || '#999'); else el.style.removeProperty('--oc');
+        el.title = p ? `${E.TILES[i].name}, owned by ${s.players[p.owner]?.name || 'someone'}` : '';
         const h = el.querySelector('.houses');
         const n = p?.houses || 0;
-        h.innerHTML = n === 5 ? '<i class="hotel"></i>' : '<i></i>'.repeat(n);
+        h.innerHTML = n === 5 ? BUILD_SVG.hotel : BUILD_SVG.house.repeat(n);
+        el.classList.toggle('built', n > 0);
         el.classList.toggle('hl', s.status === 'playing' && (s.turn?.phase === 'buy' && s.turn.offer === i || s.auction?.tile === i));
     });
     const pot = $('[data-pot]');
     if (pot) pot.textContent = s.settings.vacationPot && s.pot ? money(s.pot) : '';
 }
 
-function tileCenter(i) {
+const BUILD_SVG = {
+    house: '<svg class="b-house" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2L11 5.6V11H1V5.6z"/></svg>',
+    hotel: '<svg class="b-hotel" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 11V3.5L8 .8l7 2.7V11z"/><path class="w" d="M4 5h2v2H4zM10 5h2v2h-2zM7 7.5h2V11H7z"/></svg>'
+};
+
+// Where a token stands on a tile: over the tile's flag or icon (the end that
+// faces the middle), so the name and price stay readable. Corners hold it in the
+// centre. Returns [x, y, axis], axis being the direction to spread shared tokens.
+function tileSpot(i) {
     const el = $(`#board .tile[data-t="${i}"]`);
-    const b = $('#board');
-    if (!el || !b) return [0, 0];
-    return [el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight / 2];
+    if (!el) return [0, 0, 'x'];
+    const x = el.offsetLeft, y = el.offsetTop, w = el.offsetWidth, h = el.offsetHeight;
+    const axis = el.classList.contains('s-left') || el.classList.contains('s-right') ? 'y' : 'x';
+    const a = i % 10 === 0 ? null : el.querySelector('.tile-flag, .tile-icon');
+    if (!a || !a.offsetWidth) return [x + w / 2, y + h / 2, axis];
+    return [x + a.offsetLeft + a.offsetWidth / 2, y + a.offsetTop + a.offsetHeight / 2, axis];
 }
 
 function placeTokens(instant) {
@@ -532,8 +593,9 @@ function placeTokens(instant) {
     layer.querySelectorAll('.token').forEach(t => { if (!live.includes(t.dataset.u)) t.remove(); });
     const byTile = {};
     live.forEach(u => { const pos = shownPos[u] ?? s.players[u].pos; (byTile[pos] ||= []).push(u); });
+    const size = layer.querySelector('.token')?.offsetWidth || 30;
     for (const [pos, us] of Object.entries(byTile)) {
-        const [cx, cy] = tileCenter(+pos);
+        const [cx, cy, axis] = tileSpot(+pos);
         us.forEach((u, k) => {
             let t = layer.querySelector(`.token[data-u="${u}"]`);
             if (!t) {
@@ -544,11 +606,13 @@ function placeTokens(instant) {
             }
             const p = s.players[u];
             t.style.setProperty('--pc', p.color);
-            t.innerHTML = `<span>${esc(p.token)}</span>`;
-            const spread = us.length > 1 ? (k - (us.length - 1) / 2) * 14 : 0;
+            t.innerHTML = `<span class="token-disc" style="--pc:${p.color}">${tokenHtml(p.token, 20)}</span>`;
+            // Shared tiles fan the tokens out along the board edge.
+            const spread = us.length > 1 ? (k - (us.length - 1) / 2) * size * .5 : 0;
+            const lift = us.length > 2 ? (k % 2 ? 1 : -1) * size * .18 : 0;
             if (instant) t.style.transition = 'none';
-            t.style.left = `${cx + spread}px`;
-            t.style.top = `${cy + (us.length > 2 ? (k % 2 ? 8 : -8) : 0)}px`;
+            t.style.left = `${cx + (axis === 'x' ? spread : lift)}px`;
+            t.style.top = `${cy + (axis === 'x' ? lift : spread)}px`;
             if (instant) { void t.offsetWidth; t.style.transition = ''; }
         });
     }
@@ -616,7 +680,7 @@ function showCard(card) {
     if (!c) return;
     const pop = document.createElement('div');
     pop.className = 'card-pop';
-    pop.innerHTML = `<div class="cp ${card.deck}"><h4>${card.deck === 'lucky' ? '❓ Lucky draw' : '🏦 Treasury'}</h4><p>${esc(card.text)}</p><button class="btn btn-ghost btn-sm">OK</button></div>`;
+    pop.innerHTML = `<div class="cp ${card.deck}"><h4>${card.deck === 'lucky' ? `${ic('question')} Lucky draw` : `${ic('chest')} Treasury`}</h4><p>${esc(card.text)}</p><button class="btn btn-ghost btn-sm">OK</button></div>`;
     pop.querySelector('button').onclick = () => pop.remove();
     c.appendChild(pop);
     setTimeout(() => pop.remove(), 4500);
@@ -683,10 +747,11 @@ function renderCenter(rolling) {
             ${me && !me.bankrupt ? '<button class="btn btn-ghost btn-sm act-btn" id="openTrade">Trade</button><button class="btn btn-ghost btn-sm act-btn" id="openMine">My property</button>' : ''}
             ${me?.debt && !mine ? `<p class="hint" style="color:var(--danger)">You owe ${money(me.debt.amount)}. <button class="link" id="payDebt2">Pay now</button></p>` : ''}</div>`;
     }
+    const recentLog = (s.log || []).slice(-5).map(l => `<p>${esc(l.text)}</p>`).join('');
     c.innerHTML = `<div class="center-mark">Dice<span>Up</span></div>
         <div class="turn-line">${mine ? '<b>Your turn</b>' : `<b style="color:${pl.color}">${esc(pl.name)}</b>'s turn`}${s.settings.turnLimit ? `, Round ${Math.ceil(s.turn.n / s.order.filter(u => !s.players[u].bankrupt).length)} of ${s.settings.turnLimit}` : ''}</div>
         <div class="dice">${dieHtml(dice[0], rolling)}${dieHtml(dice[1], rolling)}</div>
-        ${animating && !rolling ? '' : body}`;
+        ${animating && !rolling ? '' : body}<div class="center-log">${recentLog}</div>`;
     if (keepCard) c.appendChild(keepCard);
     const on = (id, f) => { const b = $(`#${id}`); if (b) b.onclick = f; };
     on('rollBtn', () => act(E.roll, user.uid, [randDie(), randDie()], now()));
@@ -778,7 +843,7 @@ function playerMenu(uid) {
     const s = room;
     const p = s.players[uid];
     const owned = Object.keys(s.props).filter(i => s.props[i].owner === uid).map(Number).sort((a, b) => a - b);
-    const d = dialog(`<h2 style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:50%;background:${p.color};display:grid;place-items:center">${esc(p.token)}</span>${esc(p.name)}</h2>
+    const d = dialog(`<h2 style="display:flex;align-items:center;gap:10px"><span class="token-disc" style="--pc:${p.color}">${tokenHtml(p.token, 24)}</span>${esc(p.name)}</h2>
         <p>${money(p.cash)} cash, worth ${money(E.netWorth(s, uid))}${p.inJail ? ', in lockup' : ''}</p>
         ${owned.length ? `<div class="mine-list">${owned.map(i => `<div class="prow"><i style="width:10px;height:14px;border-radius:2px;background:${E.TILES[i].group ? E.GROUPS[E.TILES[i].group].color : '#9a93b8'}"></i><span class="pn">${esc(E.TILES[i].name)}<small>${s.props[i].mortgaged ? 'Mortgaged' : s.props[i].houses === 5 ? 'Hotel' : s.props[i].houses ? `${s.props[i].houses} house${s.props[i].houses > 1 ? 's' : ''}` : ''}</small></span></div>`).join('')}</div>` : '<p class="empty">No property yet.</p>'}
         <div class="dlg-foot">${uid !== user.uid && !p.bankrupt && s.players[user.uid] && !s.players[user.uid].bankrupt && s.status === 'playing' ? '<button class="btn btn-gold" data-tr>Trade with them</button>' : ''}${s.hostId === user.uid && uid !== user.uid && !p.bankrupt && s.status === 'playing' ? '<button class="btn btn-danger btn-sm" data-kick>Remove from game</button>' : ''}<button class="btn btn-ghost" data-x>Close</button></div>`);
@@ -806,10 +871,10 @@ function tradeDialog(withUid) {
         const col = (uid, key) => {
             const p = s.players[uid];
             const props = Object.keys(s.props).filter(i => s.props[i].owner === uid).map(Number).sort((a, b) => a - b);
-            return `<div class="trade-col"><h4><span style="width:20px;height:20px;border-radius:50%;background:${p.color};display:inline-grid;place-items:center;font-size:12px">${esc(p.token)}</span>${uid === user.uid ? 'You give' : `${esc(p.name)} gives`}</h4>
+            return `<div class="trade-col"><h4><span class="token-disc small" style="--pc:${p.color}">${tokenHtml(p.token, 16)}</span>${uid === user.uid ? 'You give' : `${esc(p.name)} gives`}</h4>
                 <label class="cash-in">$<input class="input" type="number" min="0" max="${p.cash}" value="0" data-cash="${key}" aria-label="Cash"><small style="color:var(--faint)">of ${money(p.cash)}</small></label>
                 ${props.map(i => { const t = E.TILES[i]; const blocked = t.type === 'prop' && E.groupTiles(t.group).some(j => s.props[j]?.houses); return `<label class="pc${blocked ? ' dis' : ''}"><input type="checkbox" data-prop="${key}" value="${i}" ${blocked ? 'disabled title="Sell the buildings in this set first"' : ''}><i style="--c:${t.group ? E.GROUPS[t.group].color : '#9a93b8'}"></i>${esc(t.name)}${s.props[i].mortgaged ? ' <small style="color:var(--faint)">(mortgaged)</small>' : ''}</label>`; }).join('') || '<p class="empty" style="padding:6px">No property</p>'}
-                ${p.jailFree ? `<label class="pc"><input type="checkbox" data-jail="${key}">🎟️ Get-out-free card</label>` : ''}
+                ${p.jailFree ? `<label class="pc"><input type="checkbox" data-jail="${key}">${ic('key', 16)} Get-out-free card</label>` : ''}
             </div>`;
         };
         d.node.querySelector('#trBody').innerHTML = `<h2>Propose a trade</h2>
@@ -859,11 +924,22 @@ function renderSide() {
     const tabs = $('#sideTabs'), body = $('#sideBody');
     if (!tabs || !room) return;
     const me = room.players[user.uid];
-    tabs.innerHTML = [['log', 'Activity'], ...(me && !me.bankrupt ? [['mine', 'My property']] : []), ['chat', 'Chat']]
+    tabs.innerHTML = [['players', 'Players'], ['trades', 'Trades'], ...(me && !me.bankrupt ? [['mine', 'Properties']] : []), ['chat', 'Chat'], ['log', 'Log']]
         .map(([k, l]) => `<button class="${sideTab === k ? 'on' : ''}" data-tab="${k}">${l}${k === 'chat' && unreadChat ? '<span class="dot"></span>' : ''}</button>`).join('');
     tabs.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { sideTab = b.dataset.tab; if (sideTab === 'chat') unreadChat = 0; renderSide(); });
-    $('#chatForm').hidden = sideTab !== 'chat';
-    if (sideTab === 'log') {
+    $('#chatForm').hidden = sideTab !== 'chat' || innerWidth >= 1100;
+    if (sideTab === 'players') {
+        body.innerHTML = `<div class="players" id="players">${room.order.map(u => {
+            const p = room.players[u];
+            const chips = Object.entries(room.props).filter(([, pr]) => pr.owner === u).map(([i, pr]) => `<i class="${pr.mortgaged ? 'm' : ''}" style="--c:${E.TILES[i].group ? E.GROUPS[E.TILES[i].group].color : '#9a93b8'}" title="${esc(E.TILES[i].name)}"></i>`).join('');
+            return `<button class="pl${u === (room.status === 'playing' ? room.order[room.turn.idx] : '') ? ' turn' : ''}${p.bankrupt ? ' out' : ''}" data-pl="${u}" style="--pc:${p.color}"><span class="tok" style="--pc:${p.color}">${tokenHtml(p.token, 24)}</span><span class="nm"><span>${esc(p.name)}${u === user.uid ? ' (you)' : ''}</span><small>${p.bankrupt ? 'Bankrupt' : `Worth ${money(E.netWorth(room, u))}`}${p.inJail ? '<span class="badge jail">Lockup</span>' : ''}${p.debt ? `<span class="badge away">Owes ${money(p.debt.amount)}</span>` : ''}${p.jailFree ? `<span class="badge">${ic('key', 14)}${p.jailFree > 1 ? ' x' + p.jailFree : ''}</span>` : ''}</small></span><span class="cash">${money(p.cash)}</span>${chips ? `<span class="chips">${chips}</span>` : ''}</button>`;
+        }).join('')}</div>`;
+    } else if (sideTab === 'trades') {
+        const tr = room.trade;
+        body.innerHTML = tr?.status === 'open' ? `<div class="trade-list"><p><b>${esc(room.players[tr.from]?.name || 'Player')}</b> offered a trade to <b>${esc(room.players[tr.to]?.name || 'Player')}</b>.</p>${tradeSummary(tr)}<button class="btn btn-coral" id="tradeRespond">${tr.to === user.uid ? 'Review trade' : 'Open trade'}</button></div>` : `<div class="trade-list"><p class="empty">No open trades.</p><button class="btn btn-secondary" id="newTrade">Make a trade</button></div>`;
+        $('#newTrade')?.addEventListener('click', tradeDialog);
+        $('#tradeRespond')?.addEventListener('click', () => tradeDialog());
+    } else if (sideTab === 'log') {
         const names = Object.values(room.players).map(p => p.name).sort((a, b) => b.length - a.length);
         body.innerHTML = `<div class="log">${(room.log || []).slice(-50).map(l => {
             let t = esc(l.text);
@@ -893,11 +969,13 @@ function renderSide() {
         }).join('') : '<p class="empty">No messages yet.</p>'}</div>`;
         body.scrollTop = body.scrollHeight;
     }
+    const left = $('#leftChat');
+    if (left) { left.innerHTML = chatMsgs.length ? chatMsgs.map(m => { const p = room.players[m.senderId]; return `<p><b style="color:${p?.color || 'var(--muted)'}">${esc(m.senderName)}</b>${esc(m.text)}</p>`; }).join('') : '<p class="empty">No messages yet.</p>'; left.scrollTop = left.scrollHeight; }
 }
 
-async function sendChat(e) {
+async function sendChat(e, selector = '#chatIn') {
     e.preventDefault();
-    const inp = $('#chatIn');
+    const inp = $(selector);
     const text = inp.value.trim().slice(0, 200);
     if (!text || !code) return;
     inp.value = '';
@@ -948,8 +1026,8 @@ async function showWinner(quiet) {
         document.body.appendChild(conf);
         setTimeout(() => conf.remove(), 5000);
     }
-    const d = dialog(`<div class="winner"><div class="crown">👑</div><h2>${s.winner === user.uid ? 'You win!' : `${esc(w?.name || 'Nobody')} wins!`}</h2>
-        <div class="ranks">${ranked.map((u, k) => `<div><span>${k + 1}. ${esc(s.players[u].token)} ${esc(s.players[u].name)}</span><b>${s.players[u].bankrupt ? 'Bankrupt' : money(E.netWorth(s, u))}</b></div>`).join('')}</div>
+    const d = dialog(`<div class="winner"><div class="crown">${glyph('crown', 54)}</div><h2>${s.winner === user.uid ? 'You win!' : `${esc(w?.name || 'Nobody')} wins!`}</h2>
+        <div class="ranks">${ranked.map((u, k) => `<div><span>${k + 1}. <span class="token-disc small" style="--pc:${s.players[u].color}">${tokenHtml(s.players[u].token, 16)}</span> ${esc(s.players[u].name)}</span><b>${s.players[u].bankrupt ? 'Bankrupt' : money(E.netWorth(s, u))}</b></div>`).join('')}</div>
         <div class="dlg-foot" style="justify-content:center">${s.hostId === user.uid ? '<button class="btn btn-gold" data-again>Play again with this group</button>' : ''}<button class="btn btn-ghost" data-home>Leave room</button></div></div>`);
     d.node.querySelector('[data-home]').onclick = () => { d.close(); finishLeave(); };
     const again = d.node.querySelector('[data-again]');

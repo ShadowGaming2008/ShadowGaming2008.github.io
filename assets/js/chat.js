@@ -11,6 +11,7 @@ import { menu, popover, closePopover, emojiPicker, confirmBox, modal } from './u
 import { GAMES, STATUS_LABEL } from './activities.js';
 import { profileCard, rulesToast, toggleMembers, membersVisible, watchProfile, go, jumpToKey } from './main.js';
 import * as Dock from './dock.js';
+import { ic } from './icons.js';
 
 const MAX_LEN = 2000;
 const OLD_RULE_LIMIT = 500;
@@ -56,7 +57,7 @@ function msgsRef(c = cur) {
 
 export function open(c) {
     const same = cur && cur.type === c.type && cur.id === c.id && cur.channelId === c.channelId;
-    if (same) { cur = { ...cur, ...c }; return; }
+    if (same) { Object.assign(cur, c); return; } // keep the same object so live listeners stay attached
     close();
     cur = c;
     windowSize = PAGE;
@@ -226,17 +227,17 @@ function msgHtml(msg, head) {
     const cls = ['msg', head ? 'head' : '', mentionsMe && !mine ? 'mentioned' : '', msg.local ? (msg.failed ? 'failed' : 'pending') : ''].join(' ');
     return `<div class="${cls}" data-mid="${msg.id}" ${msg.local ? 'data-local="1"' : ''}>
         ${head ? `<span class="m-av" data-user="${d.senderId}">${avatar(p, 40)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
-        ${head ? `${reply}<div class="m-top"><span class="m-name" data-user="${d.senderId}" style="color:${p.profileColor?.c1 && p.profileColor.type !== 'gradient' ? 'inherit' : 'inherit'}">${esc(p.username)}</span>${sd?.ownerId === d.senderId ? '<span class="owner-crown" title="Server owner">♛</span>' : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? '<span class="m-time" title="Pinned">📌</span>' : ''}</div>` : reply}
+        ${head ? `${reply}<div class="m-top"><span class="m-name" data-user="${d.senderId}" style="color:${p.profileColor?.c1 && p.profileColor.type !== 'gradient' ? 'inherit' : 'inherit'}">${esc(p.username)}</span>${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
         ${editingId === msg.id ? editBox : body}
         ${imgs}
         ${msg.failed ? `<div class="m-edited" style="color:var(--danger)">Not sent. <button class="link-btn" data-retry="${msg.id}">Try again</button> or <button class="link-btn" data-discard="${msg.id}">delete it</button>.</div>` : ''}
-        ${reactions ? `<div class="reactions">${reactions}<button class="react react-add" data-react-add aria-label="Add reaction">＋</button></div>` : ''}
+        ${reactions ? `<div class="reactions">${reactions}<button class="react react-add" data-react-add aria-label="Add reaction">${ic('plus', 16)}</button></div>` : ''}
         ${msg.local ? '' : `<div class="m-tools">
             ${QUICK_REACTIONS.slice(0, 3).map(e => `<button data-quick="${e}" aria-label="React ${e}">${e}</button>`).join('')}
-            <button data-react-add data-tip="Add reaction" aria-label="Add reaction">☺</button>
-            <button data-reply data-tip="Reply" aria-label="Reply">↩</button>
-            ${mine && d.kind !== 'activity' ? '<button data-edit data-tip="Edit" aria-label="Edit">✎</button>' : ''}
-            <button data-more data-tip="More" aria-label="More">⋯</button>
+            <button data-react-add data-tip="Add reaction" aria-label="Add reaction">${ic('smile', 18)}</button>
+            <button data-reply data-tip="Reply" aria-label="Reply">${ic('reply', 18)}</button>
+            ${mine && d.kind !== 'activity' ? `<button data-edit data-tip="Edit" aria-label="Edit">${ic('edit', 18)}</button>` : ''}
+            <button data-more data-tip="More" aria-label="More">${ic('dots', 18)}</button>
         </div>`}
     </div>`;
 }
@@ -404,7 +405,7 @@ function renderReply() {
     const bar = $('#replyBar');
     if (!replyTo) { bar.hidden = true; return; }
     bar.hidden = false;
-    bar.innerHTML = `<span class="grow">Replying to <b>${esc(replyTo.senderName)}</b></span><button class="icon-btn" aria-label="Cancel reply" id="replyX">✕</button>`;
+    bar.innerHTML = `<span class="grow">Replying to <b>${esc(replyTo.senderName)}</b></span><button class="icon-btn" aria-label="Cancel reply" id="replyX">${ic('x', 18)}</button>`;
     $('#replyX').onclick = () => { replyTo = null; renderReply(); };
 }
 
@@ -523,7 +524,7 @@ async function send() {
         else if (lc === 'roll') {
             const sides = Math.max(2, Math.min(1000, parseInt(rest) || 6));
             const r = crypto.getRandomValues(new Uint32Array(1))[0] % sides + 1;
-            text = `🎲 rolled **${r}** on a d${sides}`;
+            text = `rolled **${r}** on a d${sides}`;
         }
     }
     clearInput();
@@ -653,11 +654,11 @@ function subscribeTyping() {
 // ── Header actions: pins, search, inbox, members ──────────────────
 export function renderHeadActions(opts = {}) {
     $('#mainActions').innerHTML = `
-        <button class="icon-btn" id="haGame" data-tip="Start an activity" aria-label="Start an activity" style="color:var(--brass)"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.1 1.5L14 15.5h-4L8 17.5A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9H8z"/></svg></button>
-        <button class="icon-btn" id="haPins" data-tip="Pinned messages" aria-label="Pinned messages"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M16 3l5 5-2 1-3 3 1 5-2 2-4-4-5 5H5v-1l5-5-4-4 2-2 5 1 3-3 1-2z"/></svg></button>
-        ${opts.members ? `<button class="icon-btn${membersVisible() ? ' is-on' : ''}" id="haMembers" data-tip="${membersVisible() ? 'Hide' : 'Show'} member list" aria-label="Toggle member list"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.7-4-7-4zm7.5-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm.9 2.1c1.7.6 3.6 1.7 3.6 3.9v2h-3v-2c0-1.5-.3-2.8-.6-3.9z"/></svg></button>` : ''}
-        <input class="head-search" id="haSearch" placeholder="Search" aria-label="Search messages">
-        <button class="icon-btn" id="haInbox" data-tip="Mentions" aria-label="Mentions"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 12h-4a3 3 0 0 1-6 0H5V5h14v10z"/></svg></button>`;
+        <button class="icon-btn" id="haGame" data-tip="Start an activity" aria-label="Start an activity">${ic('gamepad', 20)}</button>
+        <button class="icon-btn" id="haPins" data-tip="Pinned messages" aria-label="Pinned messages">${ic('pin', 20)}</button>
+        ${opts.members ? `<button class="icon-btn${membersVisible() ? ' is-on' : ''}" id="haMembers" data-tip="${membersVisible() ? 'Hide' : 'Show'} member list" aria-label="Toggle member list">${ic('users', 20)}</button>` : ''}
+        <button class="icon-btn" id="haInbox" data-tip="Mentions" aria-label="Mentions">${ic('bell', 20)}</button>
+        <input class="head-search" id="haSearch" placeholder="Search" aria-label="Search messages">`;
     $('#haGame').onclick = (e) => gameMenu(e.currentTarget);
     $('#haPins').onclick = (e) => pinsPanel(e.currentTarget);
     $('#haInbox').onclick = (e) => inboxPanel(e.currentTarget);
@@ -674,7 +675,7 @@ function gameMenu(anchor) {
 }
 
 function sidePanel(anchor, title, bodyHtml) {
-    const node = el(`<div class="side-panel" data-keep-pop><header><h4>${esc(title)}</h4><button class="icon-btn" aria-label="Close" data-x>✕</button></header><div class="sp-body">${bodyHtml}</div></div>`);
+    const node = el(`<div class="side-panel" data-keep-pop><header><h4>${esc(title)}</h4><button class="icon-btn" aria-label="Close" data-x>${ic('x', 18)}</button></header><div class="sp-body">${bodyHtml}</div></div>`);
     node.querySelector('[data-x]').onclick = closePopover;
     popover(node, anchor, { side: 'bottom', align: 'end' });
     return node;
@@ -721,7 +722,7 @@ async function searchPanel(term, anchor) {
 
 function inboxPanel(anchor) {
     const items = S.inbox || [];
-    const node = sidePanel(anchor, 'Mentions', items.length ? items.map(it => `<div class="sp-item" data-k="${esc(it.k)}"><div class="sp-top"><b>${esc(it.fromName)}</b><small>${esc(it.n)}, ${fmtStamp(it.t)}</small>${it.t > (S.read[it.k] || 0) ? '<span class="count" style="margin-left:auto;background:var(--danger);color:#fff;border-radius:8px;padding:0 6px;font-size:11px">New</span>' : ''}</div><div class="sp-text">${esc(it.text)}</div><button class="icon-btn sp-x" data-del="${esc(it.id)}" aria-label="Remove">✕</button></div>`).join('')
+    const node = sidePanel(anchor, 'Mentions', items.length ? items.map(it => `<div class="sp-item" data-k="${esc(it.k)}"><div class="sp-top"><b>${esc(it.fromName)}</b><small>${esc(it.n)}, ${fmtStamp(it.t)}</small>${it.t > (S.read[it.k] || 0) ? '<span class="count" style="margin-left:auto;background:var(--danger);color:#fff;border-radius:8px;padding:0 6px;font-size:11px">New</span>' : ''}</div><div class="sp-text">${esc(it.text)}</div><button class="icon-btn sp-x" data-del="${esc(it.id)}" aria-label="Remove">${ic('x', 16)}</button></div>`).join('')
         : `<p class="sp-empty">No mentions yet. When someone @mentions you, it shows up here.</p>`);
     node.querySelector('.sp-body').addEventListener('click', e => {
         const del = e.target.closest('[data-del]');
@@ -730,3 +731,12 @@ function inboxPanel(anchor) {
         if (it) { closePopover(); jumpToKey(it.dataset.k); }
     });
 }
+
+// Touch screens: tap a message to show its actions (reply, react, edit), tap again to hide.
+document.addEventListener('click', e => {
+    if (!matchMedia('(hover:none)').matches) return;
+    const row = e.target.closest('#msgs .msg');
+    if (e.target.closest('button, a, input, textarea, .m-tools')) return;
+    document.querySelectorAll('#msgs .msg.sel').forEach(m => { if (m !== row) m.classList.remove('sel'); });
+    row?.classList.toggle('sel');
+});

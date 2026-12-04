@@ -26,8 +26,9 @@ const msgs=[
 ];
 msgs.forEach(([uid,text],i)=>__seed(`servers/friday-night/channels/general/messages/msg${String(i+1).padStart(2,'0')}`,{senderId:uid,senderName:people[uid].username,senderAvatarEmoji:people[uid].avatarEmoji,senderPhotoURL:'',senderProfileColor:people[uid].profileColor,text,ts:ts((15-i)*60000),expireAt:ts(-86400000),nonce:`seed${i}`,reactions:{}}));
 __seed('servers/friday-night/channels/general/messages/activity-dutch',{senderId:'maya',senderName:'Maya',senderAvatarEmoji:'🐸',senderProfileColor:people.maya.profileColor,text:'started a game of Dutch. Room code: DUTCH',ts:ts(2*60000),expireAt:ts(-86400000),nonce:'seed-activity',kind:'activity',activity:{g:'dutch',c:'DUTCH',host:'maya'}});
-for(const [uid,online] of [['maya',true],['leo',true],['sam',true],['nina',false]]) seedRt(`presence/${uid}`,online?{s:'online',since:now,...(uid==='maya'?{act:{g:'dutch',c:'DUTCH',st:'lobby'}}:{})}:{s:'offline',since:now});
-seedRt('presence/me',{s:'online',since:now});
+for(const [uid,online] of [['maya',true],['leo',true],['sam',true],['nina',false]]) if(online) seedRt(`chatPresence/${uid}`,online?{s:'online',since:now,...(uid==='maya'?{act:{g:'dutch',c:'DUTCH',st:'lobby'}}:{})}:{s:'offline',since:now});
+seedRt('chatPresence/me',{s:'online',since:now});
+seedRt('.info/connected',true);
 seedRt('lastMsg/s/friday-night/general',{t:now-60000,by:'maya'});
 seedRt('lounges/friday-night/game-lounge',{me:{name:'Alex',avatarEmoji:'🦊',profileColor:people.me.profileColor,t:now},maya:{name:'Maya',avatarEmoji:'🐸',profileColor:people.maya.profileColor,t:now-20000}});
 
