@@ -99,10 +99,13 @@ export function avatar(p = {}, size = 40) {
     if (key) {
         return `<span class="av" style="width:${size}px;height:${size}px;background:${bg};color:#fff;--glyph-ink:rgba(20,22,28,.62)">${glyph(key, Math.round(size * .68))}</span>`;
     }
-    if (p.photoURL) {
-        return `<span class="av" style="width:${size}px;height:${size}px;background:${bg} center/cover no-repeat url('${esc(p.photoURL)}')"></span>`;
-    }
     const initial = (name.trim().charAt(0) || '?').toUpperCase();
+    if (p.photoURL) {
+        // A real <img> so the request can go out without a referrer: Google's photo
+        // server often refuses requests that carry another site's address. If it
+        // still fails, the image removes itself and the initial shows instead.
+        return `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()"></span>`;
+    }
     return `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}</span>`;
 }
 

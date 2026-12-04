@@ -400,10 +400,9 @@ function renderAvatarInto(elId, photoURL, avatarEmoji) {
         el.innerHTML = glyph(avatarEmoji, 20);
         el.style.backgroundImage = '';
     } else if (safeImageUrl(photoURL)) {
-        el.textContent = '';
-        el.style.backgroundImage = `url("${safeImageUrl(photoURL)}")`;
-        el.style.backgroundSize = 'cover';
-        el.style.backgroundPosition = 'center';
+        // An <img> with no referrer: Google profile photos refuse requests that carry another site's address.
+        el.style.backgroundImage = '';
+        el.innerHTML = avatarImg(safeImageUrl(photoURL), '?');
     } else {
         el.textContent = '?';
         el.style.backgroundImage = '';
@@ -4579,6 +4578,11 @@ function formatChatTime(ts) {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+// Profile photo that fills its circle; falls back to the initial if the photo fails to load.
+function avatarImg(src, initial) {
+    return `<img src="${escapeHtml(src)}" alt="" referrerpolicy="no-referrer" decoding="async" data-i="${escapeHtml(initial)}" onerror="this.replaceWith(this.dataset.i)" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block">`;
+}
+
 // Renders a Discord-style avatar circle: emoji > photo > initial-letter fallback
 function buildAvatarStyle(name, avatarEmoji, photoURL) {
     if (avatarEmoji && glyphKey(avatarEmoji)) {
@@ -4587,7 +4591,7 @@ function buildAvatarStyle(name, avatarEmoji, photoURL) {
         try {
             const url = new URL(photoURL, location.origin);
             if (!['http:', 'https:'].includes(url.protocol)) throw new Error('invalid avatar URL');
-            return { html: '', bg: `background-image:url('${escapeHtml(url.href)}');` };
+            return { html: avatarImg(url.href, (name || '?').trim().charAt(0).toUpperCase() || '?'), bg: '' };
         } catch (_) { /* use the initial fallback for an invalid profile URL */ }
     }
     const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';

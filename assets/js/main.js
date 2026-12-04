@@ -156,6 +156,9 @@ async function ensureProfile(attempt = 0) {
         const patch = {};
         if (S.me.username && S.me.usernameLower !== S.me.username.toLowerCase()) patch.usernameLower = S.me.username.toLowerCase();
         if (!S.me.createdAt) patch.createdAt = serverTimestamp();
+        // Keep the Google photo current: accounts made in Dutch first, or older
+        // accounts, can hold an old or empty link.
+        if (S.user.photoURL && S.me.photoURL !== S.user.photoURL) patch.photoURL = S.user.photoURL;
         if (Object.keys(patch).length) updateDoc(r, patch).catch(() => {});
     }
     unsubs.push(onSnapshot(r, (s) => {
@@ -164,7 +167,7 @@ async function ensureProfile(attempt = 0) {
         S.me = s.data();
         renderMe();
         applyLook();
-        if (prev && (prev.username !== S.me.username || prev.avatarEmoji !== S.me.avatarEmoji
+        if (prev && (prev.username !== S.me.username || prev.avatarEmoji !== S.me.avatarEmoji || prev.photoURL !== S.me.photoURL
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(S.me.profileColor || null))) {
             propagateMyProfile();
             emit('profiles');
@@ -892,6 +895,8 @@ $('#viewFriends').addEventListener('click', (e) => {
     }
     const af = t.closest('[data-af]'); if (af) { sendFriendRequest(af.dataset.af, af.dataset.name).then(() => renderFriendsBody()); return; }
     const join = t.closest('[data-an-join]'); if (join) { Dock.openActivity(join.dataset.g, { join: join.dataset.anJoin }); return; }
+    const person = t.closest('.f-row[data-f-open] .av-wrap, .f-row[data-f-open] .f-name');
+    if (person) { const r = person.closest('[data-f-open]'); profileCard(r.dataset.fOpen, person); return; }
     const row = t.closest('[data-f-open]'); if (row) { const f = S.friends[row.dataset.fOpen]; if (f?.state === 'friends') openDmWith(row.dataset.fOpen); else profileCard(row.dataset.fOpen, row); }
 });
 
@@ -1476,28 +1481,29 @@ function renderMe() {
 on('activity', () => { renderMe(); refreshPresence(); });
 $('#meSound').addEventListener('click', () => { S.prefs.sound = !S.prefs.sound; savePrefs(); renderMe(); if (S.prefs.sound) blip('msg'); });
 $('#meSettings').addEventListener('click', () => openSettings());
-$('#meWho').addEventListener('click', (e) => {
-    const node = el(`<div class="menu" style="width:260px"></div>`);
-    node.innerHTML = `<div style="padding:8px 10px;display:flex;gap:10px;align-items:center">${avatar(S.me, 40)}<div><b>${esc(S.me.username)}</b><small style="display:block;color:var(--faint)">${esc(S.me.customStatus || '')}</small></div></div><hr>
-        ${Object.entries(STATUS).map(([k, v]) => `<button data-st="${k}"><span class="m-dot" style="background:${v.color}"></span><span>${v.label}${v.sub ? `<small>${v.sub}</small>` : ''}</span></button>`).join('')}
-        <hr><button data-cs="1">${ic('edit', 16)} <span>${S.me.customStatus ? 'Edit custom status' : 'Set a custom status'}</span></button>
-        <button data-prof="1">${ic('user', 16)} <span>Edit profile</span></button>
-        <button data-copy="1">${ic('copy', 16)} <span>Copy user ID</span></button>`;
-    node.addEventListener('click', async (ev) => {
-        const b = ev.target.closest('button');
-        if (!b) return;
-        closePopover();
-        if (b.dataset.st) {
-            await updateDoc(doc(db, 'users', S.user.uid), { status: b.dataset.st }).catch(err => rulesToast(err, 'change status'));
-            S.me.status = b.dataset.st; renderMe(); writePresence();
-        } else if (b.dataset.cs) {
-            const v = await promptBox({ title: 'Set a custom status', label: 'Status', value: S.me.customStatus || '', placeholder: 'Looking for a Dutch game', max: 80, confirm: 'Save status' });
-            if (v !== null) updateDoc(doc(db, 'users', S.user.uid), { customStatus: v }).catch(err => rulesToast(err, 'save your status'));
-        } else if (b.dataset.prof) openSettings('profile');
-        else if (b.dataset.copy) copyText(S.user.uid).then(() => toast('User ID copied.'));
-    });
-    popover(node, e.currentTarget, { side: 'top', align: 'start' });
-});
+// Your own name in the bottom panel opens your profile, with the status controls under it.
+$('#meWho').addEventListener('click', (e) => { if (S.user) profileCard(S.user.uid, e.currentTarget, 'top'); });
+
+function myStatusMenu() {
+    const st = S.me.status || 'online';
+    return `<div class="pc-sec pc-menu">
+        <details class="pc-status"><summary><span class="m-dot" style="background:${STATUS[st].color}"></span><span>${STATUS[st].label}</span>${ic('chevron-right', 16)}</summary>
+        ${Object.entries(STATUS).map(([k, v]) => `<button data-st="${k}"${k === st ? ' aria-current="true"' : ''}><span class="m-dot" style="background:${v.color}"></span><span>${v.label}${v.sub ? `<small>${v.sub}</small>` : ''}</span></button>`).join('')}
+        </details><button data-cs="1">${ic('edit', 16)} <span>${S.me.customStatus ? 'Edit custom status' : 'Set a custom status'}</span></button>
+        <button data-copy="1">${ic('copy', 16)} <span>Copy user ID</span></button>
+    </div>`;
+}
+
+async function onMyStatusClick(b) {
+    closePopover();
+    if (b.dataset.st) {
+        await updateDoc(doc(db, 'users', S.user.uid), { status: b.dataset.st }).catch(err => rulesToast(err, 'change status'));
+        S.me.status = b.dataset.st; renderMe(); writePresence();
+    } else if (b.dataset.cs) {
+        const v = await promptBox({ title: 'Set a custom status', label: 'Status', value: S.me.customStatus || '', placeholder: 'Looking for a Dutch game', max: 80, confirm: 'Save status' });
+        if (v !== null) updateDoc(doc(db, 'users', S.user.uid), { customStatus: v }).catch(err => rulesToast(err, 'save your status'));
+    } else if (b.dataset.copy) copyText(S.user.uid).then(() => toast('User ID copied.'));
+}
 
 export function profileCard(uid, anchor, side = 'right') {
     watchProfile(uid);
@@ -1525,14 +1531,22 @@ export function profileCard(uid, anchor, side = 'right') {
                 ${me ? `<button class="btn btn-ghost btn-sm" data-edit>Edit profile</button>`
                     : `<button class="btn btn-primary btn-sm" data-msg>Message</button>${!f ? `<button class="btn btn-ghost btn-sm" data-add>Add friend</button>` : f.state === 'in' ? `<button class="btn btn-ok btn-sm" data-acc>Accept request</button>` : ''}`}
             </div>
+            ${me ? myStatusMenu() : ''}
         </div>
     </div>`);
     node.addEventListener('click', (e) => {
+        const mine = me && e.target.closest('.pc-menu button');
+        if (mine) { onMyStatusClick(mine); return; }
         if (e.target.closest('[data-msg]')) { closePopover(); openDmWith(uid); }
         if (e.target.closest('[data-add]')) { closePopover(); sendFriendRequest(uid, p.username); }
         if (e.target.closest('[data-acc]')) { closePopover(); acceptFriend(uid); }
         if (e.target.closest('[data-edit]')) { closePopover(); openSettings('profile'); }
         if (e.target.closest('[data-join-act]')) { closePopover(); Dock.openActivity(act.g, { join: act.c }); }
+    });
+    // Opening the status list makes the card taller: move it up so it stays on screen.
+    node.querySelector('.pc-status')?.addEventListener('toggle', () => {
+        const r = node.getBoundingClientRect();
+        if (r.bottom > innerHeight - 8) node.style.top = `${Math.max(8, innerHeight - r.height - 8)}px`;
     });
     popover(node, anchor, { side });
 }

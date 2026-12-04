@@ -141,3 +141,100 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
     .gate-card{padding:24px 20px}
     .gate-sec{padding:44px 0}
 }
+.av{position:relative}.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+
+/* Profile popouts: clickable names, and your own status controls inside your card */
+.m-name:hover,.f-row[data-f-open] .f-name:hover{text-decoration:underline}
+.f-row[data-f-open] .f-name,.f-row[data-f-open] .av-wrap{cursor:pointer}
+.pcard{max-height:calc(100vh - 16px);overflow-y:auto}
+.pc-menu{padding-top:6px}
+.pc-menu button{width:100%;min-height:34px;display:flex;align-items:center;gap:8px;padding:4px 8px;text-align:left;background:transparent;color:var(--text);border-radius:3px}
+.pc-menu button:hover{background:var(--accent);color:#fff}
+.pc-menu button>span{min-width:0;flex:1}
+.pc-menu button small{display:block;font-size:12px;opacity:.75}
+.pc-menu button[aria-current]{background:var(--line-soft)}
+.pc-menu button[aria-current]:hover{background:var(--accent)}
+.pc-menu hr{border:0;border-top:1px solid var(--line-soft);margin:5px 4px}
+.m-dot{width:10px;height:10px;border-radius:50%;flex:none}
+
+/* Restored: popup layer, profile card, emoji picker and chat extras that the short stylesheet dropped */
+#layer{position:fixed;inset:0;z-index:70;pointer-events:none}
+#layer>*{pointer-events:auto}
+.popover{position:fixed;animation:pop .14s ease-out}
+.menu small{display:block;font-size:12px;color:var(--faint)}
+.menu button:hover small{color:rgba(255,255,255,.8)}
+.pcard.popover{width:320px;padding:0}
+.pcard .pc-banner{height:64px}
+.pcard .pc-av{margin:-38px 0 0 14px;position:relative;display:inline-block;border:6px solid var(--pop);border-radius:50%}
+.pcard .pc-av .status-dot{border-color:var(--pop);width:20px;height:20px;right:0;bottom:0}
+.pcard .pc-body{margin:6px 12px 12px;background:var(--rail);border-radius:8px;padding:12px}
+.pcard .pc-name{font-weight:800;font-size:20px}
+.pcard .pc-custom{color:var(--text);font-size:14px;margin-top:4px}
+.pcard .pc-sec h5{font-size:12px;font-weight:700;text-transform:none}
+.pcard .pc-sec p{font-size:14px;white-space:pre-wrap}
+.pcard .pc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pcard .pc-stats div{background:var(--side);border-radius:4px;padding:6px;text-align:center}
+.pcard .pc-stats b{display:block;font-size:16px}
+.pcard .pc-stats small{font-size:11px;color:var(--muted)}
+.pcard .pc-playing{display:flex;gap:10px;align-items:center}
+.pcard .pc-playing img{width:44px;height:44px;border-radius:10px}
+.pcard .pc-playing b{color:var(--brass)}
+.pcard .pc-acts{display:flex;gap:8px;margin-top:12px}
+.pcard .pc-acts:empty{display:none}
+.pcard .pc-acts .btn{flex:1}
+.picker.popover{width:352px;height:400px;display:flex;flex-direction:column;padding:0;max-height:calc(100vh - 16px)}
+.picker input{margin:10px;width:auto}
+.picker .pk-cats{display:flex;gap:2px;padding:0 8px 6px;border-bottom:1px solid var(--line)}
+.picker .pk-cats button{flex:1;height:30px;border-radius:6px;font-size:16px}
+.picker .pk-cats button:hover,.picker .pk-cats button.on{background:var(--active)}
+.picker .pk-grid{flex:1;overflow-y:auto;padding:6px 8px}
+.picker .pk-grid h6{font-size:11px;font-weight:700;color:var(--faint);margin:8px 4px 4px}
+.picker .pk-grid .row{display:grid;grid-template-columns:repeat(8,1fr)}
+.picker .pk-grid .row button{aspect-ratio:1;font-size:24px;border-radius:6px}
+.picker .pk-grid .row button:hover{background:var(--active)}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:24px;cursor:zoom-out;z-index:90}
+.lightbox img{max-width:100%;max-height:100%;border-radius:4px}
+.load-older{display:block;margin:0 auto 12px}
+.react-add{opacity:0;color:var(--muted)}
+.msg:hover .react-add,.react-add:focus-visible{opacity:1}
+.act-card{margin-top:6px;max-width:440px;border-radius:12px;overflow:hidden;background:var(--raised);border:1px solid var(--brass-line);display:grid;grid-template-columns:92px 1fr}
+.act-card .ac-art{background-size:cover;background-position:center;min-height:112px}
+.act-card .ac-body{padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.act-card .ac-kicker{font-size:12px;color:var(--brass);font-weight:600}
+.act-card .ac-title{font-weight:800;font-size:20px;line-height:1.1}
+.act-card .ac-meta{font-size:13px;color:var(--muted)}
+.act-card .ac-row{display:flex;gap:8px;margin-top:6px;align-items:center;flex-wrap:wrap}
+.act-card.ended{border-color:var(--line);opacity:.75}
+.lounge-live{margin:2px 0 6px 30px;padding:6px 8px;border-radius:4px;background:var(--brass-soft);border:1px solid var(--brass-line);font-size:12px;color:var(--text);display:flex;align-items:center;gap:6px}
+.lounge-live b{color:var(--brass)}
+.sp-item{background:var(--chat);border-radius:4px;padding:10px 12px;margin-bottom:8px;cursor:pointer;position:relative}
+.sp-item:hover{outline:1px solid var(--line)}
+.sp-item .sp-top{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:4px}
+.sp-item .sp-top b{font-size:14px}
+.sp-item .sp-top small{color:var(--faint)}
+.sp-item .sp-text{font-size:14px;overflow-wrap:anywhere}
+.sp-item .sp-x{position:absolute;right:6px;top:6px}
+.md-pre{background:var(--rail);border:1px solid var(--line);border-radius:4px;padding:8px 10px;margin:4px 0;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:13px;max-width:640px}
+.md-quote{display:block;border-left:4px solid var(--line);padding-left:10px;color:var(--muted)}
+.md-spoiler{background:var(--text);color:transparent;border-radius:4px;cursor:pointer;transition:background .15s,color .15s}
+.md-spoiler.shown{background:var(--active);color:inherit}
+.msg .m-body.jumbo{font-size:44px;line-height:1.15}
+.af-results{margin-top:16px}
+.an-empty{text-align:center;color:var(--muted);font-size:14px;padding:16px 8px}
+.an-empty b{display:block;color:var(--text);margin-bottom:4px}
+.main-title .t-ico{color:var(--faint);font-size:22px;line-height:1}
+.msgs-intro .intro-ico{width:68px;height:68px;border-radius:50%;background:var(--raised);display:grid;place-items:center;font-size:34px;margin-bottom:12px}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.add-friend .af-box{display:flex;gap:8px;background:var(--rail);border:1px solid var(--line);border-radius:8px;padding:8px 8px 8px 14px}
+.add-friend .af-box:focus-within{border-color:var(--accent)}
+.add-friend .af-box input{flex:1;background:transparent;border:0;outline:none;font-size:15px;color:var(--text)}
+@media (prefers-reduced-motion:reduce){.popover{animation:none}}
+.pc-menu button>.m-dot,.pc-menu summary>.m-dot{flex:0 0 10px}
+.pc-status summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:34px;padding:4px 8px;border-radius:3px;cursor:pointer;color:var(--text)}
+.pc-status summary::-webkit-details-marker{display:none}
+.pc-status summary>span:not(.m-dot){flex:1}
+.pc-status summary:hover{background:var(--hover)}
+.pc-status summary .ic{transition:transform .15s}
+.pc-status[open] summary .ic{transform:rotate(90deg)}
+.pc-status[open]{padding-bottom:4px;border-bottom:1px solid var(--line-soft);margin-bottom:4px}
+.pc-status[open] button{padding-left:22px}
