@@ -39,9 +39,10 @@ function placePopover(p) {
     const vh = Math.max(document.documentElement.clientHeight, innerHeight);
     node.style.position = 'fixed';
     node.style.maxWidth = 'calc(100vw - 16px)';
-    node.style.maxHeight = 'calc(100dvh - 16px)';
+    node.style.maxHeight = node.classList.contains('gif-picker') ? 'min(620px, calc(100dvh - 16px))' : 'calc(100dvh - 16px)';
     node.style.minWidth = '';
-    if (!node.classList.contains('emoji-pop')) node.style.overflowY = 'auto';
+    if (node.classList.contains('gif-picker')) node.style.overflowY = 'hidden';
+    else if (!node.classList.contains('emoji-pop')) node.style.overflowY = 'auto';
     if (parseFloat(getComputedStyle(node).minWidth) > vw - 16) node.style.minWidth = (vw - 16) + 'px';
 
     const r = anchor instanceof Element ? anchor.getBoundingClientRect()

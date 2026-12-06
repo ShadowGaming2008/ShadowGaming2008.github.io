@@ -5,14 +5,14 @@ import {
     serverTimestamp, getDocs, deleteDoc, deleteField, where, limit, limitToLast, endBefore, Timestamp,
     ref, set, push, onDisconnect, onValue, remove
 } from './firebase.js';
-import { esc, $, el, avatar, toast, fmtTime, fmtStamp, fmtDay, toMs, renderMarkdown, blip, debounce, copyText, QUICK_REACTIONS, dmIdFor } from './util.js';
+import { esc, $, el, avatar, toast, fmtTime, fmtStamp, fmtDay, toMs, renderMarkdown, blip, debounce, copyText, QUICK_REACTIONS, dmIdFor, EMOJI_SET } from './util.js';
 import { S, on, emit, ctxKey, markRead, who, statusOf } from './state.js';
 import { menu, popover, closePopover, togglePopover, emojiPicker, confirmBox, modal } from './ui.js';
 import { GAMES, STATUS_LABEL } from './activities.js';
 import { profileCard, rulesToast, toggleMembers, membersVisible, watchProfile, go, jumpToKey } from './main.js';
 import * as Dock from './dock.js';
 import { ic } from './icons.js';
-import { GIPHY_API_KEY, VOICE_TOKEN_URL } from './config.js';
+import { GIPHY_API_KEY, GIPHY_STICKERS_API_KEY, VOICE_TOKEN_URL } from './config.js';
 
 const MAX_LEN = 2000;
 const OLD_RULE_LIMIT = 500;
@@ -22,6 +22,7 @@ const SEARCH_PAGE = 100;
 const GIPHY_LIMIT = 6;
 const GIPHY_LOCAL_LIMIT = 5;
 const GIPHY_WINDOW_MS = 60 * 60 * 1000;
+let memoryGiphyCalls = [];
 const VOICE_ROOM_LIMIT = 8;
 let voiceRoom = null;
 let voiceQuotaReached = false;
@@ -762,12 +763,12 @@ function renderVoiceDock() {
     const dock = $('#voiceDock');
     if (!dock) return;
     if (!voiceRoom) { dock.hidden = true; dock.replaceChildren(); return; }
-    const { room, uid, serverId, host } = voiceRoom;
+    const { room, uid, serverId, host, channelName } = voiceRoom;
     const ids = [uid, ...room.remoteParticipants.keys()];
     const micOn = room.localParticipant.isMicrophoneEnabled;
     const serverName = S.serverDocs[serverId]?.name || S.servers[serverId]?.name || 'Server';
     dock.hidden = false;
-    dock.innerHTML = `<div class="voice-dock-head"><span class="voice-dot"></span><span class="voice-dock-title"><b>Voice connected</b><small>${esc(serverName)} · Voice Lounge</small></span><span class="voice-dock-count">${ids.length}/${VOICE_ROOM_LIMIT}</span></div><div class="voice-dock-people">${ids.slice(0, 4).map(id => { const person = voicePerson(id, serverId); return `<span title="${esc(person.username)}">${avatar(person, 24)}</span>`; }).join('')}${ids.length > 4 ? `<small>+${ids.length - 4}</small>` : ''}</div><div class="voice-dock-controls"><button class="btn btn-ghost" data-voice-dock-mic>${micOn ? 'Mute' : 'Unmute'}</button><button class="btn btn-ghost" data-voice-dock-leave>${host ? 'End call' : 'Leave'}</button></div>`;
+    dock.innerHTML = `<div class="voice-dock-head"><span class="voice-dot"></span><span class="voice-dock-title"><b>Voice connected</b><small>${esc(serverName)} · ${esc(channelName)}</small></span><span class="voice-dock-count">${ids.length}/${VOICE_ROOM_LIMIT}</span></div><div class="voice-dock-people">${ids.slice(0, 4).map(id => { const person = voicePerson(id, serverId); return `<span title="${esc(person.username)}">${avatar(person, 24)}</span>`; }).join('')}${ids.length > 4 ? `<small>+${ids.length - 4}</small>` : ''}</div><div class="voice-dock-controls"><button class="btn btn-ghost" data-voice-dock-mic>${micOn ? 'Mute' : 'Unmute'}</button><button class="btn btn-ghost" data-voice-dock-leave>${host ? 'End call' : 'Leave'}</button></div>`;
     dock.querySelector('[data-voice-dock-mic]').onclick = (e) => toggleVoiceMic(e.currentTarget);
     dock.querySelector('[data-voice-dock-leave]').onclick = () => leaveVoiceCall();
 }
@@ -789,27 +790,27 @@ async function toggleVoiceMic(button, body = null) {
 
 function renderConnectedVoicePanel(body) {
     if (!voiceRoom) return;
-    const { room, uid, host, serverId } = voiceRoom;
-    body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark">${ic('sound', 20)}</span><span><b>Voice Lounge</b><small>Connected · microphone starts muted</small></span></div><p class="voice-mic-status">Microphone ${room.localParticipant.isMicrophoneEnabled ? 'on' : 'off'}</p><div class="voice-member-list"></div><div class="voice-audio" aria-hidden="true"></div><div class="voice-controls"><button class="btn btn-ghost" data-voice-mic>${room.localParticipant.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}</button><button class="btn btn-ghost" data-voice-leave>${host ? 'End call' : 'Leave voice'}</button></div>`;
+    const { room, uid, host, serverId, channelName } = voiceRoom;
+    body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark">${ic('sound', 20)}</span><span><b>${esc(channelName)}</b><small>Connected · microphone starts muted</small></span></div><p class="voice-mic-status">Microphone ${room.localParticipant.isMicrophoneEnabled ? 'on' : 'off'}</p><div class="voice-member-list"></div><div class="voice-audio" aria-hidden="true"></div><div class="voice-controls"><button class="btn btn-ghost" data-voice-mic>${room.localParticipant.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}</button><button class="btn btn-ghost" data-voice-leave>${host ? 'End call' : 'Leave voice'}</button></div>`;
     body.querySelector('.voice-member-list').innerHTML = voiceMemberRows([uid, ...room.remoteParticipants.keys()], serverId);
     body.querySelector('[data-voice-mic]').onclick = (e) => toggleVoiceMic(e.currentTarget, body);
     body.querySelector('[data-voice-leave]').onclick = () => leaveVoiceCall();
 }
 
-export function renderVoiceChannel(container, serverId) {
+export function renderVoiceChannel(container, serverId, channelId = '__voice__', channelName = 'Voice Lounge') {
     voiceCallUnsub?.();
     voiceCallUnsub = null;
     container.innerHTML = `<div class="voice-page">
-      <div class="voice-page-banner"><span class="voice-page-banner-icon">${ic('sound', 22)}</span><span><b>Voice Lounge</b><small>Drop in, talk with your server, and keep chatting while you browse.</small></span></div>
-      <section class="voice-page-card" aria-live="polite"><div class="sp-empty">Loading Voice Lounge…</div></section>
+      <div class="voice-page-banner"><span class="voice-page-banner-icon">${ic('sound', 22)}</span><span><b>${esc(channelName)}</b><small>Drop in, talk with your server, and keep chatting while you browse.</small></span></div>
+      <section class="voice-page-card" aria-live="polite"><div class="sp-empty">Loading ${esc(channelName)}…</div></section>
     </div>`;
     const body = container.querySelector('.voice-page-card');
 
     if (voiceRoom) {
-        if (voiceRoom.serverId === serverId) renderConnectedVoicePanel(body);
+        if (voiceRoom.serverId === serverId && voiceRoom.channelId === channelId) renderConnectedVoicePanel(body);
         else {
             const otherServer = S.serverDocs[voiceRoom.serverId]?.name || 'another server';
-            body.innerHTML = `<p class="sp-empty">You’re connected to Voice Lounge in ${esc(otherServer)}.</p><button class="btn btn-ghost" data-current-leave>Leave that call</button>`;
+            body.innerHTML = `<p class="sp-empty">You’re connected to ${esc(voiceRoom.channelName)} in ${esc(otherServer)}.</p><button class="btn btn-ghost" data-current-leave>Leave that call</button>`;
             body.querySelector('[data-current-leave]').onclick = () => leaveVoiceCall();
         }
         return;
@@ -824,38 +825,38 @@ export function renderVoiceChannel(container, serverId) {
     }
 
     const calls = collection(db, 'servers', serverId, 'voiceCalls');
-    const q = query(calls, where('active', '==', true), limit(1));
+    const q = query(calls, where('active', '==', true), limit(20));
     voiceCallUnsub = onSnapshot(q, (snap) => {
         if (!container.isConnected || voiceRoom || voiceQuotaReached || voiceServiceUnavailable) return;
-        const item = snap.docs[0];
+        const item = snap.docs.find(docSnap => (docSnap.data().channelId || '__voice__') === channelId);
         if (!item) {
-            body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark">${ic('sound', 20)}</span><span><b>Voice Lounge</b><small>Voice only · up to ${VOICE_ROOM_LIMIT} people</small></span></div><p class="sp-empty">No one is connected yet. Start a call and your server members can join.</p><button class="btn btn-brass" data-voice-start>Start voice call</button><p class="voice-note">Your microphone starts muted. Turn it on only when you’re ready.</p><p class="voice-budget-note">Free-plan allowance is shared: 8 people in a call use about 480 participant-minutes per hour.</p>`;
-            body.querySelector('[data-voice-start]').onclick = () => startVoiceCall(serverId, body);
+            body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark">${ic('sound', 20)}</span><span><b>${esc(channelName)}</b><small>Voice only · up to ${VOICE_ROOM_LIMIT} people</small></span></div><p class="sp-empty">No one is connected yet. Start a call and your server members can join.</p><button class="btn btn-brass" data-voice-start>Start voice call</button><p class="voice-note">Your microphone starts muted. Turn it on only when you’re ready.</p><p class="voice-budget-note">Free-plan allowance is shared: 8 people in a call use about 480 participant-minutes per hour.</p>`;
+            body.querySelector('[data-voice-start]').onclick = () => startVoiceCall(serverId, channelId, channelName, body);
             return;
         }
         const data = item.data();
         const ids = Object.entries(data.participants || {}).filter(([, joined]) => joined).map(([uid]) => uid);
-        body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark is-live">${ic('sound', 20)}</span><span><b>Voice call active</b><small>${ids.length}/${VOICE_ROOM_LIMIT} connected</small></span></div><div class="voice-member-list">${voiceMemberRows(ids, serverId)}</div><button class="btn btn-brass" data-voice-join ${ids.length >= VOICE_ROOM_LIMIT && !data.participants?.[S.user.uid] ? 'disabled' : ''}>${data.participants?.[S.user.uid] ? 'Reconnect to call' : 'Join Voice Lounge'}</button><p class="voice-note">Your microphone starts muted. Video is off.</p><p class="voice-budget-note">Free-plan allowance is shared: 8 people in a call use about 480 participant-minutes per hour.</p>`;
-        body.querySelector('[data-voice-join]')?.addEventListener('click', () => joinVoiceCall(serverId, item.id, data, body));
+        body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark is-live">${ic('sound', 20)}</span><span><b>${esc(channelName)}</b><small>${ids.length}/${VOICE_ROOM_LIMIT} connected</small></span></div><div class="voice-member-list">${voiceMemberRows(ids, serverId)}</div><button class="btn btn-brass" data-voice-join ${ids.length >= VOICE_ROOM_LIMIT && !data.participants?.[S.user.uid] ? 'disabled' : ''}>${data.participants?.[S.user.uid] ? 'Reconnect to call' : 'Join voice call'}</button><p class="voice-note">Your microphone starts muted. Video is off.</p><p class="voice-budget-note">Free-plan allowance is shared: 8 people in a call use about 480 participant-minutes per hour.</p>`;
+        body.querySelector('[data-voice-join]')?.addEventListener('click', () => joinVoiceCall(serverId, channelId, channelName, item.id, data, body));
     }, (err) => {
         if (err.code === 'resource-exhausted') voiceQuotaReached = true;
         body.innerHTML = `<p class="sp-empty">${err.code === 'permission-denied' ? 'You need server membership to view this call.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice call presence is paused until it resets.' : 'Could not load voice calls. Check your connection and try again.'}</p>`;
     });
 }
 
-async function startVoiceCall(serverId, body) {
+async function startVoiceCall(serverId, channelId, channelName, body) {
     const callId = crypto.randomUUID();
     const call = doc(db, 'servers', serverId, 'voiceCalls', callId);
-    const data = { active: true, hostId: S.user.uid, roomName: `${serverId}_${callId}`, participants: { [S.user.uid]: true }, createdAt: serverTimestamp() };
+    const data = { active: true, hostId: S.user.uid, roomName: `${serverId}_${callId}`, channelId, participants: { [S.user.uid]: true }, createdAt: serverTimestamp() };
     body.innerHTML = '<p class="sp-empty">Starting voice call…</p>';
-    try { await setDoc(call, data); await joinVoiceCall(serverId, callId, data, body, true); }
+    try { await setDoc(call, data); await joinVoiceCall(serverId, channelId, channelName, callId, data, body, true); }
     catch (e) {
         if (e.code === 'resource-exhausted') voiceQuotaReached = true;
         body.innerHTML = `<p class="sp-empty">${e.code === 'permission-denied' ? 'Your server rules need the voice-call section from SETUP.md.' : e.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice calls are paused until it resets.' : 'Could not start the call. Check your connection and try again.'}</p>`;
     }
 }
 
-async function joinVoiceCall(serverId, callId, callData, body, host = false) {
+async function joinVoiceCall(serverId, channelId, channelName, callId, callData, body, host = false) {
     if (!VOICE_TOKEN_URL) { body.innerHTML = '<p class="sp-empty">Voice calls are not configured yet. See SETUP.md.</p>'; return; }
     const uid = S.user.uid;
     const callRef = doc(db, 'servers', serverId, 'voiceCalls', callId);
@@ -868,14 +869,21 @@ async function joinVoiceCall(serverId, callId, callData, body, host = false) {
         try {
             response = await fetch(VOICE_TOKEN_URL, {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-                body: JSON.stringify({ serverId, callId })
+                body: JSON.stringify({ serverId, callId, channelId })
             });
         } catch {
             voiceServiceUnavailable = true;
             throw new Error('voice-token-endpoint-unavailable');
         }
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || (response.status === 429 ? 'free-quota' : 'token-failed'));
+        const responseText = await response.text().catch(() => '');
+        let result = {};
+        try { result = JSON.parse(responseText); } catch {}
+        if (!response.ok) {
+            const errorText = `${result.error || ''} ${responseText}`;
+            if (response.status === 429 || /(?:\b1027\b|free tier daily request limit)/i.test(errorText)) throw new Error('free-quota');
+            if (response.status >= 500) throw new Error('voice-service-unavailable');
+            throw new Error(result.error || 'token-failed');
+        }
         const { Room, RoomEvent } = await import('https://cdn.jsdelivr.net/npm/livekit-client@2.26.2/dist/livekit-client.esm.mjs');
         const room = new Room({ adaptiveStream: true, dynacast: true });
         body.innerHTML = '<p class="sp-empty">Connecting to the room…</p><div class="voice-audio" aria-hidden="true"></div>';
@@ -900,7 +908,7 @@ async function joinVoiceCall(serverId, callId, callData, body, host = false) {
             }).catch(() => {});
         });
         await room.connect(result.url, result.token);
-        voiceRoom = { room, callRef, uid, host, serverId, callId };
+        voiceRoom = { room, callRef, uid, host, serverId, channelId, channelName, callId };
         renderVoiceDock();
         renderConnectedVoicePanel(body);
     } catch (e) {
@@ -915,8 +923,8 @@ async function joinVoiceCall(serverId, callId, callData, body, host = false) {
         const roomFull = /room.?full|participant.?limit|maximum.?participant/i.test(e.message);
         if (quota) voiceQuotaReached = true;
         const retry = quota || roomFull || serviceUnavailable ? '' : '<button class="btn btn-ghost" data-voice-retry>Retry</button>';
-        body.innerHTML = `<p class="sp-empty">${quota ? quotaSource : serviceUnavailable ? 'The free voice token service is unavailable. You may be offline or its 100,000-request daily cap may be reached; calls are paused for this session.' : roomFull ? 'This voice room has reached its 8 person limit. Wait for a member to leave before joining.' : /permission|denied/i.test(e.message) ? 'Microphone permission was denied, or your server membership changed.' : 'Could not connect to the voice service. Check the connection and Worker setup.'}</p>${retry}`;
-        body.querySelector('[data-voice-retry]')?.addEventListener('click', () => host ? startVoiceCall(serverId, body) : joinVoiceCall(serverId, callId, callData, body, false));
+        body.innerHTML = `<p class="sp-empty">${quota ? quotaSource : serviceUnavailable ? 'The free voice token service is unavailable. You may be offline or its 100,000-request daily cap may be reached; calls are paused for this session.' : roomFull ? 'This voice room has reached its 8 person limit. Wait for a member to leave before joining.' : e.message === 'voice-channel-unavailable' ? 'This voice channel was removed or is no longer available.' : /permission|denied/i.test(e.message) ? 'Microphone permission was denied, or your server membership changed.' : 'Could not connect to the voice service. Check the connection and Worker setup.'}</p>${retry}`;
+        body.querySelector('[data-voice-retry]')?.addEventListener('click', () => host ? startVoiceCall(serverId, channelId, channelName, body) : joinVoiceCall(serverId, channelId, channelName, callId, callData, body, false));
     }
 }
 
@@ -1032,81 +1040,258 @@ function giphyCustomerId() {
 function gifPicker(anchor) {
     if (togglePopover(anchor)) return;
     const cfgReady = typeof GIPHY_API_KEY === 'string' && GIPHY_API_KEY.trim().length > 0;
+    const stickerReady = typeof GIPHY_STICKERS_API_KEY === 'string' && GIPHY_STICKERS_API_KEY.trim().length > 0;
     const node = el(`<div class="gif-picker" data-keep-pop>
-      <div class="gif-head"><b>GIFs</b><span>Powered by GIPHY · 5 searches/hour per browser</span><button class="icon-btn" data-gif-close aria-label="Close">${ic('x', 16)}</button></div>
-      <input class="input gif-query" type="search" placeholder="Search GIFs" aria-label="Search GIFs" ${cfgReady ? '' : 'disabled'}>
-      <div class="gif-status" aria-live="polite">${cfgReady ? 'Search for a GIF.' : 'GIF search needs a GIPHY beta API key. See SETUP.md.'}</div>
-      <div class="gif-grid"></div><div class="gif-credit">Powered By GIPHY</div>
+      <div class="gif-head"><b>GIFs</b><span>Powered by GIPHY · 5 requests/hour per browser</span><button class="icon-btn" data-gif-close aria-label="Close">${ic('x', 16)}</button></div>
+      <div class="gif-tabs" role="tablist" aria-label="Message media">
+        <button type="button" class="gif-tab active" role="tab" aria-selected="true" data-gif-tab="gifs">GIFs</button>
+        <button type="button" class="gif-tab" role="tab" aria-selected="false" data-gif-tab="stickers">Stickers</button>
+        <button type="button" class="gif-tab" role="tab" aria-selected="false" data-gif-tab="emoji">Emoji</button>
+      </div>
+      <label class="gif-search-wrap"><span>${ic('search', 16)}</span><input class="gif-query" type="search" placeholder="Search GIFs" aria-label="Search GIFs"></label>
+      <div class="gif-status" aria-live="polite">Search or choose a category.</div>
+      <div class="gif-content"><div class="gif-grid" hidden></div><div class="gif-start"></div><div class="gif-emoji" hidden></div></div>
+      <div class="gif-credit"><a href="https://giphy.com" target="_blank" rel="noopener noreferrer">Powered by GIPHY</a></div>
     </div>`);
     node.querySelector('[data-gif-close]').onclick = closePopover;
     popover(node, anchor, { side: 'top', align: 'end' });
-    if (!cfgReady) return;
-    const searchInput = node.querySelector('.gif-query');
-    const grid = node.querySelector('.gif-grid');
+
+    const input = node.querySelector('.gif-query');
     const status = node.querySelector('.gif-status');
+    const grid = node.querySelector('.gif-grid');
+    const start = node.querySelector('.gif-start');
+    const emojiGrid = node.querySelector('.gif-emoji');
     const cacheKey = 'hub.giphy.searches.v2';
-    let quotaUntil = Number(localStorage.getItem('hub.giphy.blockedUntil') || 0);
-    if (Date.now() < quotaUntil) {
-        searchInput.disabled = true;
-        status.textContent = 'GIPHY’s free beta quota was reached. Search is paused until the quota resets.';
-    }
-    const issueSearch = debounce(async (term) => {
-        if (Date.now() < quotaUntil) { status.textContent = 'GIPHY’s free hourly quota was reached. Search is paused until the quota resets.'; return; }
-        if (!term.trim()) { grid.replaceChildren(); status.textContent = 'Search for a GIF.'; return; }
-        if (term.trim().length > 50) { status.textContent = 'GIPHY search terms can be up to 50 characters.'; return; }
+    const favoriteKey = 'hub.giphy.favorites.v1';
+    let activeTab = 'gifs';
+    let requestId = 0;
+    let quotaUntil = 0;
+    try { quotaUntil = Number(localStorage.getItem('hub.giphy.blockedUntil') || 0); } catch {}
+
+    const startTiles = [
+        ['favorites', 'Favorites', 'Saved for later'],
+        ['trending', 'Trending GIFs', 'What is popular now'],
+        ['hello', 'hello', 'Say hi'],
+        ['lol', 'lol', 'Make them laugh'],
+        ['love', 'love', 'Send some love'],
+        ['happy birthday', 'happy birthday', 'Celebrate']
+    ];
+    start.innerHTML = startTiles.map(([term, title, sub]) =>
+        `<button type="button" class="gif-tile gif-tile-${term.replace(/\s/g, '-')}" data-gif-start="${esc(term)}"><b>${esc(title)}</b><small>${esc(sub)}</small></button>`
+    ).join('');
+
+    function callsThisHour() {
         const since = Date.now() - GIPHY_WINDOW_MS;
-        let calls = [];
-        try { calls = JSON.parse(localStorage.getItem(cacheKey) || '[]').filter(t => t > since); } catch {}
-        if (calls.length >= GIPHY_LOCAL_LIMIT) { searchInput.disabled = true; status.textContent = 'This browser reached its safety limit for this hour. Search is paused until the limit resets.'; return; }
-        status.textContent = 'Searching…';
-        grid.replaceChildren();
+        let saved = memoryGiphyCalls;
         try {
-            calls.push(Date.now()); localStorage.setItem(cacheKey, JSON.stringify(calls));
-            const url = new URL('https://api.giphy.com/v1/gifs/search');
-            url.search = new URLSearchParams({ api_key: GIPHY_API_KEY, q: term.trim(), limit: String(GIPHY_LIMIT), rating: 'pg-13', bundle: 'messaging_non_clips' });
+            const parsed = JSON.parse(localStorage.getItem(cacheKey) || '[]');
+            if (Array.isArray(parsed)) saved = [...saved, ...parsed];
+        } catch {}
+        memoryGiphyCalls = [...new Set(saved.map(Number).filter(t => Number.isFinite(t) && t > since))];
+        return memoryGiphyCalls;
+    }
+    function reserveRequest() {
+        if (Date.now() < quotaUntil) {
+            input.disabled = true;
+            status.textContent = 'GIPHY free beta quota is exhausted. Search is paused until the hourly window resets.';
+            return false;
+        }
+        const calls = callsThisHour();
+        if (calls.length >= GIPHY_LOCAL_LIMIT) {
+            input.disabled = true;
+            status.textContent = 'This browser reached its 5 request safety limit for the hour. Search is paused until it resets.';
+            return false;
+        }
+        calls.push(Date.now());
+        memoryGiphyCalls = calls;
+        try { localStorage.setItem(cacheKey, JSON.stringify(calls)); } catch {}
+        return true;
+    }
+    function readFavorites() {
+        try { return JSON.parse(localStorage.getItem(favoriteKey) || '[]').filter(row => row && row.mediaUrl); }
+        catch { return []; }
+    }
+    function safeHttps(url) {
+        try { const parsed = new URL(url); return parsed.protocol === 'https:' ? parsed.href : ''; }
+        catch { return ''; }
+    }
+    function track(url) {
+        if (!url) return;
+        try {
+            const ping = new URL(url);
+            ping.searchParams.set('customer_id', giphyCustomerId());
+            ping.searchParams.set('ts', String(Date.now()));
+            const pixel = new Image();
+            pixel.src = ping.toString();
+        } catch {}
+    }
+    function renderResults(rows, mode) {
+        grid.replaceChildren();
+        if (!rows.length) {
+            grid.innerHTML = `<p class="gif-empty">${mode === 'favorites' ? 'No favorites saved yet. Use the star on any GIF to save one.' : 'No results found. Try another search.'}</p>`;
+            grid.hidden = false;
+            return;
+        }
+        const favorites = readFavorites();
+        for (const item of rows.slice(0, GIPHY_LIMIT)) {
+            const preview = safeHttps(item.preview || item.images?.fixed_width_small?.webp || item.images?.fixed_width_small?.url || item.images?.downsized_small?.url || item.images?.original?.url);
+            const mediaUrl = safeHttps(item.mediaUrl || item.images?.downsized_medium?.url || item.images?.downsized?.url || item.images?.original?.url);
+            const title = item.title || 'GIF';
+            const id = String(item.id || mediaUrl);
+            if (!mediaUrl) continue;
+            const saved = favorites.some(row => String(row.id) === id);
+            const card = el('<div class="gif-card"></div>');
+            const send = el(`<button class="gif-result" type="button" aria-label="Send ${esc(title)}"><img loading="lazy" decoding="async" src="${esc(preview || mediaUrl)}" alt="${esc(title)}"></button>`);
+            const star = el(`<button type="button" class="gif-save${saved ? ' saved' : ''}" aria-label="${saved ? 'Remove from' : 'Add to'} favorites" aria-pressed="${saved}">${saved ? '★' : '☆'}</button>`);
+            send.querySelector('img').addEventListener('load', () => track(item.analytics?.onload?.url), { once: true });
+            send.addEventListener('click', async () => {
+                if (!cur) { status.textContent = 'Open a conversation before sending a GIF.'; return; }
+                track(item.analytics?.onclick?.url);
+                closePopover();
+                if (await sendRaw(mediaUrl, { kind: 'gif', gifUrl: mediaUrl, gifId: id })) track(item.analytics?.onsent?.url);
+            });
+            star.addEventListener('click', () => {
+                const savedRows = readFavorites();
+                const at = savedRows.findIndex(row => String(row.id) === id);
+                if (at >= 0) savedRows.splice(at, 1);
+                else savedRows.unshift({ id, title, mediaUrl, preview: preview || mediaUrl, analytics: item.analytics || null });
+                try { localStorage.setItem(favoriteKey, JSON.stringify(savedRows.slice(0, 30))); } catch {}
+                const isSaved = at < 0;
+                star.classList.toggle('saved', isSaved);
+                star.setAttribute('aria-pressed', String(isSaved));
+                star.setAttribute('aria-label', `${isSaved ? 'Remove from' : 'Add to'} favorites`);
+                star.textContent = isSaved ? '★' : '☆';
+            });
+            card.append(send, star);
+            grid.appendChild(card);
+        }
+        grid.hidden = false;
+        if (!grid.children.length) grid.innerHTML = '<p class="gif-empty">The provider returned no previewable images.</p>';
+    }
+    function renderEmoji(term = '') {
+        const query = term.trim().toLowerCase();
+        const items = Object.entries(EMOJI_SET).flatMap(([category, symbols]) =>
+            symbols.filter(symbol => !query || symbol.toLowerCase().includes(query)).map(symbol => ({ category, symbol }))
+        );
+        emojiGrid.replaceChildren();
+        if (!items.length) emojiGrid.innerHTML = '<p class="gif-empty">No emoji found. Try pasting an emoji into search.</p>';
+        else items.forEach(({ category, symbol }) => {
+            const b = el(`<button type="button" class="gif-emoji-item" title="${esc(category)}" aria-label="${esc(category)}">${esc(symbol)}</button>`);
+            b.addEventListener('click', () => { insertAtCursor(symbol); closePopover(); });
+            emojiGrid.appendChild(b);
+        });
+        emojiGrid.hidden = false;
+    }
+    function showStart(tab) {
+        grid.hidden = true;
+        emojiGrid.hidden = true;
+        start.hidden = tab === 'emoji';
+        const keyReady = tab === 'stickers' ? stickerReady : cfgReady;
+        const providerBlocked = tab !== 'emoji' && Date.now() < quotaUntil;
+        const localLimitReached = tab !== 'emoji' && callsThisHour().length >= GIPHY_LOCAL_LIMIT;
+        const keyMissing = tab !== 'emoji' && !keyReady;
+        input.disabled = keyMissing || providerBlocked || localLimitReached;
+        status.textContent = tab === 'stickers' && !stickerReady
+            ? 'Sticker search needs a separate GIPHY beta web key. See SETUP.md.'
+            : tab === 'gifs' && !cfgReady
+                ? 'GIF search needs a GIPHY beta API key. See SETUP.md.'
+                : providerBlocked
+                    ? 'GIPHY free beta quota exhausted. Search is paused until the hourly window resets.'
+                    : localLimitReached
+                        ? 'This browser reached its 5 request safety limit for the hour. Search is paused until it resets.'
+                        : 'Search or choose a category.';
+        start.querySelectorAll('[data-gif-start]').forEach(button => {
+            button.disabled = button.dataset.gifStart !== 'favorites' && (keyMissing || providerBlocked || localLimitReached);
+        });
+        input.placeholder = tab === 'stickers' ? 'Search stickers' : tab === 'emoji' ? 'Find emoji' : 'Search GIFs';
+        if (tab === 'emoji') { start.hidden = true; renderEmoji(input.value); }
+    }
+    const issueSearch = debounce((term, tab) => fetchMedia(term.trim(), tab), 550);
+    async function fetchMedia(term, tab, trending = false) {
+        if (tab !== activeTab) return;
+        if (tab === 'emoji') { renderEmoji(term); return; }
+        const apiKey = tab === 'stickers' ? GIPHY_STICKERS_API_KEY : GIPHY_API_KEY;
+        if (!apiKey) { showStart(tab); return; }
+        if (term.length > 50) { status.textContent = 'Search terms can be up to 50 characters.'; return; }
+        if (!term && !trending) { showStart(tab); return; }
+        if (!reserveRequest()) return;
+        const thisRequest = ++requestId;
+        grid.hidden = false;
+        start.hidden = true;
+        emojiGrid.hidden = true;
+        grid.replaceChildren();
+        status.textContent = trending ? 'Loading trending GIFs…' : 'Searching…';
+        try {
+            const type = tab === 'stickers' ? 'stickers' : 'gifs';
+            const action = trending ? 'trending' : 'search';
+            const url = new URL(`https://api.giphy.com/v1/${type}/${action}`);
+            const params = { api_key: apiKey, limit: String(GIPHY_LIMIT), rating: 'pg-13', bundle: 'messaging_non_clips' };
+            if (term) params.q = term;
+            url.search = new URLSearchParams(params);
             const response = await fetch(url);
+            if (thisRequest !== requestId || tab !== activeTab) return;
             if (response.status === 429) {
                 quotaUntil = Date.now() + GIPHY_WINDOW_MS;
-                localStorage.setItem('hub.giphy.blockedUntil', String(quotaUntil));
-                searchInput.disabled = true;
-                status.textContent = 'GIPHY’s free beta quota is exhausted. Search is disabled for up to one hour; no paid fallback is used.';
+                try { localStorage.setItem('hub.giphy.blockedUntil', String(quotaUntil)); } catch {}
+                input.disabled = true;
+                status.textContent = 'GIPHY free beta quota exhausted. Search is disabled for up to one hour; no paid fallback is used.';
                 return;
             }
             if (!response.ok) throw new Error(`GIPHY returned ${response.status}`);
             const payload = await response.json();
+            if (thisRequest !== requestId || tab !== activeTab) return;
             const rows = payload.data || [];
-            if (!rows.length) { status.textContent = 'No GIFs found. Try another search.'; return; }
+            if (!rows.length) { grid.hidden = true; start.hidden = false; status.textContent = 'No GIFs found. Try another search.'; return; }
             status.textContent = `${rows.length} results`;
-            const customerId = giphyCustomerId();
-            for (const gif of rows) {
-                const preview = gif.images?.fixed_width_small?.webp || gif.images?.fixed_width_small?.url || gif.images?.downsized_small?.url || gif.images?.original?.url;
-                const mediaUrl = gif.images?.downsized_medium?.url || gif.images?.downsized?.url || gif.images?.original?.url;
-                const image = preview ? `<img loading="lazy" decoding="async" src="${esc(preview)}" alt="${esc(gif.title || 'GIF preview')}">` : `<span>${esc(gif.title || 'GIF preview unavailable')}</span>`;
-                const b = el(`<button class="gif-result" type="button" aria-label="Send ${esc(gif.title || 'GIF')}" ${mediaUrl ? '' : 'disabled'}>${image}</button>`);
-                const track = (trackingUrl) => {
-                    if (!trackingUrl) return;
-                    try {
-                        const ping = new URL(trackingUrl);
-                        ping.searchParams.set('customer_id', customerId);
-                        ping.searchParams.set('ts', String(Date.now()));
-                        const pixel = new Image(); pixel.src = ping.toString();
-                    } catch {}
-                };
-                b.querySelector('img')?.addEventListener('load', () => track(gif.analytics?.onload?.url), { once: true });
-                b.addEventListener('click', async () => {
-                    if (!cur) { status.textContent = 'Open a conversation before sending a GIF.'; return; }
-                    track(gif.analytics?.onclick?.url);
-                    closePopover();
-                    if (mediaUrl && await sendRaw(mediaUrl, { kind: 'gif', gifUrl: mediaUrl, gifId: gif.id })) track(gif.analytics?.onsent?.url);
-                });
-                grid.appendChild(b);
-            }
-        } catch (e) {
+            renderResults(rows, tab);
+        } catch {
+            if (thisRequest !== requestId) return;
             status.textContent = navigator.onLine ? 'GIF search failed. Please try again.' : 'You appear offline. Reconnect, then try GIF search again.';
         }
-    }, 550);
-    searchInput.addEventListener('input', () => issueSearch(searchInput.value));
-    searchInput.focus();
+    }
+
+    node.querySelector('[data-gif-tab="gifs"]').addEventListener('click', () => setTab('gifs'));
+    node.querySelector('[data-gif-tab="stickers"]').addEventListener('click', () => setTab('stickers'));
+    node.querySelector('[data-gif-tab="emoji"]').addEventListener('click', () => setTab('emoji'));
+    function setTab(tab) {
+        activeTab = tab;
+        requestId++;
+        node.querySelectorAll('[data-gif-tab]').forEach(button => {
+            const active = button.dataset.gifTab === tab;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-selected', String(active));
+        });
+        input.value = '';
+        showStart(tab);
+    }
+    start.addEventListener('click', e => {
+        const tile = e.target.closest('[data-gif-start]');
+        if (!tile) return;
+        const term = tile.dataset.gifStart;
+        if (term === 'favorites') {
+            const saved = readFavorites();
+            status.textContent = saved.length ? `${saved.length} saved GIF${saved.length === 1 ? '' : 's'}` : 'No favorites saved yet.';
+            start.hidden = true;
+            renderResults(saved, 'favorites');
+        } else if (term === 'trending') fetchMedia('', activeTab, true);
+        else {
+            input.value = term;
+            issueSearch(term, activeTab);
+        }
+    });
+    input.addEventListener('input', () => {
+        if (activeTab === 'emoji') { renderEmoji(input.value); return; }
+        issueSearch(input.value, activeTab);
+    });
+    node.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); closePopover(); }
+    });
+    showStart('gifs');
+    if (Date.now() < quotaUntil && cfgReady) {
+        input.disabled = true;
+        status.textContent = 'GIPHY free beta quota reached. Search is paused until the hourly window resets.';
+    }
+    input.focus();
 }
 
 function inboxPanel(anchor) {

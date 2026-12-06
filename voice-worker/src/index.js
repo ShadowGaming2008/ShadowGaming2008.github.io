@@ -68,7 +68,8 @@ export default {
       const body = await request.json();
       const serverId = String(body.serverId || '');
       const callId = String(body.callId || '');
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(serverId) || !/^[A-Za-z0-9-]{1,64}$/.test(callId)) {
+      const channelId = String(body.channelId || '__voice__');
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(serverId) || !/^[A-Za-z0-9-]{1,64}$/.test(callId) || !/^[A-Za-z0-9_-]{1,128}$/.test(channelId)) {
         return json({ error: 'invalid-call' }, 400, allowedOrigin);
       }
 
@@ -79,6 +80,12 @@ export default {
       const members = value(serverFields.members) || {};
       if (value(serverFields.ownerId) !== uid && !members[uid]) return json({ error: 'server-membership-required' }, 403, allowedOrigin);
 
+      if (channelId !== '__voice__') {
+        stage = 'read-voice-channel';
+        const channel = await readDoc(env.FIREBASE_PROJECT_ID, `servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`, idToken);
+        if (!channel || value(channel.fields?.type) !== 'voice') return json({ error: 'voice-channel-unavailable' }, 404, allowedOrigin);
+      }
+
       stage = 'read-call';
       const call = await readDoc(env.FIREBASE_PROJECT_ID, `servers/${encodeURIComponent(serverId)}/voiceCalls/${encodeURIComponent(callId)}`, idToken);
       if (!call) return json({ error: 'call-not-found' }, 404, allowedOrigin);
@@ -86,7 +93,8 @@ export default {
       const participants = value(fields.participants) || {};
       const roomName = value(fields.roomName);
       const expectedRoomName = `${serverId}_${callId}`;
-      if (value(fields.active) !== true || participants[uid] !== true || roomName !== expectedRoomName) return json({ error: 'call-access-denied' }, 403, allowedOrigin);
+      const callChannelId = value(fields.channelId) || '__voice__';
+      if (callChannelId !== channelId || value(fields.active) !== true || participants[uid] !== true || roomName !== expectedRoomName) return json({ error: 'call-access-denied' }, 403, allowedOrigin);
       const size = Object.values(participants).filter(Boolean).length;
       if (size > MAX_ROOM_SIZE) return json({ error: 'room-full' }, 409, allowedOrigin);
 

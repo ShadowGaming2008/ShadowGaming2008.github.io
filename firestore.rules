@@ -24,6 +24,14 @@ service cloud.firestore {
     function isMember(sid) { return signedIn() && me() in serverDoc(sid).members; }
     function isOwner(sid) { return signedIn() && serverDoc(sid).ownerId == me(); }
     function canVoice(sid) { return isMember(sid) || isOwner(sid); }
+    function validVoiceCallChannel(sid) {
+      return !('channelId' in request.resource.data)
+        || request.resource.data.channelId == '__voice__'
+        || (request.resource.data.channelId is string
+          && request.resource.data.channelId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && exists(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.channelId))
+          && get(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.channelId)).data.type == 'voice');
+    }
     function inDm(dmId) { return signedIn() && me() in get(/databases/$(database)/documents/dms/$(dmId)).data.participants; }
 
     function validNewMessage(maxLen) {
@@ -224,6 +232,7 @@ service cloud.firestore {
       match /voiceCalls/{callId} {
         allow read: if canVoice(serverId);
         allow create: if canVoice(serverId)
+          && validVoiceCallChannel(serverId)
           && request.resource.data.hostId == me()
           && request.resource.data.active == true
           && request.resource.data.roomName is string

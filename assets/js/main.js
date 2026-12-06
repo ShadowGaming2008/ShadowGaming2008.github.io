@@ -671,7 +671,7 @@ function route() {
 }
 
 function showView(name) {
-    ['viewChat', 'viewFriends', 'viewLounge', 'viewEmpty'].forEach(id => { $(`#${id}`).hidden = id !== name; });
+    ['viewChat', 'viewFriends', 'viewLounge', 'viewVoice', 'viewEmpty'].forEach(id => { $(`#${id}`).hidden = id !== name; });
 }
 
 let serverUnsub = null, channelsUnsub = null, openServerId = null;
@@ -1035,6 +1035,7 @@ function teardownServer() {
 }
 
 const VOICE_CHANNEL_ID = '__voice__';
+const MAX_VOICE_CHANNELS = 8;
 
 function openServer(sid, channelId) {
     if (openServerId !== sid) {
@@ -1112,9 +1113,18 @@ function renderChannels() {
     const owner = sd?.ownerId === S.user.uid;
     const ids = sortedChannelIds();
     const text = ids.filter(id => (S.channels[id].type || 'text') === 'text');
+    const voiceChannels = ids.filter(id => S.channels[id].type === 'voice');
     const lounges = ids.filter(id => S.channels[id].type === 'lounge');
     const col = (k) => S.prefs.collapsed[`${sid}:${k}`];
-    const voiceRows = col('voice') ? '' : `<button type="button" class="ch-row voice-channel${S.ctx.channelId === VOICE_CHANNEL_ID ? ' is-active' : ''}" data-voice-channel aria-label="Open Voice Lounge"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">Voice Lounge</span><span class="voice-limit">8 max</span></button>`;
+    const voiceRows = col('voice') ? '' : [
+        `<button type="button" class="ch-row voice-channel${S.ctx.channelId === VOICE_CHANNEL_ID ? ' is-active' : ''}" data-voice-channel aria-label="Open Voice Lounge"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">Voice Lounge</span><span class="voice-limit">8 max</span></button>`,
+        ...voiceChannels.map(id => {
+            const ch = S.channels[id];
+            const active = S.ctx.channelId === id;
+            return `<div role="button" tabindex="0" class="ch-row voice-channel${active ? ' is-active' : ''}" data-ch="${esc(id)}"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">${esc(ch.name)}</span><span class="voice-limit">8 max</span><span class="ch-tools">${owner ? `<button data-ch-edit="${esc(id)}" data-tip="Edit voice channel" aria-label="Edit voice channel">${ic('gear', 16)}</button>` : ''}</span></div>`;
+        })
+    ].join('');
+    const voiceFull = voiceChannels.length >= MAX_VOICE_CHANNELS;
     const textRows = text.map(id => {
         const ch = S.channels[id];
         const key = `s_${sid}_${id}`;
@@ -1147,8 +1157,8 @@ function renderChannels() {
     $('#sideBody').innerHTML = `
         <div class="sec-label toggle${col('text') ? ' collapsed' : ''}" data-sec="text"><span><span class="caret">${ic('chevron-down', 12)}</span> Text channels</span>${owner ? `<button data-add-ch="text" data-tip="Create channel" aria-label="Create channel">${ic('plus', 16)}</button>` : ''}</div>
         ${textRows || (owner ? '' : '<p class="hint" style="margin:6px 8px">No text channels yet.</p>')}
-        <div class="sec-label toggle${col('voice') ? ' collapsed' : ''}" data-sec="voice"><span><span class="caret">${ic('chevron-down', 12)}</span> Voice channels</span></div>
-        ${voiceRows}
+        <div class="sec-label toggle${col('voice') ? ' collapsed' : ''}" data-sec="voice"><span><span class="caret">${ic('chevron-down', 12)}</span> Voice channels</span>${owner ? `<button data-add-ch="voice" data-tip="${voiceFull ? 'Maximum of 8 voice channels' : 'Create voice channel'}" aria-label="Create voice channel" ${voiceFull ? 'disabled aria-disabled="true"' : ''}>${ic('plus', 16)}</button>` : ''}</div>
+        ${voiceRows}${voiceFull && owner ? '<p class="hint" style="margin:4px 8px">Maximum of 8 custom voice channels.</p>' : ''}
         <div class="sec-label toggle${col('lounge') ? ' collapsed' : ''}" data-sec="lounge"><span><span class="caret">${ic('chevron-down', 12)}</span> Game lounges</span>${owner ? `<button data-add-ch="lounge" data-tip="Create lounge" aria-label="Create lounge">${ic('plus', 16)}</button>` : ''}</div>
         ${loungeRows || '<p class="hint" style="margin:6px 8px">Lounges are where you hang out and play together. ' + (owner ? 'Press + to make one.' : 'The owner can add one.') + '</p>'}
     `;
@@ -1159,15 +1169,16 @@ function renderChannels() {
 function showChannel() {
     if (S.ctx?.type !== 'server') return;
     const sid = S.ctx.id, cid = S.ctx.channelId;
-    if (cid === VOICE_CHANNEL_ID) {
-        setHead(`<span class="t-ico">${ic('sound', 20)}</span><span class="t-name">Voice Lounge</span><span class="t-topic">Audio channel · up to 8 members</span>`);
+    const ch = S.channels[cid];
+    if (cid === VOICE_CHANNEL_ID || ch?.type === 'voice') {
+        const channelName = cid === VOICE_CHANNEL_ID ? 'Voice Lounge' : ch.name;
+        setHead(`<span class="t-ico">${ic('sound', 20)}</span><span class="t-name">${esc(channelName)}</span><span class="t-topic">Audio channel · up to 8 members</span>`);
         $('#mainActions').innerHTML = '';
         Chat.close();
-        Chat.renderVoiceChannel($('#viewVoice'), sid);
+        Chat.renderVoiceChannel($('#viewVoice'), sid, cid, channelName);
         showView('viewVoice');
         return;
     }
-    const ch = S.channels[cid];
     if (!cid || !ch) {
         Chat.close();
         setHead(`<span class="t-name">${esc(S.serverDocs[sid]?.name || '')}</span>`);
@@ -1368,6 +1379,7 @@ function serverMenu(sid, anchor) {
         owner && 'sep',
         owner && { label: 'Server settings', onClick: () => serverSettings(sid) },
         owner && { label: 'Create channel', onClick: () => channelModal(sid, null, 'text') },
+        owner && { label: 'Create voice channel', sub: Object.values(S.channels).filter(ch => ch.type === 'voice').length >= MAX_VOICE_CHANNELS ? 'Maximum of 8 custom voice channels' : 'Add another group voice room', disabled: Object.values(S.channels).filter(ch => ch.type === 'voice').length >= MAX_VOICE_CHANNELS, onClick: () => channelModal(sid, null, 'voice') },
         owner && { label: 'Create lounge', onClick: () => channelModal(sid, null, 'lounge') },
         'sep',
         !owner && { label: 'Leave server', danger: true, onClick: () => leaveServer(sid) },
@@ -1506,12 +1518,15 @@ async function deleteServer(sid) {
 function channelModal(sid, cid, type = 'text') {
     const ch = cid ? S.channels[cid] : null;
     const t = ch?.type || type;
+    const voice = t === 'voice';
+    const lounge = t === 'lounge';
+    const label = voice ? 'voice channel' : lounge ? 'game lounge' : 'text channel';
     const m = modal({
-        title: ch ? `Edit ${t === 'lounge' ? 'lounge' : 'channel'}` : `Create a ${t === 'lounge' ? 'game lounge' : 'text channel'}`,
-        sub: t === 'lounge' ? 'Lounges are rooms to hang out and start games together.' : 'Text channels are for chatting, sharing links and posting game invites.',
+        title: ch ? `Edit ${label}` : `Create a ${label}`,
+        sub: voice ? 'Voice channels are separate audio rooms for server members.' : lounge ? 'Lounges are rooms to hang out and start games together.' : 'Text channels are for chatting, sharing links and posting game invites.',
         left: true,
-        body: `<label class="field"><span>Name</span><input id="cmName" maxlength="40" value="${esc(ch?.name || '')}" placeholder="${t === 'lounge' ? 'Game lounge' : 'new-channel'}"></label>
-            <label class="field"><span>Topic (optional)</span><input id="cmTopic" maxlength="200" value="${esc(ch?.topic || '')}" placeholder="What is this ${t === 'lounge' ? 'lounge' : 'channel'} for?"></label>`,
+        body: `<label class="field"><span>Name</span><input id="cmName" maxlength="40" value="${esc(ch?.name || '')}" placeholder="${voice ? 'Voice Lounge' : lounge ? 'Game lounge' : 'new-channel'}"></label>
+            <label class="field"><span>Topic (optional)</span><input id="cmTopic" maxlength="200" value="${esc(ch?.topic || '')}" placeholder="What is this ${voice ? 'voice channel' : lounge ? 'lounge' : 'channel'} for?"></label>`,
         foot: `${ch ? '<button class="btn btn-danger left" data-a="del">Delete</button>' : ''}<button class="btn btn-ghost" data-a="no">Cancel</button><button class="btn btn-primary" data-a="save">${ch ? 'Save changes' : 'Create'}</button>`
     });
     const save = async () => {
@@ -1519,6 +1534,10 @@ function channelModal(sid, cid, type = 'text') {
         if (t === 'text') name = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '');
         const topic = m.body.querySelector('#cmTopic').value.trim();
         if (!name) { toast('Give it a name first.'); return; }
+        if (!ch && voice && Object.values(S.channels).filter(row => row.type === 'voice').length >= MAX_VOICE_CHANNELS) {
+            toast('This server already has 8 custom voice channels.');
+            return;
+        }
         try {
             if (ch) await updateDoc(doc(db, 'servers', sid, 'channels', cid), { name, topic });
             else {
@@ -1537,13 +1556,25 @@ function channelModal(sid, cid, type = 'text') {
 
 async function deleteChannel(sid, cid) {
     const ch = S.channels[cid];
-    if (!await confirmBox({ title: `Delete ${ch?.type === 'lounge' ? '' : '#'}${ch?.name}`, text: 'Its messages are deleted too. This cannot be undone.', confirm: 'Delete', danger: true })) return;
+    const title = `${ch?.type === 'text' ? '#' : ''}${ch?.name || 'channel'}`;
+    const isVoice = ch?.type === 'voice';
+    const text = isVoice ? 'End the active call in this voice channel before deleting it.' : 'Its messages are deleted too. This cannot be undone.';
+    if (!await confirmBox({ title: `Delete ${title}`, text, confirm: 'Delete', danger: true })) return;
     try {
-        const msgs = await getDocs(collection(db, 'servers', sid, 'channels', cid, 'messages'));
-        for (let i = 0; i < msgs.docs.length; i += 400) {
-            const b = writeBatch(db);
-            msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
-            await b.commit();
+        if (isVoice) {
+            const calls = await getDocs(query(collection(db, 'servers', sid, 'voiceCalls'), where('active', '==', true), limit(20)));
+            if (calls.docs.some(item => (item.data().channelId || VOICE_CHANNEL_ID) === cid)) {
+                toast('End the active call in this voice channel before deleting it.');
+                return;
+            }
+        }
+        if (!isVoice) {
+            const msgs = await getDocs(collection(db, 'servers', sid, 'channels', cid, 'messages'));
+            for (let i = 0; i < msgs.docs.length; i += 400) {
+                const b = writeBatch(db);
+                msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+                await b.commit();
+            }
         }
         await deleteDoc(doc(db, 'servers', sid, 'channels', cid));
         remove(ref(rtdb, `lastMsg/s/${sid}/${cid}`)).catch(() => {});
