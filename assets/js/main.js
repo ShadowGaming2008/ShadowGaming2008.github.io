@@ -337,7 +337,7 @@ export function serverUnread(serverId) {
 
 function renderRail() {
     const host = $('#railServers');
-    const ids = Object.keys(S.servers).sort((a, b) => toMs(S.servers[a].joinedAt) - toMs(S.servers[b].joinedAt));
+    const ids = orderedServerIds();
     host.innerHTML = ids.map(id => {
         const p = S.servers[id];
         const full = S.serverDocs[id];
@@ -349,11 +349,11 @@ function renderRail() {
         const live = Object.values(S.loungeActs[id] || {}).some(Boolean) || Object.keys(S.lounges[id] || {}).some(ch => Object.keys(S.lounges[id][ch] || {}).length);
         const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase();
         const iconHtml = glyphKey(icon) ? glyph(icon, 28) : esc(initials);
-        return `<button class="rail-btn${active ? ' is-active' : ''}${unread ? ' has-unread' : ''}" data-sid="${id}" data-tip="${esc(name)}" aria-label="${esc(name)}">
+        return `<button class="rail-btn${active ? ' is-active' : ''}${unread ? ' has-unread' : ''}" data-sid="${id}" data-tip="${esc(name)} · drag to reorder" aria-label="${esc(name)}. Drag to reorder; open the server menu for move controls." draggable="true">
             <span class="rail-pill"></span>
             <span class="rail-face" style="background:${color};color:#fff">${iconHtml}</span>
             ${live ? '<span class="rail-face-live" style="position:absolute;right:10px;top:-1px;width:14px;height:14px;border-radius:50%;background:var(--brass);border:3px solid var(--rail)"></span>' : ''}
-            ${mentions ? `<span class="rail-badge">${mentions > 99 ? '99+' : mentions}</span>` : ''}
+            ${mentions ? `<span class="rail-badge" aria-label="${mentions} unread mention${mentions === 1 ? '' : 's'}" title="${mentions} unread mention${mentions === 1 ? '' : 's'}">${mentions > 99 ? '99+' : mentions}</span>` : ''}
         </button>`;
     }).join('');
     const homeActive = ['home', 'friends', 'dm', 'library'].includes(S.ctx?.type) && S.ctx?.type !== 'library';
@@ -369,6 +369,60 @@ function renderRail() {
     $('#railHome').classList.toggle('has-unread', !!total);
     updateTitle();
 }
+
+function orderedServerIds() {
+    const ids = Object.keys(S.servers).sort((a, b) => toMs(S.servers[a].joinedAt) - toMs(S.servers[b].joinedAt));
+    const saved = [...new Set(S.prefs.serverOrder || [])].filter(id => ids.includes(id));
+    return [...saved, ...ids.filter(id => !saved.includes(id))];
+}
+
+function saveServerOrder(ids) {
+    S.prefs.serverOrder = ids;
+    savePrefs();
+    renderRail();
+}
+
+function moveServer(sid, delta) {
+    const ids = orderedServerIds();
+    const from = ids.indexOf(sid), to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    saveServerOrder(ids);
+}
+
+let draggingServerId = null;
+$('#railServers').addEventListener('dragstart', e => {
+    const b = e.target.closest('[data-sid]');
+    if (!b) return;
+    draggingServerId = b.dataset.sid;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggingServerId);
+    requestAnimationFrame(() => b.classList.add('dragging'));
+});
+$('#railServers').addEventListener('dragover', e => {
+    const b = e.target.closest('[data-sid]');
+    if (!b || b.dataset.sid === draggingServerId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    $('#railServers').querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
+    b.classList.add('drag-over');
+});
+$('#railServers').addEventListener('drop', e => {
+    const b = e.target.closest('[data-sid]');
+    if (!b || !draggingServerId || b.dataset.sid === draggingServerId) return;
+    e.preventDefault();
+    const ids = orderedServerIds();
+    const from = ids.indexOf(draggingServerId), to = ids.indexOf(b.dataset.sid);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    draggingServerId = null;
+    saveServerOrder(ids);
+});
+$('#railServers').addEventListener('dragend', () => {
+    draggingServerId = null;
+    $('#railServers').querySelectorAll('.dragging,.drag-over').forEach(x => x.classList.remove('dragging', 'drag-over'));
+});
+
 $('#railServers').addEventListener('click', (e) => {
     const b = e.target.closest('[data-sid]');
     if (b) go({ type: 'server', id: b.dataset.sid });
@@ -1045,7 +1099,7 @@ function renderChannels() {
         const mentions = S.mentions[key] || 0;
         return `<div role="button" tabindex="0" class="ch-row${active ? ' is-active' : ''}${isUnread(key) && !active ? ' unread' : ''}" data-ch="${id}">
             <span class="ch-ico">#</span><span class="ch-name">${esc(ch.name)}</span>
-            ${mentions ? `<span class="count">${mentions}</span>` : ''}
+            ${mentions ? `<span class="count" aria-label="${mentions} unread mention${mentions === 1 ? '' : 's'}" title="${mentions} unread mention${mentions === 1 ? '' : 's'}">${mentions}</span>` : ''}
             <span class="ch-tools">${owner ? `<button data-ch-invite="1" data-tip="Invite people" aria-label="Invite people">${ic('user-plus', 16)}</button><button data-ch-edit="${id}" data-tip="Edit channel" aria-label="Edit channel">${ic('gear', 16)}</button>` : ''}</span>
         </div>`;
     }).join('');
@@ -1268,7 +1322,11 @@ function serverMenu(sid, anchor) {
     const sd = S.serverDocs[sid] || {};
     const owner = sd.ownerId === S.user.uid;
     const muted = !!S.prefs.mutedServers[sid];
+    const order = orderedServerIds(), position = order.indexOf(sid);
     menu(anchor, [
+        position > 0 && { label: 'Move server up', sub: 'Reorder your server list', onClick: () => moveServer(sid, -1) },
+        position >= 0 && position < order.length - 1 && { label: 'Move server down', sub: 'Reorder your server list', onClick: () => moveServer(sid, 1) },
+        order.length > 1 && 'sep',
         { label: 'Invite people', onClick: () => inviteModal(sid) },
         { label: 'Mark as read', onClick: () => Object.keys(S.lastMsg).filter(k => k.startsWith(`s_${sid}_`)).forEach(k => markRead(k, S.lastMsg[k])) },
         { label: muted ? 'Unmute server' : 'Mute server', sub: muted ? 'Show unread dots again' : 'Hide unread dots, keep mentions', onClick: () => { S.prefs.mutedServers[sid] = !muted; if (muted) delete S.prefs.mutedServers[sid]; savePrefs(); renderRail(); } },
@@ -1560,9 +1618,15 @@ function applyLook() {
     document.documentElement.dataset.theme = theme;
     if (me.accentColor) document.documentElement.style.setProperty('--accent', me.accentColor);
     else document.documentElement.style.removeProperty('--accent');
+    const appColors = me.appColors || {};
+    for (const [key, variable] of [['chat', '--chat'], ['side', '--side'], ['rail', '--rail']]) {
+        if (/^#[0-9a-f]{6}$/i.test(appColors[key] || '')) document.documentElement.style.setProperty(variable, appColors[key]);
+        else document.documentElement.style.removeProperty(variable);
+    }
     try {
         localStorage.setItem('hub.theme', theme);
         if (me.accentColor) localStorage.setItem('hub.accent', me.accentColor); else localStorage.removeItem('hub.accent');
+        if (Object.keys(appColors).length) localStorage.setItem('hub.appColors', JSON.stringify(appColors)); else localStorage.removeItem('hub.appColors');
     } catch {}
     document.documentElement.classList.toggle('compact', !!S.prefs.compact);
     document.documentElement.style.setProperty('--font-scale', S.prefs.fontScale || 1);
@@ -1575,7 +1639,8 @@ function openSettings(tab = 'profile') {
         username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null,
         profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' },
         bannerColor: S.me.bannerColor || null,
-        theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null
+        theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null,
+        appColors: { ...(S.me.appColors || {}) }
     };
     const node = el(`<div class="settings" role="dialog" aria-modal="true" aria-label="Settings">
         <nav class="settings-nav"><div>
@@ -1600,12 +1665,13 @@ function openSettings(tab = 'profile') {
         const changed = draft.username !== (S.me.username || '') || draft.bio !== (S.me.bio || '') || draft.avatarEmoji !== (S.me.avatarEmoji || null)
             || JSON.stringify(draft.profileColor) !== JSON.stringify(S.me.profileColor || { type: 'solid', c1: '#7c6af5' })
             || JSON.stringify(draft.bannerColor) !== JSON.stringify(S.me.bannerColor || null)
-            || draft.theme !== (S.me.theme || 'dark') || draft.accentColor !== (S.me.accentColor || null);
+            || draft.theme !== (S.me.theme || 'dark') || draft.accentColor !== (S.me.accentColor || null)
+            || JSON.stringify(draft.appColors) !== JSON.stringify(S.me.appColors || {});
         if (changed && !saveBar) {
             saveBar = el(`<div class="save-bar"><span>You have unsaved changes.</span><button class="btn btn-ghost btn-sm" data-r>Reset</button><button class="btn btn-ok btn-sm" data-s>Save changes</button></div>`);
             node.appendChild(saveBar);
             saveBar.querySelector('[data-r]').addEventListener('click', () => {
-                Object.assign(draft, { username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' }, bannerColor: S.me.bannerColor || null, theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null });
+                Object.assign(draft, { username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' }, bannerColor: S.me.bannerColor || null, theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null, appColors: { ...(S.me.appColors || {}) } });
                 applyDraftLook(); show(cur); dirty();
             });
             saveBar.querySelector('[data-s]').addEventListener('click', save);
@@ -1615,6 +1681,10 @@ function openSettings(tab = 'profile') {
         document.documentElement.dataset.theme = draft.theme;
         if (draft.accentColor) document.documentElement.style.setProperty('--accent', draft.accentColor);
         else document.documentElement.style.removeProperty('--accent');
+        for (const [key, variable] of [['chat', '--chat'], ['side', '--side'], ['rail', '--rail']]) {
+            if (/^#[0-9a-f]{6}$/i.test(draft.appColors[key] || '')) document.documentElement.style.setProperty(variable, draft.appColors[key]);
+            else document.documentElement.style.removeProperty(variable);
+        }
     };
     const save = async () => {
         const name = draft.username.trim();
@@ -1623,11 +1693,11 @@ function openSettings(tab = 'profile') {
             await updateDoc(doc(db, 'users', S.user.uid), {
                 username: name, usernameLower: name.toLowerCase(), bio: draft.bio.trim().slice(0, 190),
                 avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor,
-                theme: draft.theme, accentColor: draft.accentColor
+                theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors
             });
             setDoc(doc(db, 'leaderboard', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
             setDoc(doc(db, 'leaderboard_monopoly', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
-            Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, theme: draft.theme, accentColor: draft.accentColor });
+            Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors });
             saveBar?.remove(); saveBar = null;
             toast('Settings saved.', 'success');
             show(cur);
@@ -1710,15 +1780,32 @@ function openSettings(tab = 'profile') {
                 catch { toast('Could not send the email. Try again later.', 'error'); }
             });
         } else if (t === 'appearance') {
+            const currentSurface = key => {
+                const value = getComputedStyle(document.documentElement).getPropertyValue(`--${key}`).trim();
+                if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+                const rgb = value.match(/\d+/g);
+                return rgb?.length >= 3 ? '#' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('') : '#313338';
+            };
             pane.innerHTML = `<h2>Appearance</h2>
                 <h3>Theme</h3><div class="seg" id="spTheme">${[['dark', 'Dusk'], ['midnight', 'Midnight'], ['light', 'Daylight']].map(([k, n]) => `<button data-th="${k}" class="${draft.theme === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-                <h3>Accent colour</h3><div class="swatches" id="spAcc">${ACCENTS.map(c => `<button class="swatch${(draft.accentColor || '#7c6af5') === c ? ' on' : ''}" data-acc="${c}" style="background:${c}" aria-label="Accent ${c}"></button>`).join('')}<input type="color" id="spAccC" value="${draft.accentColor || '#7c6af5'}" aria-label="Custom accent" style="width:32px;height:32px;border:0;background:none;padding:0"></div>
+                <h3>Accent colour</h3><div class="swatches" id="spAcc">${ACCENTS.map(c => `<button class="swatch${(draft.accentColor || '#5865f2') === c ? ' on' : ''}" data-acc="${c}" style="background:${c}" aria-label="Accent ${c}"></button>`).join('')}<input type="color" id="spAccC" value="${draft.accentColor || '#5865f2'}" aria-label="Custom accent" style="width:32px;height:32px;border:0;background:none;padding:0"></div>
+                <h3>App colours</h3><p class="hint">Choose the chat area, channel sidebar and server rail colours. Leave a colour as-is to use the selected theme.</p>
+                <div class="surface-colors">${[['chat', 'Chat area'], ['side', 'Channel sidebar'], ['rail', 'Server rail']].map(([key, label]) => `<label class="surface-color"><span>${label}</span><input type="color" data-surface="${key}" value="${draft.appColors[key] || currentSurface(key)}" aria-label="${label} colour"></label>`).join('')}</div>
+                <button class="btn btn-ghost btn-sm" id="spResetColors" style="margin-top:8px">Use theme colours</button>
                 <h3>Message display</h3>
                 <div class="toggle-row"><div><b>Compact mode</b><small>Fit more messages on screen, no avatars.</small></div><label class="switch"><input type="checkbox" id="spCompact" ${S.prefs.compact ? 'checked' : ''}><span></span></label></div>
                 <h3>Text size</h3><div class="seg" id="spFont">${[[0.9, 'Small'], [1, 'Default'], [1.1, 'Large'], [1.2, 'Larger']].map(([v, n]) => `<button data-fs="${v}" class="${(S.prefs.fontScale || 1) == v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
             pane.querySelector('#spTheme').addEventListener('click', e => { const b = e.target.closest('[data-th]'); if (!b) return; draft.theme = b.dataset.th; applyDraftLook(); show('appearance'); dirty(); });
-            pane.querySelector('#spAcc').addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; draft.accentColor = b.dataset.acc === '#7c6af5' ? null : b.dataset.acc; applyDraftLook(); show('appearance'); dirty(); });
+            pane.querySelector('#spAcc').addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; draft.accentColor = b.dataset.acc === '#5865f2' ? null : b.dataset.acc; applyDraftLook(); show('appearance'); dirty(); });
             pane.querySelector('#spAccC').addEventListener('input', e => { draft.accentColor = e.target.value; applyDraftLook(); dirty(); });
+            pane.querySelectorAll('[data-surface]').forEach(input => input.addEventListener('input', () => {
+                draft.appColors[input.dataset.surface] = input.value;
+                applyDraftLook(); dirty();
+            }));
+            pane.querySelector('#spResetColors').addEventListener('click', () => {
+                draft.appColors = {};
+                applyDraftLook(); show('appearance'); dirty();
+            });
             pane.querySelector('#spCompact').addEventListener('change', e => { S.prefs.compact = e.target.checked; savePrefs(); applyLook(); applyDraftLook(); });
             pane.querySelector('#spFont').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (!b) return; S.prefs.fontScale = Number(b.dataset.fs); savePrefs(); applyLook(); applyDraftLook(); show('appearance'); });
         } else if (t === 'notifications') {

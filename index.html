@@ -19,6 +19,11 @@
         if (t) document.documentElement.dataset.theme = t;
         const a = localStorage.getItem('hub.accent');
         if (a) document.documentElement.style.setProperty('--accent', a);
+        let colors = {};
+        try { colors = JSON.parse(localStorage.getItem('hub.appColors') || '{}') || {}; } catch (e) {}
+        for (const [key, variable] of [['chat', '--chat'], ['side', '--side'], ['rail', '--rail']]) {
+            if (/^#[0-9a-f]{6}$/i.test(colors[key] || '')) document.documentElement.style.setProperty(variable, colors[key]);
+        }
         if (localStorage.getItem('hub.compact') === '1') document.documentElement.classList.add('compact');
         const fs = localStorage.getItem('hub.fontScale');
         if (fs) document.documentElement.style.setProperty('--font-scale', fs);

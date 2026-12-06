@@ -19,11 +19,13 @@ export const S = {
     lounges: {},           // serverId -> {channelId -> {uid -> person}}
     loungeActs: {},        // serverId -> {channelId -> activity}
     activity: null,        // {game, code, status, ctx, launchedFrom}
+    inbox: [],             // mention notifications received for this user
     prefs: {
         sound: true,
         desktop: false,
         collapsed: {},
-        mutedServers: {}
+        mutedServers: {},
+        serverOrder: []
     }
 };
 
@@ -53,6 +55,12 @@ export function savePrefs() {
 let readSaveT = null;
 export function markRead(key, ms = Date.now()) {
     if (!key) return;
+    // Inbox entries are timestamped immediately after their chat message is
+    // written, so their timestamp can be a few milliseconds newer than the
+    // channel's last-message marker. Include those entries when marking the
+    // conversation read, otherwise its mention badge comes straight back.
+    const latestMention = (S.inbox || []).reduce((latest, item) => item.k === key ? Math.max(latest, Number(item.t) || 0) : latest, 0);
+    ms = Math.max(Number(ms) || 0, latestMention);
     if ((S.read[key] || 0) >= ms && !S.mentions[key]) return;
     S.read[key] = Math.max(S.read[key] || 0, ms);
     delete S.mentions[key];

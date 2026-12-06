@@ -238,3 +238,15 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
 .pc-status[open] summary .ic{transform:rotate(90deg)}
 .pc-status[open]{padding-bottom:4px;border-bottom:1px solid var(--line-soft);margin-bottom:4px}
 .pc-status[open] button{padding-left:22px}
+
+/* Easier-to-scan unread states and personal server ordering */
+.msg.mentioned{background:color-mix(in srgb,var(--idle) 7%,transparent);border-left:2px solid var(--idle)}
+.msg.mentioned:hover{background:color-mix(in srgb,var(--idle) 12%,var(--hover))}
+#railServers .rail-btn{cursor:grab;touch-action:pan-y}
+#railServers .rail-btn.dragging{opacity:.4;cursor:grabbing}
+#railServers .rail-btn.drag-over .rail-face{outline:3px solid var(--accent);outline-offset:3px}
+.surface-colors{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.surface-color{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:8px;background:var(--side);color:var(--text)}
+.surface-color input{width:38px;height:32px;border:0;background:none;padding:0;cursor:pointer}
+@media(max-width:560px){.surface-colors{grid-template-columns:1fr}}
+@media(max-width:520px){.settings{grid-template-columns:118px minmax(0,1fr)}.settings-nav{padding:18px 6px}.settings-nav button{height:auto;min-height:36px;padding:5px 6px;white-space:normal;font-size:12px;line-height:1.2}.settings-main{padding:44px 12px 18px}.settings-close{right:10px;top:10px}}
