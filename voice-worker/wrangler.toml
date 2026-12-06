@@ -1,0 +1,11 @@
+name = "game-hub-voice-token"
+main = "src/index.js"
+compatibility_date = "2026-12-06"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+FIREBASE_PROJECT_ID = "dutch-card-game-60d1c"
+ALLOWED_ORIGIN = "https://shadowgaming2008.github.io"
+
+# Set these as Worker secrets; never commit actual values:
+# FIREBASE_API_KEY, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL

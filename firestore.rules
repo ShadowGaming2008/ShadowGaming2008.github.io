@@ -23,6 +23,7 @@ service cloud.firestore {
     function serverDoc(sid) { return get(/databases/$(database)/documents/servers/$(sid)).data; }
     function isMember(sid) { return signedIn() && me() in serverDoc(sid).members; }
     function isOwner(sid) { return signedIn() && serverDoc(sid).ownerId == me(); }
+    function canVoice(sid) { return isMember(sid) || isOwner(sid); }
     function inDm(dmId) { return signedIn() && me() in get(/databases/$(database)/documents/dms/$(dmId)).data.participants; }
 
     function validNewMessage(maxLen) {
@@ -216,6 +217,31 @@ service cloud.firestore {
           );
           allow delete: if signedIn() && (resource.data.senderId == me() || isOwner(serverId));
         }
+      }
+
+      // Group voice call metadata only. Audio is sent directly through
+      // LiveKit WebRTC and must never be written to Firestore.
+      match /voiceCalls/{callId} {
+        allow read: if canVoice(serverId);
+        allow create: if canVoice(serverId)
+          && request.resource.data.hostId == me()
+          && request.resource.data.active == true
+          && request.resource.data.roomName is string
+          && request.resource.data.participants is map
+          && request.resource.data.participants.keys().size() == 1
+          && request.resource.data.participants[me()] == true;
+        allow update: if canVoice(serverId) && (
+          (
+            changedOnly(['participants'])
+            && resource.data.active == true
+            && request.resource.data.participants is map
+            && request.resource.data.participants.keys().size() <= 8
+            && request.resource.data.participants.diff(resource.data.participants).affectedKeys().hasOnly([me()])
+            && (!request.resource.data.participants.keys().hasAny([me()]) || request.resource.data.participants[me()] == true)
+          )
+          || (changedOnly(['active']) && resource.data.hostId == me() && request.resource.data.active == false)
+        );
+        allow delete: if false;
       }
     }
 

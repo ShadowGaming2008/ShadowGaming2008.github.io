@@ -2,7 +2,7 @@
 // search, mentions and activity invite cards.
 import {
     db, rtdb, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, addDoc, query, orderBy,
-    serverTimestamp, getDocs, deleteDoc, where, limitToLast, Timestamp,
+    serverTimestamp, getDocs, deleteDoc, deleteField, where, limit, limitToLast, endBefore, Timestamp,
     ref, set, push, onDisconnect, onValue, remove
 } from './firebase.js';
 import { esc, $, el, avatar, toast, fmtTime, fmtStamp, fmtDay, toMs, renderMarkdown, blip, debounce, copyText, QUICK_REACTIONS, dmIdFor } from './util.js';
@@ -12,11 +12,20 @@ import { GAMES, STATUS_LABEL } from './activities.js';
 import { profileCard, rulesToast, toggleMembers, membersVisible, watchProfile, go, jumpToKey } from './main.js';
 import * as Dock from './dock.js';
 import { ic } from './icons.js';
+import { GIPHY_API_KEY, VOICE_TOKEN_URL } from './config.js';
 
 const MAX_LEN = 2000;
 const OLD_RULE_LIMIT = 500;
 const PAGE = 60;
 const GROUP_MS = 7 * 60 * 1000;
+const SEARCH_PAGE = 100;
+const GIPHY_LIMIT = 24;
+const GIPHY_LOCAL_LIMIT = 80;
+const GIPHY_WINDOW_MS = 60 * 60 * 1000;
+const VOICE_ROOM_LIMIT = 8;
+let voiceRoom = null;
+let voiceQuotaReached = false;
+let voiceServiceUnavailable = false;
 
 let cur = null;            // {type, id, channelId, name, otherUid}
 let unsubMsgs = null, unsubTyping = null;
@@ -27,6 +36,11 @@ let editingId = null;
 let readBoundary = 0;
 let lastRenderKey = '';
 let hasMore = false;
+let firestoreReadQuotaReached = false;
+let firestoreWriteQuotaReached = false;
+let loadingOlder = false;
+let oldestLoaded = null;
+const olderPages = [];
 const pending = new Map(); // local id -> {data, failed}
 const drafts = {};
 let draftsOwner = null;
@@ -53,6 +67,7 @@ export function init() {
     inp.addEventListener('paste', () => setTimeout(autoSize, 0));
     $('#compEmoji').addEventListener('click', (e) => emojiPicker(e.currentTarget, (em) => insertAtCursor(em), { keepOpen: false }));
     $('#compGame').addEventListener('click', (e) => gameMenu(e.currentTarget));
+    $('#compGif').addEventListener('click', (e) => gifPicker(e.currentTarget));
     $('#jumpNew').addEventListener('click', () => scrollToBottom(true));
     msgsEl().addEventListener('scroll', onScroll, { passive: true });
     msgsEl().addEventListener('click', onMsgClick);
@@ -68,6 +83,9 @@ function msgsRef(c = cur) {
         ? collection(db, 'servers', c.id, 'channels', c.channelId, 'messages')
         : collection(db, 'dms', c.id, 'messages');
 }
+function compareMessages(a, b) {
+    return toMs(a.data.ts) - toMs(b.data.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
 
 export function open(c) {
     const same = cur && cur.type === c.type && cur.id === c.id && cur.channelId === c.channelId;
@@ -76,12 +94,17 @@ export function open(c) {
     loadDrafts();
     cur = c;
     windowSize = PAGE;
+    hasMore = false;
     messages = [];
+    olderPages.length = 0;
+    oldestLoaded = null;
+    loadingOlder = false;
     replyTo = null; editingId = null;
     const key = ctxKey(c);
     readBoundary = S.read[key] || 0;
     msgsEl().innerHTML = `<div class="msgs-intro"><p>Loading messages…</p></div>`;
     input().placeholder = c.type === 'dm' ? `Message @${c.name}` : `Message #${c.name}`;
+    input().disabled = firestoreWriteQuotaReached;
     input().value = drafts[key] || '';
     autoSize(); updateCount(); renderReply();
     subscribe();
@@ -108,12 +131,19 @@ export function close() {
 function subscribe() {
     unsubMsgs?.();
     const c = cur;
+    if (firestoreReadQuotaReached) {
+        msgsEl().innerHTML = `<div class="empty-state"><h3>Message history is paused</h3><p>Firestore’s free daily read quota was reached. History will resume after it resets.</p></div>`;
+        return;
+    }
     const q = query(msgsRef(c), orderBy('ts', 'asc'), limitToLast(windowSize + 1));
     unsubMsgs = onSnapshot(q, (snap) => {
         if (cur !== c) return;
         const docs = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data({ serverTimestamps: 'estimate' }) }));
-        hasMore = docs.length > windowSize;
-        messages = hasMore ? docs.slice(1) : docs;
+        if (!olderPages.length) hasMore = docs.length > windowSize;
+        const latest = docs.length > windowSize ? docs.slice(1) : docs;
+        const byId = new Map([...olderPages.flat(), ...latest].map(m => [m.id, m]));
+        messages = [...byId.values()].sort(compareMessages);
+        oldestLoaded = messages[0]?.ref || null;
         // drop local pending copies that have arrived
         for (const [lid, p] of pending) if (messages.some(m => m.data.nonce === lid)) pending.delete(lid);
         const atBottom = nearBottom();
@@ -125,7 +155,9 @@ function subscribe() {
         messages.forEach(m => watchProfile(m.data.senderId));
     }, (err) => {
         console.warn('messages', err);
-        msgsEl().innerHTML = `<div class="empty-state"><h3>Can't load messages</h3><p>${err.code === 'permission-denied' ? 'You may not have access to this conversation any more.' : 'Check your connection, then reopen this conversation.'}</p></div>`;
+        if (err.code === 'resource-exhausted') firestoreReadQuotaReached = true;
+        const message = err.code === 'permission-denied' ? 'You may not have access to this conversation any more.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Message loading will resume after it resets.' : 'Check your connection, then reopen this conversation.';
+        msgsEl().innerHTML = `<div class="empty-state"><h3>Can't load messages</h3><p>${message}</p></div>`;
     });
 }
 
@@ -147,26 +179,36 @@ function onScroll() {
     }
     if (m.scrollTop < 80 && hasMore && !loadingOlder) loadOlder();
 }
-let loadingOlder = false;
-function loadOlder() {
+async function loadOlder() {
+    if (!cur || !oldestLoaded || loadingOlder || !hasMore || firestoreReadQuotaReached) return;
     loadingOlder = true;
     const m = msgsEl();
     const fromBottom = m.scrollHeight - m.scrollTop;
-    windowSize += PAGE;
+    rerender(true);
     const c = cur;
-    unsubMsgs?.();
-    const q = query(msgsRef(c), orderBy('ts', 'asc'), limitToLast(windowSize + 1));
-    let first = true;
-    unsubMsgs = onSnapshot(q, (snap) => {
+    const anchor = oldestLoaded;
+    let addedPage = false;
+    try {
+        const snap = await getDocs(query(msgsRef(c), orderBy('ts', 'asc'), endBefore(anchor), limitToLast(PAGE + 1)));
         if (cur !== c) return;
         const docs = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data({ serverTimestamps: 'estimate' }) }));
-        hasMore = docs.length > windowSize;
-        messages = hasMore ? docs.slice(1) : docs;
-        const atBottom = !first && nearBottom();
-        rerender();
-        if (first) { m.scrollTop = m.scrollHeight - fromBottom; first = false; loadingOlder = false; }
-        else if (atBottom) scrollToBottom();
-    });
+        hasMore = docs.length > PAGE;
+        const page = hasMore ? docs.slice(-PAGE) : docs;
+        if (!page.length) { hasMore = false; return; }
+        olderPages.push(page);
+        messages = [...new Map([...page, ...messages].map(m => [m.id, m])).values()].sort(compareMessages);
+        oldestLoaded = messages[0].ref;
+        addedPage = true;
+    } catch (err) {
+        if (err.code === 'resource-exhausted') firestoreReadQuotaReached = true;
+        toast(err.code === 'permission-denied' ? 'You no longer have permission to read older messages.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Older history is paused until it resets.' : 'Could not load older messages. Check your connection and try again.', 'error');
+    } finally {
+        loadingOlder = false;
+        if (cur === c) {
+            rerender(true);
+            if (addedPage) m.scrollTop = m.scrollHeight - fromBottom;
+        }
+    }
 }
 
 // ── Rendering ─────────────────────────────────────────────────────
@@ -194,7 +236,7 @@ function rerender(force) {
     const m = msgsEl();
     const keepEdit = editingId ? m.querySelector('.edit-box textarea')?.value : null;
     const html = [];
-    if (hasMore) html.push(`<button class="btn btn-ghost btn-sm load-older" data-older>Load older messages</button>`);
+    if (hasMore) html.push(`<button class="btn btn-ghost btn-sm load-older" data-older ${loadingOlder || firestoreReadQuotaReached ? 'disabled' : ''}>${firestoreReadQuotaReached ? 'History paused · free daily quota reached' : loadingOlder ? 'Loading older messages…' : 'Load older messages'}</button>`);
     else html.push(introHtml());
     let prev = null, lastDay = null, sepDone = false;
     for (const msg of all) {
@@ -587,14 +629,22 @@ async function sendRaw(text, extra = {}, target = cur) {
             setDoc(doc(db, 'users', target.otherUid, 'dms', target.id), { lastActive: serverTimestamp(), hidden: false }, { merge: true }).catch(() => {});
         }
         notifyMentions(stored, target);
+        return true;
     } catch (e) {
         console.warn('send', e);
         const p = pending.get(nonce);
         if (p) { p.failed = true; }
         if (e.code === 'permission-denied' && stored.length > OLD_RULE_LIMIT) toast(`Long messages need the updated Firebase rules. Until then, keep it under ${OLD_RULE_LIMIT} characters.`, 'error');
         else if (e.code === 'permission-denied') toast('You do not have permission to post here.', 'error');
+        else if (e.code === 'resource-exhausted') {
+            firestoreWriteQuotaReached = true;
+            input().disabled = true;
+            input().placeholder = 'Sending paused · Firestore free daily quota reached';
+            toast('Firestore’s free daily write quota was reached. Message sending is paused until it resets.', 'error');
+        }
         else toast('Message not sent. Check your connection.', 'error');
         if (target === cur) { if (usedReply) replyTo = usedReply; rerender(true); }
+        return false;
     }
 }
 
@@ -671,6 +721,7 @@ function subscribeTyping() {
 export function renderHeadActions(opts = {}) {
     $('#mainActions').innerHTML = `
         <button class="icon-btn" id="haGame" data-tip="Start an activity" aria-label="Start an activity">${ic('gamepad', 20)}</button>
+        ${opts.members ? `<button class="icon-btn" id="haCall" data-tip="Voice call" aria-label="Voice call"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11.4 11.4 0 0 0 3.55.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .57 3.55 1 1 0 0 1-.25 1.03z"/></svg></button>` : ''}
         <button class="icon-btn" id="haPins" data-tip="Pinned messages" aria-label="Pinned messages">${ic('pin', 20)}</button>
         ${opts.members ? `<button class="icon-btn${membersVisible() ? ' is-on' : ''}" id="haMembers" data-tip="${membersVisible() ? 'Hide' : 'Show'} member list" aria-label="Toggle member list">${ic('users', 20)}</button>` : ''}
         <button class="icon-btn" id="haInbox" data-tip="Mentions" aria-label="Mentions">${ic('bell', 20)}</button>
@@ -679,6 +730,7 @@ export function renderHeadActions(opts = {}) {
     $('#haPins').onclick = (e) => pinsPanel(e.currentTarget);
     $('#haInbox').onclick = (e) => inboxPanel(e.currentTarget);
     const hm = $('#haMembers'); if (hm) hm.onclick = () => { toggleMembers(); renderHeadActions(opts); };
+    const call = $('#haCall'); if (call) call.onclick = (e) => voicePanel(e.currentTarget);
     $('#haSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) searchPanel(e.target.value.trim(), e.target); });
 }
 
@@ -688,6 +740,136 @@ function gameMenu(anchor) {
         ${Object.values(GAMES).map(g => `<button class="game-mini" data-g="${g.id}" style="margin-bottom:6px"><img src="${g.icon}" alt=""><span><b>${g.name}</b><small>${g.players}, ${g.length}</small></span></button>`).join('')}</div>`);
     node.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) { closePopover(); Dock.openActivity(b.dataset.g, { host: true, ctx: cur }); } });
     popover(node, anchor, { side: anchor.id === 'compGame' ? 'top' : 'bottom', align: anchor.id === 'compGame' ? 'start' : 'end' });
+}
+
+let voiceCallUnsub = null;
+async function voicePanel(anchor) {
+    if (!cur || cur.type !== 'server') return;
+    voiceCallUnsub?.();
+    const serverId = cur.id;
+    const node = sidePanel(anchor, 'Server voice call', `<p class="sp-empty">${VOICE_TOKEN_URL ? 'Loading call…' : 'Voice calls need a Cloudflare Worker token endpoint. See SETUP.md.'}</p>`);
+    node.classList.add('voice-panel');
+    const body = node.querySelector('.sp-body');
+    if (!VOICE_TOKEN_URL) return;
+    if (voiceQuotaReached || voiceServiceUnavailable) {
+        body.innerHTML = `<p class="sp-empty">${voiceQuotaReached ? 'A free voice quota was reached in this session. Calls are disabled until the provider allowance resets.' : 'The free voice token service is unavailable. You may be offline or its daily request cap may be reached; voice is paused for this session.'}</p>`;
+        return;
+    }
+    const calls = collection(db, 'servers', serverId, 'voiceCalls');
+    const q = query(calls, where('active', '==', true), limit(1));
+    voiceCallUnsub = onSnapshot(q, (snap) => {
+        if (!node.isConnected || voiceRoom || voiceQuotaReached || voiceServiceUnavailable) return;
+        if (!VOICE_TOKEN_URL) return;
+        const item = snap.docs[0];
+        if (!item) {
+            body.innerHTML = `<p class="sp-empty">No one is in a voice call.</p><button class="btn btn-brass" data-voice-start>Start voice call</button><p class="voice-note">Voice only · up to ${VOICE_ROOM_LIMIT} people · microphone starts muted.</p>`;
+            body.querySelector('[data-voice-start]').onclick = () => startVoiceCall(serverId, body);
+            return;
+        }
+        const data = item.data();
+        const people = Object.entries(data.participants || {}).filter(([, joined]) => joined).map(([uid]) => nameFor(uid));
+        body.innerHTML = `<p class="voice-live"><span class="voice-dot"></span>Voice call active</p><p class="voice-roster">${esc(people.join(', ') || 'No one')}</p><button class="btn btn-brass" data-voice-join ${people.length >= VOICE_ROOM_LIMIT && !data.participants?.[S.user.uid] ? 'disabled' : ''}>${data.participants?.[S.user.uid] ? 'Reconnect to call' : 'Join call'} · ${people.length}/${VOICE_ROOM_LIMIT}</button><p class="voice-note">Microphone starts muted. Video is off.</p>`;
+        body.querySelector('[data-voice-join]').onclick = () => joinVoiceCall(serverId, item.id, data, body);
+    }, (err) => {
+        if (err.code === 'resource-exhausted') voiceQuotaReached = true;
+        body.innerHTML = `<p class="sp-empty">${err.code === 'permission-denied' ? 'You need server membership to view this call.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice call presence is paused until it resets.' : 'Could not load voice calls. Check your connection and try again.'}</p>`;
+    });
+    node.querySelector('[data-x]').onclick = () => { voiceCallUnsub?.(); voiceCallUnsub = null; closePopover(); };
+}
+
+async function startVoiceCall(serverId, body) {
+    const callId = crypto.randomUUID();
+    const call = doc(db, 'servers', serverId, 'voiceCalls', callId);
+    const data = { active: true, hostId: S.user.uid, roomName: `${serverId}_${callId}`, participants: { [S.user.uid]: true }, createdAt: serverTimestamp() };
+    body.innerHTML = '<p class="sp-empty">Starting voice call…</p>';
+    try { await setDoc(call, data); await joinVoiceCall(serverId, callId, data, body, true); }
+    catch (e) {
+        if (e.code === 'resource-exhausted') voiceQuotaReached = true;
+        body.innerHTML = `<p class="sp-empty">${e.code === 'permission-denied' ? 'Your server rules need the voice-call section from SETUP.md.' : e.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice calls are paused until it resets.' : 'Could not start the call. Check your connection and try again.'}</p>`;
+    }
+}
+
+async function joinVoiceCall(serverId, callId, callData, body, host = false) {
+    if (!VOICE_TOKEN_URL) { body.innerHTML = '<p class="sp-empty">Voice calls are not configured yet. See SETUP.md.</p>'; return; }
+    const uid = S.user.uid;
+    const callRef = doc(db, 'servers', serverId, 'voiceCalls', callId);
+    body.innerHTML = '<p class="sp-empty">Checking access and connecting…</p>';
+    let reserved = host;
+    try {
+        if (!host) { await updateDoc(callRef, { [`participants.${uid}`]: true }); reserved = true; }
+        const idToken = await S.user.getIdToken();
+        let response;
+        try {
+            response = await fetch(VOICE_TOKEN_URL, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+                body: JSON.stringify({ serverId, callId })
+            });
+        } catch {
+            voiceServiceUnavailable = true;
+            throw new Error('voice-token-endpoint-unavailable');
+        }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(response.status === 429 ? 'free-quota' : result.error || 'token-failed');
+        const { Room, RoomEvent } = await import('https://cdn.jsdelivr.net/npm/livekit-client@2.26.2/dist/livekit-client.esm.mjs');
+        const room = new Room({ adaptiveStream: true, dynacast: true });
+        body.innerHTML = '<p class="sp-empty">Connecting to the room…</p><div class="voice-audio" aria-hidden="true"></div>';
+        room.on(RoomEvent.TrackSubscribed, track => {
+            if (track.kind === 'audio') {
+                const audio = track.attach(); audio.autoplay = true;
+                body.querySelector('.voice-audio')?.appendChild(audio);
+            }
+        });
+        room.on(RoomEvent.TrackUnsubscribed, track => track.detach());
+        const updateRoster = () => {
+            const list = [uid, ...room.remoteParticipants.keys()].map(nameFor);
+            const roster = body.querySelector('.voice-members');
+            if (roster) roster.textContent = list.join(', ');
+        };
+        room.on(RoomEvent.ParticipantConnected, updateRoster);
+        room.on(RoomEvent.ParticipantDisconnected, updateRoster);
+        room.on(RoomEvent.Disconnected, () => {
+            if (voiceRoom?.room === room) voiceRoom = null;
+            updateDoc(callRef, { [`participants.${uid}`]: deleteField() }).then(() => {
+                if (host) return updateDoc(callRef, { active: false });
+            }).catch(() => {});
+        });
+        await room.connect(result.url, result.token);
+        voiceRoom = { room, callRef, uid, host, serverId, callId };
+        const micOn = room.localParticipant.isMicrophoneEnabled;
+        body.innerHTML = `<p class="voice-live"><span class="voice-dot"></span>Connected to voice</p><p class="voice-roster">Microphone ${micOn ? 'on' : 'off'}</p><p class="voice-members"></p><div class="voice-audio" aria-hidden="true"></div><div class="voice-controls"><button class="btn btn-ghost" data-voice-mic>${micOn ? 'Mute microphone' : 'Unmute microphone'}</button><button class="btn btn-ghost" data-voice-leave>Leave call</button>${host ? '<button class="btn btn-ghost" data-voice-end>End call</button>' : ''}</div>`;
+        updateRoster();
+        body.querySelector('[data-voice-mic]').onclick = async (e) => {
+            try { await room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled); e.currentTarget.textContent = room.localParticipant.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'; body.querySelector('.voice-roster').textContent = `Microphone ${room.localParticipant.isMicrophoneEnabled ? 'on' : 'off'}`; }
+            catch { body.querySelector('.voice-roster').textContent = 'Microphone permission or device unavailable. Check browser permissions and try again.'; }
+        };
+        body.querySelector('[data-voice-leave]').onclick = () => leaveVoiceCall();
+        body.querySelector('[data-voice-end]')?.addEventListener('click', () => leaveVoiceCall());
+    } catch (e) {
+        if (reserved) {
+            if (host) await updateDoc(callRef, { active: false }).catch(() => {});
+            else await updateDoc(callRef, { [`participants.${uid}`]: deleteField() }).catch(() => {});
+        }
+        const quota = /quota/i.test(e.message) || e.code === 'resource-exhausted';
+        const serviceUnavailable = e.message === 'voice-token-endpoint-unavailable';
+        if (serviceUnavailable) voiceServiceUnavailable = true;
+        const quotaSource = /firebase-quota/i.test(e.message) || e.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice calls are disabled for this session until it resets.' : e.message === 'free-quota' ? 'The Cloudflare Worker free daily quota was reached. Calls are disabled for this session until it resets.' : 'The LiveKit free usage quota was reached. Calls are disabled for this session; wait for the free allowance to reset.';
+        const roomFull = /room.?full|participant.?limit|maximum.?participant/i.test(e.message);
+        if (quota) voiceQuotaReached = true;
+        const retry = quota || roomFull || serviceUnavailable ? '' : '<button class="btn btn-ghost" data-voice-retry>Retry</button>';
+        body.innerHTML = `<p class="sp-empty">${quota ? quotaSource : serviceUnavailable ? 'The free voice token service is unavailable. You may be offline or its 100,000-request daily cap may be reached; calls are paused for this session.' : roomFull ? 'This voice room has reached its 8 person limit. Wait for a member to leave before joining.' : /permission|denied/i.test(e.message) ? 'Microphone permission was denied, or your server membership changed.' : 'Could not connect to the voice service. Check the connection and Worker setup.'}</p>${retry}`;
+        body.querySelector('[data-voice-retry]')?.addEventListener('click', () => host ? startVoiceCall(serverId, body) : joinVoiceCall(serverId, callId, callData, body, false));
+    }
+}
+
+async function leaveVoiceCall() {
+    if (!voiceRoom) return;
+    const state = voiceRoom; voiceRoom = null;
+    try { await state.room.localParticipant.setMicrophoneEnabled(false); } catch {}
+    await state.room.disconnect();
+    await updateDoc(state.callRef, { [`participants.${state.uid}`]: deleteField() }).catch(() => {});
+    if (state.host) await updateDoc(state.callRef, { active: false }).catch(() => {});
+    toast('You left the voice call.');
+    closePopover();
 }
 
 function sidePanel(anchor, title, bodyHtml) {
@@ -712,28 +894,142 @@ async function pinsPanel(anchor) {
 }
 
 async function searchPanel(term, anchor) {
-    const node = sidePanel(anchor, `Results for "${term}"`, '<p class="sp-empty">Searching…</p>');
-    try {
-        const snap = await getDocs(query(msgsRef(), orderBy('ts', 'asc'), limitToLast(500)));
-        const t = term.toLowerCase();
-        const fromM = /from:(\S+)/i.exec(term);
-        const words = term.replace(/from:\S+/i, '').trim().toLowerCase();
-        const items = snap.docs.map(d => ({ id: d.id, data: d.data() })).filter(m => {
-            if (fromM && !senderOf(m.data).username.toLowerCase().startsWith(fromM[1].toLowerCase())) return false;
-            return !words || String(m.data.text || '').toLowerCase().includes(words);
-        }).reverse().slice(0, 50);
-        node.querySelector('.sp-body').innerHTML = items.length ? `<p class="hint" style="margin:4px 6px 8px">${items.length} result${items.length === 1 ? '' : 's'} in the latest 500 messages. Tip: from:name filters by sender.</p>` + items.map(m => {
+    const node = sidePanel(anchor, `Results for "${term}"`, '<p class="sp-empty">Searching the latest messages…</p>');
+    if (firestoreReadQuotaReached) {
+        node.querySelector('.sp-body').innerHTML = '<p class="sp-empty">Firestore’s free daily read quota was reached. Search is paused until it resets.</p>';
+        return;
+    }
+    const words = term.replace(/from:\S+/i, '').trim().toLowerCase();
+    const fromM = /from:(\S+)/i.exec(term);
+    const found = new Map();
+    let cursor = null, exhausted = false, searching = false, loaded = 0, searchStatus = '';
+    const draw = (state = searchStatus) => {
+        const items = [...found.values()].sort((a, b) => compareMessages(b, a)).slice(0, 50);
+        const results = items.map(m => {
             const p = senderOf(m.data);
             return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${renderMarkdown(m.data.text, { nameFor, meUid: S.user.uid }).html}</div></div>`;
-        }).join('') : `<p class="sp-empty">No messages match "${esc(t)}". Try fewer words.</p>`;
-        node.querySelector('.sp-body').addEventListener('click', e => {
-            const it = e.target.closest('[data-go]');
-            if (!it) return;
-            closePopover();
-            if (messages.some(m => m.id === it.dataset.go)) jumpTo(it.dataset.go);
-            else { windowSize = 500; subscribe(); setTimeout(() => jumpTo(it.dataset.go), 600); }
-        });
-    } catch (e) { node.querySelector('.sp-body').innerHTML = `<p class="sp-empty">Search failed. Try again.</p>`; }
+        }).join('');
+        const status = state ? `<p class="sp-empty">${esc(state)}</p>` : '';
+        const more = !exhausted ? `<button class="btn btn-ghost btn-sm" data-search-older ${searching ? 'disabled' : ''}>${searching ? 'Searching older messages…' : 'Search older messages'}</button>` : '';
+        node.querySelector('.sp-body').innerHTML = `${status}${items.length ? `<p class="hint" style="margin:4px 6px 8px">${items.length}${found.size > 50 ? '+' : ''} matching results shown; searched ${loaded} messages. Search continues in small pages.</p>${results}` : !state ? '<p class="sp-empty">No matches in the messages searched so far.</p>' : ''}${more}<div class="sp-attribution">Searches scan at most 100 messages per step.</div>`;
+    };
+    const searchNext = async () => {
+        if (searching || exhausted) return;
+        searching = true; draw();
+        try {
+            const q = cursor
+                ? query(msgsRef(), orderBy('ts', 'asc'), endBefore(cursor), limitToLast(SEARCH_PAGE))
+                : query(msgsRef(), orderBy('ts', 'asc'), limitToLast(SEARCH_PAGE));
+            const snap = await getDocs(q);
+            const docs = snap.docs;
+            if (!docs.length) exhausted = true;
+            cursor = docs[0]?.ref || cursor;
+            loaded += docs.length;
+            for (const d of docs) {
+                const data = d.data();
+                if (fromM && !senderOf(data).username.toLowerCase().startsWith(fromM[1].toLowerCase())) continue;
+                if (!words || String(data.text || '').toLowerCase().includes(words)) found.set(d.id, { id: d.id, ref: d.ref, data });
+            }
+            if (docs.length < SEARCH_PAGE) exhausted = true;
+            searchStatus = exhausted && !found.size ? 'No messages match this search.' : '';
+            draw();
+        } catch (e) {
+            if (e.code === 'resource-exhausted') firestoreReadQuotaReached = true;
+            searchStatus = e.code === 'permission-denied' ? 'You do not have permission to search this conversation.' : e.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Search is paused until it resets.' : 'Search failed. Check your connection and try again.';
+            exhausted = true;
+        } finally { searching = false; draw(); }
+    };
+    node.querySelector('.sp-body').addEventListener('click', async e => {
+        if (e.target.closest('[data-search-older]')) { await searchNext(); return; }
+        const it = e.target.closest('[data-go]');
+        if (!it) return;
+        const match = found.get(it.dataset.go);
+        if (!match) return;
+        closePopover();
+        if (!messages.some(m => m.id === match.id)) {
+            olderPages.push([match]);
+            messages = [...new Map([...messages, match].map(m => [m.id, m])).values()].sort(compareMessages);
+            if (!oldestLoaded || messages[0].id === match.id) oldestLoaded = match.ref;
+            rerender(true);
+        }
+        jumpTo(match.id);
+    });
+    await searchNext();
+}
+
+function gifPicker(anchor) {
+    const cfgReady = typeof GIPHY_API_KEY === 'string' && GIPHY_API_KEY.trim().length > 0;
+    const node = el(`<div class="gif-picker" data-keep-pop>
+      <div class="gif-head"><b>GIFs</b><span>Powered by GIPHY</span><button class="icon-btn" data-gif-close aria-label="Close">${ic('x', 16)}</button></div>
+      <input class="input gif-query" type="search" placeholder="Search GIFs" aria-label="Search GIFs" ${cfgReady ? '' : 'disabled'}>
+      <div class="gif-status" aria-live="polite">${cfgReady ? 'Search for a GIF.' : 'GIF search needs a GIPHY beta API key. See SETUP.md.'}</div>
+      <div class="gif-grid"></div><div class="gif-credit">Powered By GIPHY</div>
+    </div>`);
+    node.querySelector('[data-gif-close]').onclick = closePopover;
+    popover(node, anchor, { side: 'top', align: 'end' });
+    if (!cfgReady) return;
+    const searchInput = node.querySelector('.gif-query');
+    const grid = node.querySelector('.gif-grid');
+    const status = node.querySelector('.gif-status');
+    const cacheKey = 'hub.giphy.calls';
+    let quotaUntil = Number(localStorage.getItem('hub.giphy.blockedUntil') || 0);
+    if (Date.now() < quotaUntil) {
+        searchInput.disabled = true;
+        status.textContent = 'GIPHY’s free beta quota was reached. Search is paused until the quota resets.';
+    }
+    const issueSearch = debounce(async (term) => {
+        if (Date.now() < quotaUntil) { status.textContent = 'GIPHY’s free hourly quota was reached. Search is paused until the quota resets.'; return; }
+        if (!term.trim()) { grid.replaceChildren(); status.textContent = 'Search for a GIF.'; return; }
+        if (term.trim().length > 50) { status.textContent = 'GIPHY search terms can be up to 50 characters.'; return; }
+        const since = Date.now() - GIPHY_WINDOW_MS;
+        let calls = [];
+        try { calls = JSON.parse(localStorage.getItem(cacheKey) || '[]').filter(t => t > since); } catch {}
+        if (calls.length >= GIPHY_LOCAL_LIMIT) { searchInput.disabled = true; status.textContent = 'This browser reached its safety limit for this hour. Search is paused until the limit resets.'; return; }
+        status.textContent = 'Searching…';
+        grid.replaceChildren();
+        try {
+            calls.push(Date.now()); localStorage.setItem(cacheKey, JSON.stringify(calls));
+            const url = new URL('https://api.giphy.com/v1/gifs/search');
+            url.search = new URLSearchParams({ api_key: GIPHY_API_KEY, q: term.trim(), limit: String(GIPHY_LIMIT), rating: 'pg-13', bundle: 'messaging_non_clips' });
+            const response = await fetch(url);
+            if (response.status === 429) {
+                quotaUntil = Date.now() + GIPHY_WINDOW_MS;
+                localStorage.setItem('hub.giphy.blockedUntil', String(quotaUntil));
+                searchInput.disabled = true;
+                status.textContent = 'GIPHY’s free beta quota is exhausted. Search is disabled for up to one hour; no paid fallback is used.';
+                return;
+            }
+            if (!response.ok) throw new Error(`GIPHY returned ${response.status}`);
+            const payload = await response.json();
+            const rows = payload.data || [];
+            if (!rows.length) { status.textContent = 'No GIFs found. Try another search.'; return; }
+            status.textContent = `${rows.length} results`;
+            for (const gif of rows) {
+                const preview = gif.images?.fixed_width_small?.webp || gif.images?.fixed_width_small?.url || gif.images?.downsized_small?.url || gif.images?.original?.url;
+                const mediaUrl = gif.images?.original?.url;
+                const image = preview ? `<img loading="lazy" decoding="async" src="${esc(preview)}" alt="${esc(gif.title || 'GIF preview')}">` : `<span>${esc(gif.title || 'GIF preview unavailable')}</span>`;
+                const b = el(`<button class="gif-result" type="button" aria-label="Send ${esc(gif.title || 'GIF')}" ${mediaUrl ? '' : 'disabled'}>${image}</button>`);
+                const track = (trackingUrl) => {
+                    if (!trackingUrl || calls.length >= GIPHY_LOCAL_LIMIT) return;
+                    calls.push(Date.now());
+                    try { localStorage.setItem(cacheKey, JSON.stringify(calls)); } catch {}
+                    const pixel = new Image(); pixel.src = trackingUrl;
+                };
+                b.querySelector('img')?.addEventListener('load', () => track(gif.analytics?.onload?.url), { once: true });
+                b.addEventListener('click', async () => {
+                    if (!cur) { status.textContent = 'Open a conversation before sending a GIF.'; return; }
+                    track(gif.analytics?.onclick?.url);
+                    closePopover();
+                    if (mediaUrl && await sendRaw(mediaUrl, { kind: 'gif', gifUrl: mediaUrl, gifId: gif.id })) track(gif.analytics?.onsent?.url);
+                });
+                grid.appendChild(b);
+            }
+        } catch (e) {
+            status.textContent = navigator.onLine ? 'GIF search failed. Please try again.' : 'You appear offline. Reconnect, then try GIF search again.';
+        }
+    }, 350);
+    searchInput.addEventListener('input', () => issueSearch(searchInput.value));
+    searchInput.focus();
 }
 
 function inboxPanel(anchor) {

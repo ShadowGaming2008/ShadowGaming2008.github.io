@@ -1,0 +1,9 @@
+{
+  "name": "game-hub-voice-token-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@livekit/protocol": "^1.51.0",
+    "livekit-server-sdk": "^2.19.2"
+  }
+}
