@@ -42,7 +42,7 @@ let hasMore = false;
 let firestoreReadQuotaReached = false;
 let firestoreWriteQuotaReached = false;
 let loadingOlder = false;
-let oldestLoaded = null;
+let oldestLoaded = null; // QueryDocumentSnapshot used by Firestore cursor pagination.
 const olderPages = [];
 const pending = new Map(); // local id -> {data, failed}
 const drafts = {};
@@ -143,12 +143,12 @@ function subscribe() {
     const q = query(msgsRef(c), orderBy('ts', 'asc'), limitToLast(windowSize + 1));
     unsubMsgs = onSnapshot(q, (snap) => {
         if (cur !== c) return;
-        const docs = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data({ serverTimestamps: 'estimate' }) }));
+        const docs = snap.docs.map(d => ({ id: d.id, ref: d.ref, snapshot: d, data: d.data({ serverTimestamps: 'estimate' }) }));
         if (!olderPages.length) hasMore = docs.length > windowSize;
         const latest = docs.length > windowSize ? docs.slice(1) : docs;
         const byId = new Map([...olderPages.flat(), ...latest].map(m => [m.id, m]));
         messages = [...byId.values()].sort(compareMessages);
-        oldestLoaded = messages[0]?.ref || null;
+        oldestLoaded = messages[0]?.snapshot || null;
         // drop local pending copies that have arrived
         for (const [lid, p] of pending) if (messages.some(m => m.data.nonce === lid)) pending.delete(lid);
         const atBottom = nearBottom();
@@ -196,13 +196,13 @@ async function loadOlder() {
     try {
         const snap = await getDocs(query(msgsRef(c), orderBy('ts', 'asc'), endBefore(anchor), limitToLast(PAGE + 1)));
         if (cur !== c) return;
-        const docs = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data({ serverTimestamps: 'estimate' }) }));
+        const docs = snap.docs.map(d => ({ id: d.id, ref: d.ref, snapshot: d, data: d.data({ serverTimestamps: 'estimate' }) }));
         hasMore = docs.length > PAGE;
         const page = hasMore ? docs.slice(-PAGE) : docs;
         if (!page.length) { hasMore = false; return; }
         olderPages.push(page);
         messages = [...new Map([...page, ...messages].map(m => [m.id, m])).values()].sort(compareMessages);
-        oldestLoaded = messages[0].ref;
+        oldestLoaded = messages[0].snapshot;
         addedPage = true;
     } catch (err) {
         if (err.code === 'resource-exhausted') firestoreReadQuotaReached = true;
@@ -242,7 +242,7 @@ function rerender(force) {
     const m = msgsEl();
     const keepEdit = editingId ? m.querySelector('.edit-box textarea')?.value : null;
     const html = [];
-    if (hasMore) html.push(`<button class="btn btn-ghost btn-sm load-older" data-older ${loadingOlder || firestoreReadQuotaReached ? 'disabled' : ''}>${firestoreReadQuotaReached ? 'History paused · free daily quota reached' : loadingOlder ? 'Loading older messages…' : 'Load older messages'}</button>`);
+    if (hasMore) html.push(`<button class="btn btn-ghost btn-sm load-older" data-older ${loadingOlder ? 'aria-busy="true"' : ''} ${loadingOlder || firestoreReadQuotaReached ? 'disabled' : ''}>${firestoreReadQuotaReached ? 'History paused · free daily quota reached' : loadingOlder ? 'Loading older messages…' : 'Load older messages'}</button>`);
     else html.push(introHtml());
     let prev = null, lastDay = null, sepDone = false;
     for (const msg of all) {
@@ -1165,12 +1165,12 @@ async function searchPanel(term, anchor) {
             const snap = await getDocs(q);
             const docs = snap.docs;
             if (!docs.length) exhausted = true;
-            cursor = docs[0]?.ref || cursor;
+            cursor = docs[0] || cursor;
             loaded += docs.length;
             for (const d of docs) {
                 const data = d.data();
                 if (fromM && !senderOf(data).username.toLowerCase().startsWith(fromM[1].toLowerCase())) continue;
-                if (!words || String(data.text || '').toLowerCase().includes(words)) found.set(d.id, { id: d.id, ref: d.ref, data });
+                if (!words || String(data.text || '').toLowerCase().includes(words)) found.set(d.id, { id: d.id, ref: d.ref, snapshot: d, data });
             }
             if (docs.length < SEARCH_PAGE) exhausted = true;
             searchStatus = exhausted && !found.size ? 'No messages match this search.' : '';
@@ -1191,7 +1191,7 @@ async function searchPanel(term, anchor) {
         if (!messages.some(m => m.id === match.id)) {
             olderPages.push([match]);
             messages = [...new Map([...messages, match].map(m => [m.id, m])).values()].sort(compareMessages);
-            if (!oldestLoaded || messages[0].id === match.id) oldestLoaded = match.ref;
+            if (!oldestLoaded || messages[0].id === match.id) oldestLoaded = match.snapshot;
             rerender(true);
         }
         jumpTo(match.id);

@@ -89,6 +89,19 @@ function quotaMessage(error) {
 }
 function byId(id) { return COSMETICS.find(item => item.id === id); }
 
+function cosmeticsLoadingMarkup(activeSection) {
+    const isQuests = activeSection === 'quests';
+    const title = isQuests ? 'Quests' : 'Shop';
+    const cardCount = isQuests ? 4 : 6;
+    const cards = Array.from({ length: cardCount }, () => isQuests
+        ? `<article class="cosmetic-loading-quest" aria-hidden="true"><div class="cosmetic-loading-cover"><i class="cosmetic-skeleton-block cosmetic-skeleton-tag"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-mark"></i></div><div class="cosmetic-loading-quest-copy"><i class="cosmetic-skeleton-block cosmetic-skeleton-line w72"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-line w92"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-line w55"></i><div class="cosmetic-loading-track"><i></i></div><i class="cosmetic-skeleton-block cosmetic-skeleton-button"></i></div></article>`
+        : `<article class="cosmetic-loading-item" aria-hidden="true"><div class="cosmetic-skeleton-block cosmetic-loading-art"></div><div class="cosmetic-loading-item-copy"><i class="cosmetic-skeleton-block cosmetic-skeleton-line w72"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-line w42"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-button"></i></div></article>`).join('');
+    const content = isQuests
+        ? `<section class="cosmetic-loading-section"><div class="cosmetic-loading-section-head"><div><h3>Today’s quests</h3><p>Preparing your daily progress…</p></div><i class="cosmetic-skeleton-block cosmetic-skeleton-count"></i></div><div class="cosmetic-loading-quest-grid">${cards}</div></section>`
+        : `<section class="cosmetic-loading-section"><div class="cosmetic-loading-section-head"><div><h3>Browse cosmetics</h3><p>Loading your collection and previews…</p></div><div class="cosmetic-loading-tools"><i class="cosmetic-skeleton-block cosmetic-skeleton-tool"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-tool short"></i></div></div><div class="cosmetic-loading-shop-layout"><aside class="cosmetic-loading-filters" aria-hidden="true"><i class="cosmetic-skeleton-block cosmetic-skeleton-line w55"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-filter"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-filter"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-filter"></i></aside><div class="cosmetic-loading-grid">${cards}</div></div></section>`;
+    return `<div class="cosmetics-page cosmetic-loading-page" data-active-section="${isQuests ? 'quests' : 'shop'}"><p class="cosmetic-loading-status" role="status">Loading ${title.toLowerCase()}…</p><header class="cosmetics-head cosmetic-loading-head"><div class="cosmetics-head-copy"><span class="cosmetics-kicker">CHATLOOP COLLECTION</span><h2>${title}</h2><p>Getting your Shards and cosmetics ready…</p></div><div class="cosmetic-balance cosmetic-loading-balance" aria-hidden="true"><i class="cosmetic-skeleton-block cosmetic-loading-shard"></i><div><i class="cosmetic-skeleton-block cosmetic-skeleton-label"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-balance"></i></div></div></header>${content}</div>`;
+}
+
 function openCosmeticPreview(item, profile, trigger) {
     const previewProfile = { ...profile, avatarDecoration: item.type === 'decoration' ? item.id : profile.avatarDecoration };
     const effect = item.type === 'effect' ? item.id : '';
@@ -98,7 +111,7 @@ function openCosmeticPreview(item, profile, trigger) {
     overlay.innerHTML = `<section class="cosmetic-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="cosmeticPreviewTitle" tabindex="-1">
         <header><div><span>PROFILE PREVIEW</span><h2 id="cosmeticPreviewTitle">${esc(item.name)}</h2></div><button class="cosmetic-preview-close" type="button" aria-label="Close preview" data-preview-close>×</button></header>
         <p class="cosmetic-preview-description">See how this ${item.type === 'effect' ? 'effect' : 'decoration'} looks on your profile card.</p>
-        <div class="cosmetic-preview-stage"><div class="pcard cosmetic-preview-profile-card${effectClasses}"${effect ? ` data-profile-effect="${effect}"` : ''}>
+        <div class="cosmetic-preview-stage"><div class="pcard cosmetic-preview-profile-card${effectClasses}"${effect ? ` data-profile-effect="${effect}"` : ''}>${effect ? '<div class="pc-effect-loop-layer" aria-hidden="true"><span></span><span></span></div>' : ''}
             <div class="pc-banner" style="background:${colorCss(previewProfile.bannerColor) || colorCss(previewProfile.profileColor) || hashColor(previewProfile.username || previewProfile.name)}"></div>
             <div class="pc-av">${avatar(previewProfile, 80)}</div>
             <div class="pc-body" style="--profile-panel-fill:${colorCss(previewProfile.profileBodyColor) || 'var(--rail)'}"><div class="pc-name">${esc(previewProfile.username || previewProfile.name || 'Player')}</div>${previewProfile.customStatus ? `<div class="pc-custom">${esc(previewProfile.customStatus)}</div>` : ''}<div class="pc-sec"><h5>About me</h5><p>${esc(previewProfile.bio || 'A little preview of your ChatLoop profile.')}</p></div></div>
@@ -160,13 +173,18 @@ async function equip(uid, item, field, currentValue) {
 }
 
 export async function renderCosmetics(container, uid, profile, onProfileChange = () => {}, activeSection = 'shop') {
-    container.innerHTML = '<div class="cosmetics-loading" role="status">Loading your cosmetics…</div>';
+    container.setAttribute('aria-busy', 'true');
+    container.innerHTML = cosmeticsLoadingMarkup(activeSection);
     try {
-        let wallet = await ensureWallet(uid);
-        const ownedSnap = await getDocs(collection(db, 'users', uid, 'cosmetics'));
+        const [walletData, ownedSnap] = await Promise.all([
+            ensureWallet(uid),
+            getDocs(collection(db, 'users', uid, 'cosmetics'))
+        ]);
+        let wallet = walletData;
         let owned = new Set(ownedSnap.docs.filter(d => d.id !== WALLET_ID).map(d => d.id));
         const quests = questState(uid);
         const draw = () => {
+            container.removeAttribute('aria-busy');
             const effectNow = profile.profileEffect || null;
             const decorationNow = profile.avatarDecoration || null;
             const questHtml = QUESTS.map(q => {
@@ -305,6 +323,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
         return container._cosmeticCleanup;
     } catch (e) {
         const message = quotaMessage(e);
+        container.removeAttribute('aria-busy');
         container.innerHTML = `<div class="cosmetics-error" role="alert"><h2>Cosmetics could not load</h2><p>${esc(message)}</p>${quotaBlocked ? '' : '<button class="btn btn-ghost" data-retry>Try again</button>'}</div>`;
         container.querySelector('[data-retry]')?.addEventListener('click', () => renderCosmetics(container, uid, profile, onProfileChange));
         return () => {};

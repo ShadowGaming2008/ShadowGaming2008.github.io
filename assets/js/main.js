@@ -1756,6 +1756,7 @@ export function profileCard(uid, anchor, side = 'right') {
     const dice = p.monopolyStats;
     const profileEffect = COSMETICS.some(item => item.type === 'effect' && item.id === p.profileEffect) ? p.profileEffect : '';
     const node = el(`<div class="pcard${profileEffect ? ' pc-profile-fx profile-fx-intro profile-fx-loop' : ''}"${profileEffect ? ` data-profile-effect="${esc(profileEffect)}"` : ''}>
+        ${profileEffect ? '<div class="pc-effect-loop-layer" aria-hidden="true"><span></span><span></span></div>' : ''}
         <div class="pc-banner" style="background:${banner}"></div>
         <div class="pc-av">${avatar(p, 80)}<span class="status-dot ${act ? 'playing' : st}"></span></div>
             <div class="pc-body" style="--profile-panel-fill:${colorCss(p.profileBodyColor) || 'var(--rail)'}">
