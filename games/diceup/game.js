@@ -101,8 +101,8 @@ onAuthStateChanged(auth, async (u) => {
 function renderSignedOut() {
     $('#root').innerHTML = `<div class="home"><div class="home-card">
         <h1 class="wordmark">Dice<span>Up</span></h1>
-        <p>Sign in on Game Hub to play. Your account, friends and stats are shared across every game.</p>
-        <a class="btn btn-gold btn-lg" href="${HUB}" target="${IN_FRAME ? '_top' : '_self'}">Sign in on Game Hub</a>
+        <p>Sign in on ChatLoop to play. Your account, friends and stats are shared across every game.</p>
+        <a class="btn btn-gold btn-lg" href="${HUB}" target="${IN_FRAME ? '_top' : '_self'}">Sign in on ChatLoop</a>
     </div></div>`;
 }
 
@@ -130,7 +130,7 @@ function renderHome() {
                 <div class="join-row"><input class="input" id="joinIn" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button class="btn btn-ghost" id="joinBtn">Join</button></div>
             </div>
         </div>
-        <a class="back-link" href="${HUB}">${ic('arrow-left')} Back to Game Hub</a>
+        <a class="back-link" href="${HUB}">${ic('arrow-left')} Back to ChatLoop</a>
     </div></div>`;
     $('#hostBtn').onclick = hostRoom;
     const go = () => { const c = $('#joinIn').value.trim().toUpperCase(); if (c.length === 5) joinRoom(c); else toast('Room codes have 5 letters.'); };

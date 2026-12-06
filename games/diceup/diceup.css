@@ -149,6 +149,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .home::before{content:'';position:absolute;width:52vmin;height:52vmin;border:1px solid #ffffff0b;transform:rotate(12deg);box-shadow:0 0 0 3vmin #ffffff04,0 0 0 7vmin #ffffff03;pointer-events:none}
 .home-card{position:relative;width:min(650px,100%);padding:clamp(20px,4vw,42px);border:1px solid var(--line);border-radius:20px;background:#221c3aee;box-shadow:0 25px 80px #08071377}
 .wordmark{margin:0;text-align:center;font:clamp(44px,8vw,70px)/1 var(--display);letter-spacing:.01em}
+.wordmark::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.14em;vertical-align:-.1em;background:url(../../assets/img/diceup-icon-v2.png) center/contain no-repeat}
 .home-card>p{text-align:center;color:var(--muted)}
 .home-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .home-box{padding:15px;border:1px solid var(--line);border-radius:13px;background:#2a2344}

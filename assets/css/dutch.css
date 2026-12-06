@@ -357,7 +357,7 @@ body:has(#screen-roundend:not(.hidden)) #optionsBtn { display: inline-grid; }
 .skin-azure { --card-back-image: url('../img/dutch-skin-azure.webp'); }
 .skin-crimson { --card-back-image: url('../img/dutch-skin-crimson.webp'); }
 .skin-jade { --card-back-image: url('../img/dutch-skin-jade.webp'); }
-.skin-violet { --card-back-image: url('../img/dutch-card-back.svg'); filter: hue-rotate(40deg); }
+.skin-violet { --card-back-image: url('../img/dutch-skin-violet.webp'); }
 .skin-rosegold { --card-back-image: url('../img/dutch-skin-rosegold.webp'); }
 .skin-onyx { --card-back-image: url('../img/dutch-skin-onyx.webp'); }
 .skin-inferno { --card-back-image: url('../img/dutch-skin-inferno.webp'); }

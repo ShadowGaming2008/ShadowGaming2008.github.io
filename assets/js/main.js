@@ -1,4 +1,4 @@
-// Game Hub app shell: auth, presence, rail, sidebar, friends, servers,
+// ChatLoop app shell: auth, presence, rail, sidebar, friends, servers,
 // profiles and settings. Messages live in chat.js, activities in dock.js.
 import {
     db, auth, rtdb, googleProvider, doc, setDoc, getDoc, updateDoc, onSnapshot, collection,
@@ -460,7 +460,7 @@ function updateTitle() {
     const dmUnread = Object.keys(S.dms).filter(id => isUnread(`d_${id}`)).length;
     const mentions = Object.values(S.mentions).reduce((a, b) => a + b, 0);
     const n = dmUnread + mentions;
-    document.title = n ? `(${n}) Game Hub` : 'Game Hub';
+    document.title = n ? `(${n}) ChatLoop` : 'ChatLoop';
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -627,7 +627,7 @@ export function jumpToKey(key) {
 function desktopNotify(title, body, onClick) {
     if (!S.prefs.desktop || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
     try {
-        const n = new Notification(title, { body: String(body || '').slice(0, 140), icon: 'assets/img/icon.svg', silent: true });
+        const n = new Notification(title, { body: String(body || '').slice(0, 140), icon: 'assets/img/chatloop-icon.png', silent: true });
         n.onclick = () => { focus(); onClick?.(); n.close(); };
     } catch {}
 }
