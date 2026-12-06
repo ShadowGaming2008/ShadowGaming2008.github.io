@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Dutch tulip cards">
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="#2457b5" stroke="#16385f" stroke-width="3"/>
+  <rect x="5.5" y="5.5" width="53" height="53" rx="12" fill="none" stroke="#f2b84b" stroke-width="1.5"/>
+  <g stroke="#16385f" stroke-width="2.5" stroke-linejoin="round">
+    <g transform="rotate(-13 24 29)">
+      <rect x="13" y="13" width="22" height="32" rx="4" fill="#f7f8fc"/>
+      <path d="M18 19h6v6h-6z" fill="#3c74db" stroke="none"/>
+    </g>
+    <g transform="rotate(13 40 29)">
+      <rect x="29" y="13" width="22" height="32" rx="4" fill="#fffaf0"/>
+      <path d="m40 18 4 4-4 4-4-4z" fill="#f2b84b" stroke="none"/>
+    </g>
+  </g>
+  <path d="M32 38v12" fill="none" stroke="#23845b" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M31 47c-7-5-11-3-11 1 4 4 8 4 12 1m1-2c7-5 11-3 11 1-4 4-8 4-12 1" fill="#49b879" stroke="#16385f" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M32 40c-8-5-9-11-5-14 3-2 6 0 7 4 2-6 8-7 11-3 4 5-1 11-12 15z" fill="#ff7043" stroke="#16385f" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="m33 31 3 3-3 3-3-3z" fill="#f2b84b" stroke="#16385f" stroke-width="1.5"/>
+</svg>
