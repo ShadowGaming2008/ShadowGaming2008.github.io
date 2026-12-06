@@ -16,35 +16,83 @@ export function closePopover() {
 }
 
 // Places a popover next to an anchor element (or a point) and keeps it on screen.
+export function togglePopover(anchor) {
+    if (openPop?.anchor === anchor) { closePopover(); return true; }
+    return false;
+}
+
+function placePopover(p) {
+    if (!p || openPop !== p) return;
+    const { node, anchor, side, align, gap } = p;
+    if (node.classList.contains('side-panel')) {
+        node.style.position = 'fixed';
+        node.style.left = 'auto';
+        node.style.right = '0';
+        node.style.top = 'var(--header)';
+        node.style.bottom = '0';
+        node.style.maxHeight = 'none';
+        return;
+    }
+    if (anchor instanceof Element && !anchor.isConnected) { closePopover(); return; }
+
+    const vw = Math.max(document.documentElement.clientWidth, innerWidth);
+    const vh = Math.max(document.documentElement.clientHeight, innerHeight);
+    node.style.position = 'fixed';
+    node.style.maxWidth = 'calc(100vw - 16px)';
+    node.style.maxHeight = 'calc(100dvh - 16px)';
+    node.style.minWidth = '';
+    if (!node.classList.contains('emoji-pop')) node.style.overflowY = 'auto';
+    if (parseFloat(getComputedStyle(node).minWidth) > vw - 16) node.style.minWidth = (vw - 16) + 'px';
+
+    const r = anchor instanceof Element ? anchor.getBoundingClientRect()
+        : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
+    const w = Math.min(node.offsetWidth, vw - 16);
+    const h = Math.min(node.offsetHeight, vh - 16);
+    const free = {
+        right: vw - r.right - gap - 8,
+        left: r.left - gap - 8,
+        bottom: vh - r.bottom - gap - 8,
+        top: r.top - gap - 8
+    };
+    let place = side;
+    if (side === 'right' && w > free.right && free.left > free.right) place = 'left';
+    else if (side === 'left' && w > free.left && free.right > free.left) place = 'right';
+    else if (side === 'bottom' && h > free.bottom && free.top > free.bottom) place = 'top';
+    else if (side === 'top' && h > free.top && free.bottom > free.top) place = 'bottom';
+
+    let x, y;
+    if (place === 'right') { x = r.right + gap; y = align === 'end' ? r.bottom - h : r.top; }
+    else if (place === 'left') { x = r.left - w - gap; y = align === 'end' ? r.bottom - h : r.top; }
+    else if (place === 'top') { x = align === 'end' ? r.right - w : r.left; y = r.top - h - gap; }
+    else { x = align === 'end' ? r.right - w : r.left; y = r.bottom + gap; }
+    x = Math.max(8, Math.min(x, vw - w - 8));
+    y = Math.max(8, Math.min(y, vh - h - 8));
+    node.style.left = x + 'px';
+    node.style.top = y + 'px';
+}
+
 export function popover(node, anchor, { side = 'right', align = 'start', gap = 8, onClose } = {}) {
+    if (togglePopover(anchor)) return null;
     closePopover();
     node.classList.add('popover');
     layer().appendChild(node);
-    const vw = innerWidth, vh = innerHeight;
-    const r = anchor instanceof Element ? anchor.getBoundingClientRect()
-        : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
-    const w = node.offsetWidth, h = node.offsetHeight;
-    let x, y;
-    if (side === 'right') { x = r.right + gap; y = align === 'end' ? r.bottom - h : r.top; }
-    else if (side === 'left') { x = r.left - w - gap; y = r.top; }
-    else if (side === 'top') { x = align === 'end' ? r.right - w : r.left; y = r.top - h - gap; }
-    else { x = align === 'end' ? r.right - w : r.left; y = r.bottom + gap; }
-    if (x + w > vw - 8) x = Math.max(8, (side === 'right' ? r.left - w - gap : vw - w - 8));
-    if (x < 8) x = 8;
-    if (y + h > vh - 8) y = Math.max(8, vh - h - 8);
-    if (y < 8) y = 8;
-    node.style.left = `${x}px`;
-    node.style.top = `${y}px`;
-    openPop = { node, onClose };
+    const p = { node, anchor, side, align, gap, onClose };
+    openPop = p;
+    placePopover(p);
     return node;
 }
-
 document.addEventListener('mousedown', (e) => {
-    if (openPop && !openPop.node.contains(e.target) && !e.target.closest('[data-keep-pop]')) closePopover();
+    if (!openPop || openPop.node.contains(e.target) || e.target.closest('[data-keep-pop]')) return;
+    if (openPop.anchor instanceof Element && openPop.anchor.contains(e.target)) return;
+    closePopover();
 }, true);
+
+document.addEventListener('scroll', () => { if (openPop) placePopover(openPop); }, true);
+window.addEventListener('resize', () => { if (openPop) placePopover(openPop); });
 
 // items: [{label, icon, danger, sub, onClick} | 'sep']
 export function menu(anchor, items, opts = {}) {
+    if (togglePopover(anchor)) return null;
     const node = el(`<div class="menu" role="menu" aria-label="${esc(opts.label || 'Actions')}"></div>`);
     items.filter(Boolean).forEach(it => {
         if (it === 'sep') { node.appendChild(el('<hr>')); return; }
@@ -144,6 +192,7 @@ export function promptBox({ title, sub, label, value = '', placeholder = '', con
 // Emoji picker popover
 const RECENT_KEY = 'hub.recentEmoji';
 export function emojiPicker(anchor, onPick, opts = {}) {
+    if (togglePopover(anchor)) return null;
     let recent = [];
     try { recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch {}
     const cats = { ...(recent.length ? { 'Recent': recent } : {}), ...EMOJI_SET };

@@ -1,5 +1,5 @@
 import { AccessToken } from 'livekit-server-sdk';
-import { RoomConfiguration } from '@livekit/protocol';
+import { RoomConfiguration, TrackSource } from '@livekit/protocol';
 
 const MAX_ROOM_SIZE = 8;
 
@@ -50,6 +50,7 @@ export default {
       return json({ error: 'voice-not-configured' }, 503, allowedOrigin);
     }
 
+    let stage = 'firebase-auth';
     try {
       const idToken = /^Bearer\s+(.+)$/i.exec(request.headers.get('authorization') || '')?.[1];
       if (!idToken) return json({ error: 'sign-in-required' }, 401, allowedOrigin);
@@ -63,6 +64,7 @@ export default {
       const uid = verified?.users?.[0]?.localId;
       if (!uid) return json({ error: 'invalid-sign-in' }, 401, allowedOrigin);
 
+      stage = 'request-body';
       const body = await request.json();
       const serverId = String(body.serverId || '');
       const callId = String(body.callId || '');
@@ -70,12 +72,14 @@ export default {
         return json({ error: 'invalid-call' }, 400, allowedOrigin);
       }
 
+      stage = 'read-server';
       const server = await readDoc(env.FIREBASE_PROJECT_ID, `servers/${encodeURIComponent(serverId)}`, idToken);
       if (!server) return json({ error: 'server-not-found' }, 404, allowedOrigin);
       const serverFields = server.fields || {};
       const members = value(serverFields.members) || {};
       if (value(serverFields.ownerId) !== uid && !members[uid]) return json({ error: 'server-membership-required' }, 403, allowedOrigin);
 
+      stage = 'read-call';
       const call = await readDoc(env.FIREBASE_PROJECT_ID, `servers/${encodeURIComponent(serverId)}/voiceCalls/${encodeURIComponent(callId)}`, idToken);
       if (!call) return json({ error: 'call-not-found' }, 404, allowedOrigin);
       const fields = call.fields || {};
@@ -86,6 +90,7 @@ export default {
       const size = Object.values(participants).filter(Boolean).length;
       if (size > MAX_ROOM_SIZE) return json({ error: 'room-full' }, 409, allowedOrigin);
 
+      stage = 'mint-token';
       const token = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
         identity: uid,
         ttl: '5m',
@@ -93,7 +98,7 @@ export default {
       token.addGrant({
         roomJoin: true, room: roomName,
         canPublish: true, canSubscribe: true, canPublishData: false,
-        canPublishSources: ['microphone'],
+        canPublishSources: [TrackSource.MICROPHONE],
       });
       // This call is the first participant for a new room; LiveKit applies the
       // cap when it creates the room. Client-side reservations are also capped
@@ -102,6 +107,8 @@ export default {
       return json({ url: env.LIVEKIT_URL, token: await token.toJwt() }, 200, allowedOrigin);
     } catch (e) {
       const code = String(e?.message || '');
+      const safeCode = /^[a-z0-9-]{1,40}$/.test(code) ? code : (e?.name || 'Error');
+      console.error('voice-token-failure', { stage, code: safeCode });
       if (code === 'firebase-quota') return json({ error: 'firebase-quota' }, 429, allowedOrigin);
       if (code === 'permission-denied') return json({ error: 'server-membership-required' }, 403, allowedOrigin);
       if (code === 'room-full') return json({ error: 'room-full' }, 409, allowedOrigin);

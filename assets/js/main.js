@@ -12,7 +12,7 @@ import {
     levelFromXP, AVATARS, ACCENTS, blip, debounce, copyText, toMs
 } from './util.js';
 import { S, on, emit, ctxKey, loadPrefs, savePrefs, markRead, isUnread, who, statusOf } from './state.js';
-import { modal, menu, popover, closePopover, confirmBox, promptBox, closeTopModal } from './ui.js';
+import { modal, menu, popover, closePopover, togglePopover, confirmBox, promptBox, closeTopModal } from './ui.js';
 import { GAMES } from './activities.js';
 import * as Chat from './chat.js';
 import * as Dock from './dock.js';
@@ -794,6 +794,8 @@ function renderHomeSide() {
 $('#sideBody').addEventListener('click', (e) => {
     const x = e.target.closest('[data-close-dm]');
     if (x) { e.stopPropagation(); closeDm(x.dataset.closeDm); return; }
+    const voiceChannel = e.target.closest('[data-voice-channel]');
+    if (voiceChannel) { go({ type: 'server', id: S.ctx.id, channelId: '__voice__' }); return; }
     const nav = e.target.closest('[data-nav]');
     if (nav) { go({ type: nav.dataset.nav }); return; }
     const dm = e.target.closest('[data-dm]');
@@ -1032,6 +1034,8 @@ function teardownServer() {
     S.channels = {};
 }
 
+const VOICE_CHANNEL_ID = '__voice__';
+
 function openServer(sid, channelId) {
     if (openServerId !== sid) {
         teardownServer();
@@ -1059,7 +1063,7 @@ function openServer(sid, channelId) {
             S.channels = next;
             if (S.ctx?.type !== 'server' || S.ctx.id !== sid) return;
             const ids = sortedChannelIds();
-            if (!S.ctx.channelId || !next[S.ctx.channelId]) {
+            if (!S.ctx.channelId || (S.ctx.channelId !== VOICE_CHANNEL_ID && !next[S.ctx.channelId])) {
                 const firstText = ids.find(id => (next[id].type || 'text') === 'text') || ids[0] || null;
                 if (firstText) { S.ctx.channelId = firstText; history.replaceState(null, '', `#/s/${sid}/${firstText}`); }
             }
@@ -1110,6 +1114,7 @@ function renderChannels() {
     const text = ids.filter(id => (S.channels[id].type || 'text') === 'text');
     const lounges = ids.filter(id => S.channels[id].type === 'lounge');
     const col = (k) => S.prefs.collapsed[`${sid}:${k}`];
+    const voiceRows = col('voice') ? '' : `<button type="button" class="ch-row voice-channel${S.ctx.channelId === VOICE_CHANNEL_ID ? ' is-active' : ''}" data-voice-channel aria-label="Open Voice Lounge"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">Voice Lounge</span><span class="voice-limit">8 max</span></button>`;
     const textRows = text.map(id => {
         const ch = S.channels[id];
         const key = `s_${sid}_${id}`;
@@ -1142,6 +1147,8 @@ function renderChannels() {
     $('#sideBody').innerHTML = `
         <div class="sec-label toggle${col('text') ? ' collapsed' : ''}" data-sec="text"><span><span class="caret">${ic('chevron-down', 12)}</span> Text channels</span>${owner ? `<button data-add-ch="text" data-tip="Create channel" aria-label="Create channel">${ic('plus', 16)}</button>` : ''}</div>
         ${textRows || (owner ? '' : '<p class="hint" style="margin:6px 8px">No text channels yet.</p>')}
+        <div class="sec-label toggle${col('voice') ? ' collapsed' : ''}" data-sec="voice"><span><span class="caret">${ic('chevron-down', 12)}</span> Voice channels</span></div>
+        ${voiceRows}
         <div class="sec-label toggle${col('lounge') ? ' collapsed' : ''}" data-sec="lounge"><span><span class="caret">${ic('chevron-down', 12)}</span> Game lounges</span>${owner ? `<button data-add-ch="lounge" data-tip="Create lounge" aria-label="Create lounge">${ic('plus', 16)}</button>` : ''}</div>
         ${loungeRows || '<p class="hint" style="margin:6px 8px">Lounges are where you hang out and play together. ' + (owner ? 'Press + to make one.' : 'The owner can add one.') + '</p>'}
     `;
@@ -1152,6 +1159,14 @@ function renderChannels() {
 function showChannel() {
     if (S.ctx?.type !== 'server') return;
     const sid = S.ctx.id, cid = S.ctx.channelId;
+    if (cid === VOICE_CHANNEL_ID) {
+        setHead(`<span class="t-ico">${ic('sound', 20)}</span><span class="t-name">Voice Lounge</span><span class="t-topic">Audio channel · up to 8 members</span>`);
+        $('#mainActions').innerHTML = '';
+        Chat.close();
+        Chat.renderVoiceChannel($('#viewVoice'), sid);
+        showView('viewVoice');
+        return;
+    }
     const ch = S.channels[cid];
     if (!cid || !ch) {
         Chat.close();
@@ -1172,6 +1187,7 @@ function showChannel() {
     setHead(`<span class="t-ico">#</span><span class="t-name">${esc(ch.name)}</span>${ch.topic ? `<span class="t-topic" id="topicLink">${esc(ch.topic)}</span>` : ''}`);
     $('#topicLink')?.addEventListener('click', () => modal({ title: `#${ch.name}`, body: `<p style="white-space:pre-wrap;margin:0">${esc(ch.topic)}</p>`, left: true }));
     Chat.renderHeadActions({ members: true });
+    const call = $('#haCall'); if (call) call.onclick = () => go({ type: 'server', id: sid, channelId: VOICE_CHANNEL_ID });
     showView('viewChat');
     Chat.open({ type: 'server', id: sid, channelId: cid, name: ch.name });
 }
@@ -1583,6 +1599,7 @@ async function onMyStatusClick(b) {
 }
 
 export function profileCard(uid, anchor, side = 'right') {
+    if (togglePopover(anchor)) return;
     watchProfile(uid);
     const p = who(uid);
     const st = statusOf(uid);
