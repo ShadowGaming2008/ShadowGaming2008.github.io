@@ -12,6 +12,8 @@ export const S = {
     profiles: {},          // uid -> live users/{uid} subset
     presence: {},          // uid -> {s, act, since}
     channels: {},          // channelId -> data (active server only)
+    voiceParticipants: {}, // serverId -> channelId -> active participant uid list
+    voiceRosterError: null,
     ctx: null,             // {type:'home'|'friends'|'dm'|'server'|'library', id, channelId}
     lastMsg: {},           // ctxKey -> ms of newest message
     read: {},              // ctxKey -> ms read up to (local)

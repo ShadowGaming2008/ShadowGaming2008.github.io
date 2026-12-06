@@ -48,3 +48,29 @@ Cloudinary Free currently includes 25 credits/month and does not require a card,
 Messages are now read in 60-message pages. Older pages use a cursor (`endBefore`) and are fetched only as needed; the app does not expand a single live listener across the whole channel. Message search reads up to 100 documents per step and offers a “Search older messages” action, so older history can be searched progressively. The matching remains the current client-side substring and `from:` search; Firestore does not provide full-text search here.
 
 `expireAt` is written as a timestamp 30 days after sending and is checked by the existing rules. It does **not** delete documents by itself. Firestore TTL deletes require billing, and there is no confirmed TTL policy in this repository. Do not enable TTL under the no-billing requirement. Older documents may remain and count toward Firestore storage. The new pagination/search adds reads only when someone browses/searches older messages; reads/search pause on a Firestore free-quota response, and the composer pauses sending on a write-quota response. The games and game data code are untouched.
+
+## ChatLoop cosmetics and quests
+
+The **Shop** and **Quests** pages are available from the home sidebar, above Direct Messages. The Settings → Cosmetics shop shortcut opens the same Shop page. Cosmetic tokens are separate from DiceUp host tokens. The current catalog has three profile effects and three avatar decorations. Purchased ownership is stored under users/{uid}/cosmetics/{itemId}; the wallet is users/{uid}/cosmetics/wallet. The Firestore rules in firestore.rules enforce the catalog prices, wallet cap, 24-hour reward cooldowns, and ownership checks when equipping.
+
+After deploying the site files, paste the complete updated firestore.rules file into Firebase Console → Firestore Database → Rules, then Publish. Rules are not deployed by this project change. Without the updated rules, wallet creation, purchases, quest rewards, and equipping will show a permission error. No Firebase billing plan change is needed for these documents.
+
+The two message quests count successfully sent ChatLoop messages in this browser’s local storage and reset at midnight UTC: 5 messages awards 5 tokens; 20 awards 15 tokens. Progress is device-local to avoid a Firebase read and write for every message. The Firestore rules enforce a separate 24-hour cooldown on each reward and a maximum wallet balance of 5,000 tokens, but cannot verify the browser’s message count. This is a low-stakes virtual-cosmetic currency; users can alter local browser storage to claim a quest early. Account-wide tamper-resistant progress would require a trusted server-side counter and additional infrastructure/database work.
+
+Rewarded ads are shown as unavailable. There is no rewarded-ad provider script or ad unit wired into the current site, so the app does not grant tokens based on a fake or client-only ad completion. Google’s web rewarded-ad flow requires an Ad Manager rewarded inventory setup and a configured Google Publisher Tag; it also depends on ad fill, so an ad may not be available. Configure an approved rewarded-ad placement before enabling that button. [Google Ad Manager rewarded ads for web](https://support.google.com/admanager/answer/9116812?hl=en).
+
+The app writes to Firestore only when a user opens the shop for the first time, claims a quest, buys an item, or changes equipped cosmetics; it does not add a Firestore operation to every sent message. Continue watching the project’s Spark-plan quotas. If Firestore reports resource-exhausted, saving cosmetic changes pauses until the free quota resets; there is no paid fallback.
+
+## Effects visual handoff
+
+See work/chatloop-cosmetics-effects-handoff.md for the visual-only implementation brief and the existing DOM hooks. It lists the six cosmetic IDs, opening-effect timing, avatar decoration hooks, accessibility requirements, and boundaries for the separate visual pass.
+
+## Sidebar and loading improvements
+
+Shop and Quests now have their own links in the home sidebar, above Direct Messages, and can be opened directly with `#/shop` and `#/quests`. The old Settings → Cosmetics shop entry sends you to the same Shop page.
+
+The chat’s live window now starts with 40 messages instead of 60. Older pages and the existing step-by-step search still work. Unchanged message cards reuse their rendered markup when a new message arrives, while profile, reaction, and activity changes invalidate that cached markup. This reduces repeated markdown and card rendering; it cannot remove the time a slow connection or Firestore request takes to respond.
+
+The Dutch game no longer requests the AdSense script when opened inside ChatLoop. It still loads it when opened as a standalone page. The hub and game pages preconnect to Firebase hosts so the browser can establish connections earlier; this may shorten connection setup but does not remove the Firebase sign-in, room read, or transaction round trips.
+
+When a server is open, the sidebar watches at most 20 active voice-call documents for that server and shows their participant names/avatars below the matching voice channel. That listener is stopped when leaving the server. It reads the existing Firestore call roster only; it does not carry or expose audio. If a browser disappears before its leave update reaches Firestore, a name can remain until the call roster is cleaned up.

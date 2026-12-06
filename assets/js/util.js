@@ -90,23 +90,25 @@ export function hashColor(str) {
     return FALLBACK[h % FALLBACK.length];
 }
 
-// Returns the inner HTML and inline style for an avatar circle.
+// Returns the avatar circle and, when equipped, its non-interactive decoration hook.
 export function avatar(p = {}, size = 40) {
     const name = p.username || p.name || 'Player';
     const bg = colorCss(p.profileColor) || hashColor(name);
     const key = glyphKey(p.avatarEmoji);
     const fs = Math.round(size * 0.42);
+    let face;
     if (key) {
-        return `<span class="av" style="width:${size}px;height:${size}px;background:${bg};color:#fff;--glyph-ink:rgba(20,22,28,.62)">${glyph(key, Math.round(size * .68))}</span>`;
+        face = `<span class="av" style="width:${size}px;height:${size}px;background:${bg};color:#fff;--glyph-ink:rgba(20,22,28,.62)">${glyph(key, Math.round(size * .68))}</span>`;
+    } else {
+        const initial = (name.trim().charAt(0) || '?').toUpperCase();
+        if (p.photoURL) {
+            // Keep this as a real <img>; some photo hosts reject requests with referrers.
+            face = `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()"></span>`;
+        } else face = `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}</span>`;
     }
-    const initial = (name.trim().charAt(0) || '?').toUpperCase();
-    if (p.photoURL) {
-        // A real <img> so the request can go out without a referrer: Google's photo
-        // server often refuses requests that carry another site's address. If it
-        // still fails, the image removes itself and the initial shows instead.
-        return `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()"></span>`;
-    }
-    return `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}</span>`;
+    const decoration = ['orbiting-comets', 'starlight-crown', 'pixel-spark'].includes(p.avatarDecoration) ? p.avatarDecoration : '';
+    if (!decoration) return face;
+    return `<span class="av-cosmetic" data-decoration="${decoration}" style="width:${size}px;height:${size}px">${face}<span class="av-decoration" aria-hidden="true"></span></span>`;
 }
 
 let toastHost = null;

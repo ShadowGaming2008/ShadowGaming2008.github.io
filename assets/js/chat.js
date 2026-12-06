@@ -12,11 +12,12 @@ import { GAMES, STATUS_LABEL } from './activities.js';
 import { profileCard, rulesToast, toggleMembers, membersVisible, watchProfile, go, jumpToKey } from './main.js';
 import * as Dock from './dock.js';
 import { ic } from './icons.js';
+import { recordSentMessage } from './cosmetics.js';
 import { GIPHY_API_KEY, GIPHY_STICKERS_API_KEY, VOICE_TOKEN_URL } from './config.js';
 
 const MAX_LEN = 2000;
 const OLD_RULE_LIMIT = 500;
-const PAGE = 60;
+const PAGE = 40;
 const GROUP_MS = 7 * 60 * 1000;
 const SEARCH_PAGE = 100;
 const GIPHY_LIMIT = 6;
@@ -36,6 +37,7 @@ let replyTo = null;
 let editingId = null;
 let readBoundary = 0;
 let lastRenderKey = '';
+const messageHtmlCache = new Map();
 let hasMore = false;
 let firestoreReadQuotaReached = false;
 let firestoreWriteQuotaReached = false;
@@ -97,6 +99,7 @@ export function open(c) {
     windowSize = PAGE;
     hasMore = false;
     messages = [];
+    messageHtmlCache.clear();
     olderPages.length = 0;
     oldestLoaded = null;
     loadingOlder = false;
@@ -225,7 +228,8 @@ function senderOf(d) {
     const mem = sd?.members?.[d.senderId];
     return who(d.senderId, {
         name: mem?.name || d.senderName, avatarEmoji: mem?.avatarEmoji ?? d.senderAvatarEmoji,
-        photoURL: mem?.photoURL ?? d.senderPhotoURL, profileColor: mem?.profileColor ?? d.senderProfileColor
+        photoURL: mem?.photoURL ?? d.senderPhotoURL, profileColor: mem?.profileColor ?? d.senderProfileColor,
+        avatarDecoration: mem?.avatarDecoration ?? d.senderAvatarDecoration
     });
 }
 
@@ -281,6 +285,19 @@ function replyPreviewText(value) {
     return giphyMediaUrl(text) ? 'GIF' : text;
 }
 function msgHtml(msg, head) {
+    const d = msg.data;
+    const key = `${ctxKey(cur)}:${msg.id}`;
+    const server = cur.type === 'server' ? S.serverDocs[cur.id] : null;
+    const activity = d.kind === 'activity' ? [S.presence[d.senderId]?.act?.c, S.presence[d.senderId]?.act?.st, S.activity?.code] : null;
+    const signature = JSON.stringify([head, d, msg.local, msg.failed, server?.ownerId, server?.members?.[d.senderId], S.profiles[d.senderId], activity]);
+    const cached = messageHtmlCache.get(key);
+    if (cached?.signature === signature) return cached.html;
+    const html = buildMessageHtml(msg, head);
+    messageHtmlCache.set(key, { signature, html });
+    if (messageHtmlCache.size > 1200) messageHtmlCache.delete(messageHtmlCache.keys().next().value);
+    return html;
+}
+function buildMessageHtml(msg, head) {
     const d = msg.data;
     const p = senderOf(d);
     const t = toMs(d.ts) || Date.now();
@@ -625,6 +642,7 @@ async function sendRaw(text, extra = {}, target = cur) {
         senderAvatarEmoji: me.avatarEmoji || null,
         senderPhotoURL: me.photoURL || null,
         senderProfileColor: me.profileColor || null,
+        senderAvatarDecoration: me.avatarDecoration || null,
         text: stored,
         ts: serverTimestamp(),
         expireAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -647,6 +665,7 @@ async function sendRaw(text, extra = {}, target = cur) {
             setDoc(doc(db, 'users', S.user.uid, 'dms', target.id), { lastActive: serverTimestamp(), hidden: false }, { merge: true }).catch(() => {});
             setDoc(doc(db, 'users', target.otherUid, 'dms', target.id), { lastActive: serverTimestamp(), hidden: false }, { merge: true }).catch(() => {});
         }
+        recordSentMessage(S.user.uid);
         notifyMentions(stored, target);
         return true;
     } catch (e) {
@@ -959,6 +978,13 @@ export function renderVoiceChannel(container, serverId, channelId = '__voice__',
     const q = query(calls, where('active', '==', true), limit(20));
     voiceCallUnsub = onSnapshot(q, (snap) => {
         if (!container.isConnected || voiceRoom || voiceQuotaReached || voiceServiceUnavailable) return;
+        const channels = {};
+        snap.forEach(call => {
+            const callData = call.data();
+            const callChannel = callData.channelId || '__voice__';
+            if (!channels[callChannel]) channels[callChannel] = Object.entries(callData.participants || {}).filter(([, joined]) => joined).map(([uid]) => uid);
+        });
+        emit('voice-roster', { serverId, channels });
         const item = snap.docs.find(docSnap => (docSnap.data().channelId || '__voice__') === channelId);
         if (!item) {
             body.innerHTML = `<div class="voice-empty-state"><div class="voice-empty-icon">${ic('sound', 30)}</div><h2>${esc(channelName)}</h2><p>No one is connected yet. Start an audio-only call for your server members.</p><button class="btn btn-brass" data-voice-start>Start voice call</button><p class="voice-budget-note">Microphone starts muted · up to ${VOICE_ROOM_LIMIT} people · free-plan minutes are shared across callers.</p></div>`;
@@ -971,6 +997,7 @@ export function renderVoiceChannel(container, serverId, channelId = '__voice__',
         renderVoiceTiles(body, ids, serverId);
         body.querySelector('[data-voice-join]')?.addEventListener('click', () => joinVoiceCall(serverId, channelId, channelName, item.id, data, body, false));
     }, (err) => {
+        emit('voice-roster-error', { serverId, code: err.code });
         if (err.code === 'resource-exhausted') voiceQuotaReached = true;
         body.innerHTML = `<div class="voice-empty-state"><div class="voice-empty-icon">${ic(err.code === 'permission-denied' ? 'lock' : 'sound-off', 28)}</div><h2>${err.code === 'permission-denied' ? 'Permission needed' : err.code === 'resource-exhausted' ? 'Free quota reached' : 'Could not load voice'}</h2><p>${err.code === 'permission-denied' ? 'You need server membership to view this call.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice call presence is paused until it resets.' : 'Could not load voice calls. Check your connection and try again.'}</p></div>`;
     });

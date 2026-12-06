@@ -33,6 +33,38 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.channelId)).data.type == 'voice');
     }
     function inDm(dmId) { return signedIn() && me() in get(/databases/$(database)/documents/dms/$(dmId)).data.participants; }
+    function cosmeticPrice(itemId) {
+      return itemId == 'moonlit-surge' ? 60
+        : itemId == 'starfall' ? 90
+        : itemId == 'prism-bloom' ? 130
+        : itemId == 'orbiting-comets' ? 55
+        : itemId == 'starlight-crown' ? 85
+        : itemId == 'pixel-spark' ? 110
+        : 0;
+    }
+    function isProfileEffect(itemId) {
+      return itemId in ['moonlit-surge', 'starfall', 'prism-bloom'];
+    }
+    function isAvatarDecoration(itemId) {
+      return itemId in ['orbiting-comets', 'starlight-crown', 'pixel-spark'];
+    }
+    function cosmeticWalletRef(uid) {
+      return /databases/$(database)/documents/users/$(uid)/cosmetics/wallet;
+    }
+    function cosmeticItemRef(uid, itemId) {
+      return /databases/$(database)/documents/users/$(uid)/cosmetics/$(itemId);
+    }
+    function cosmeticPrefsUnchanged() {
+      return request.resource.data.get('avatarDecoration', null) == resource.data.get('avatarDecoration', null)
+        && request.resource.data.get('profileEffect', null) == resource.data.get('profileEffect', null);
+    }
+    function validCosmeticEquip(uid) {
+      let deco = request.resource.data.get('avatarDecoration', null);
+      let effect = request.resource.data.get('profileEffect', null);
+      return changedOnly(['avatarDecoration', 'profileEffect'])
+        && (deco == null || (isAvatarDecoration(deco) && exists(cosmeticItemRef(uid, deco))))
+        && (effect == null || (isProfileEffect(effect) && exists(cosmeticItemRef(uid, effect))));
+    }
 
     function validNewMessage(maxLen) {
       return request.resource.data.senderId == me()
@@ -81,13 +113,16 @@ service cloud.firestore {
         && request.resource.data.get('tokens', 0) is int
         && request.resource.data.get('tokens', 0) <= 3
         && request.resource.data.get('bypassTokens', false) == false
-        && request.resource.data.get('lastAdGrant', null) == null;
+        && request.resource.data.get('lastAdGrant', null) == null
+        && request.resource.data.get('avatarDecoration', null) == null
+        && request.resource.data.get('profileEffect', null) == null;
 
       allow update: if signedIn() && me() == uid && (
         (
           request.resource.data.get('tokens', null) == resource.data.get('tokens', null) &&
           request.resource.data.get('bypassTokens', null) == resource.data.get('bypassTokens', null) &&
-          request.resource.data.get('lastAdGrant', null) == resource.data.get('lastAdGrant', null)
+          request.resource.data.get('lastAdGrant', null) == resource.data.get('lastAdGrant', null) &&
+          cosmeticPrefsUnchanged()
         )
         ||
         (
@@ -100,7 +135,8 @@ service cloud.firestore {
             resource.data.lastAdGrant == null ||
             request.time > resource.data.lastAdGrant + duration.value(55, 's')
           ) &&
-          changedOnly(['tokens', 'lastAdGrant'])
+          changedOnly(['tokens', 'lastAdGrant']) &&
+          cosmeticPrefsUnchanged()
         )
         ||
         (
@@ -116,9 +152,68 @@ service cloud.firestore {
               request.resource.data.tokens == resource.data.tokens - 1
             )
           ) &&
-          changedOnly(['tokens'])
+          changedOnly(['tokens']) &&
+          cosmeticPrefsUnchanged()
         )
+        || validCosmeticEquip(uid)
       );
+
+      match /cosmetics/{cosmeticId} {
+        allow read: if signedIn() && me() == uid;
+        allow create: if signedIn() && me() == uid && (
+          (
+            cosmeticId == 'wallet'
+            && request.resource.data.keys().hasOnly(['tokens', 'quest5At', 'quest20At', 'lastPurchase', 'createdAt'])
+            && request.resource.data.tokens == 0
+            && request.resource.data.quest5At == null
+            && request.resource.data.quest20At == null
+            && request.resource.data.lastPurchase == null
+            && request.resource.data.createdAt == request.time
+          )
+          || (
+            cosmeticId != 'wallet'
+            && cosmeticPrice(cosmeticId) > 0
+            && request.resource.data.keys().hasOnly(['ownedAt', 'type'])
+            && request.resource.data.ownedAt == request.time
+            && request.resource.data.type == (isProfileEffect(cosmeticId) ? 'effect' : 'decoration')
+            && exists(cosmeticWalletRef(uid))
+            && existsAfter(cosmeticWalletRef(uid))
+            && getAfter(cosmeticWalletRef(uid)).data.lastPurchase == cosmeticId
+            && getAfter(cosmeticWalletRef(uid)).data.tokens == get(cosmeticWalletRef(uid)).data.tokens - cosmeticPrice(cosmeticId)
+          )
+        );
+        allow update: if signedIn() && me() == uid && cosmeticId == 'wallet' && (
+          (
+            changedOnly(['tokens', 'lastPurchase'])
+            && request.resource.data.tokens is int
+            && request.resource.data.tokens >= 0
+            && request.resource.data.tokens <= 5000
+            && request.resource.data.lastPurchase is string
+            && cosmeticPrice(request.resource.data.lastPurchase) > 0
+            && resource.data.tokens >= cosmeticPrice(request.resource.data.lastPurchase)
+            && request.resource.data.tokens == resource.data.tokens - cosmeticPrice(request.resource.data.lastPurchase)
+            && !exists(cosmeticItemRef(uid, request.resource.data.lastPurchase))
+            && existsAfter(cosmeticItemRef(uid, request.resource.data.lastPurchase))
+          )
+          || (
+            changedOnly(['tokens', 'quest5At'])
+            && request.resource.data.tokens == resource.data.tokens + 5
+            && request.resource.data.tokens <= 5000
+            && request.resource.data.quest5At == request.time
+            && (!('quest5At' in resource.data) || resource.data.quest5At == null
+              || request.time >= resource.data.quest5At + duration.value(1, 'd'))
+          )
+          || (
+            changedOnly(['tokens', 'quest20At'])
+            && request.resource.data.tokens == resource.data.tokens + 15
+            && request.resource.data.tokens <= 5000
+            && request.resource.data.quest20At == request.time
+            && (!('quest20At' in resource.data) || resource.data.quest20At == null
+              || request.time >= resource.data.quest20At + duration.value(1, 'd'))
+          )
+        );
+        allow delete: if false;
+      }
 
       match /gameHistory/{historyId} {
         allow read, write: if signedIn() && me() == uid;

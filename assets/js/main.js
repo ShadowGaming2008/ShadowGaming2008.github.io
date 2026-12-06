@@ -14,6 +14,7 @@ import {
 import { S, on, emit, ctxKey, loadPrefs, savePrefs, markRead, isUnread, who, statusOf } from './state.js';
 import { modal, menu, popover, closePopover, togglePopover, confirmBox, promptBox, closeTopModal } from './ui.js';
 import { GAMES } from './activities.js';
+import { COSMETICS, renderCosmetics } from './cosmetics.js';
 import * as Chat from './chat.js';
 import * as Dock from './dock.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
@@ -165,6 +166,7 @@ async function ensureProfile(attempt = 0) {
             photoURL: S.user.photoURL || '', avatarEmoji: null,
             stats: { gamesPlayed: 0, gamesWon: 0, totalScore: 0, bestScore: null, totalRounds: 0, xp: 0 },
             tokens: 3, bypassTokens: false, lastAdGrant: null,
+            avatarDecoration: null, profileEffect: null,
             createdAt: serverTimestamp()
         };
         await setDoc(r, data);
@@ -187,6 +189,7 @@ async function ensureProfile(attempt = 0) {
         renderMe();
         applyLook();
         if (prev && (prev.username !== S.me.username || prev.avatarEmoji !== S.me.avatarEmoji || prev.photoURL !== S.me.photoURL
+            || prev.avatarDecoration !== S.me.avatarDecoration || prev.profileEffect !== S.me.profileEffect
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(S.me.profileColor || null))) {
             propagateMyProfile();
             emit('profiles');
@@ -202,12 +205,15 @@ async function propagateMyProfile() {
         [`members.${uid}.name`]: me.username || 'Player',
         [`members.${uid}.avatarEmoji`]: me.avatarEmoji || null,
         [`members.${uid}.photoURL`]: me.photoURL || null,
-        [`members.${uid}.profileColor`]: me.profileColor || null
+        [`members.${uid}.profileColor`]: me.profileColor || null,
+        [`members.${uid}.avatarDecoration`]: me.avatarDecoration || null,
+        [`members.${uid}.profileEffect`]: me.profileEffect || null
     };
     await Promise.all(Object.keys(S.servers).map(id => updateDoc(doc(db, 'servers', id), entry).catch(() => {})));
     await Promise.all(Object.values(S.dms).map(d => d.otherUid && setDoc(doc(db, 'users', d.otherUid, 'dms', dmIdFor(uid, d.otherUid)), {
         otherUid: uid, otherName: me.username || 'Player', otherAvatarEmoji: me.avatarEmoji || null,
-        otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null
+        otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null,
+        otherAvatarDecoration: me.avatarDecoration || null, otherProfileEffect: me.profileEffect || null
     }, { merge: true }).catch(() => {})));
 }
 
@@ -224,9 +230,11 @@ export function watchProfile(uid) {
         S.profiles[uid] = {
             username: d.username, avatarEmoji: d.avatarEmoji, photoURL: d.photoURL,
             profileColor: d.profileColor, bio: d.bio, customStatus: d.customStatus,
+            avatarDecoration: d.avatarDecoration || null, profileEffect: d.profileEffect || null,
             createdAt: d.createdAt, stats: d.stats, monopolyStats: d.monopolyStats, bannerColor: d.bannerColor
         };
         if (!prev || prev.username !== d.username || prev.avatarEmoji !== d.avatarEmoji
+            || prev.avatarDecoration !== d.avatarDecoration || prev.profileEffect !== d.profileEffect
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(d.profileColor || null)
             || prev.customStatus !== d.customStatus) emitProfilesSoon();
     }, () => {});
@@ -498,11 +506,13 @@ export async function openDmWith(otherUid) {
         await setDoc(doc(db, 'users', S.user.uid, 'dms', dmId), {
             otherUid, otherName: other.username || 'Player', otherAvatarEmoji: other.avatarEmoji || null,
             otherPhotoURL: other.photoURL || null, otherProfileColor: other.profileColor || null,
+            otherAvatarDecoration: other.avatarDecoration || null, otherProfileEffect: other.profileEffect || null,
             lastActive: serverTimestamp(), hidden: false
         }, { merge: true });
         await setDoc(doc(db, 'users', otherUid, 'dms', dmId), {
             otherUid: S.user.uid, otherName: me.username || 'Player', otherAvatarEmoji: me.avatarEmoji || null,
             otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null,
+            otherAvatarDecoration: me.avatarDecoration || null, otherProfileEffect: me.profileEffect || null,
             lastActive: serverTimestamp()
         }, { merge: true });
         go({ type: 'dm', id: dmId });
@@ -641,6 +651,8 @@ export function go(ctx, { replace = false } = {}) {
     const h = ctx.type === 'server' ? `#/s/${ctx.id}${ctx.channelId ? `/${ctx.channelId}` : ''}`
         : ctx.type === 'dm' ? `#/dm/${ctx.id}`
         : ctx.type === 'library' ? '#/games'
+        : ctx.type === 'shop' ? '#/shop'
+        : ctx.type === 'quests' ? '#/quests'
         : '#/friends';
     if (location.hash !== h) {
         if (replace) history.replaceState(null, '', h); else history.pushState(null, '', h);
@@ -662,6 +674,8 @@ function route() {
     if (parts[0] === 's' && parts[1]) S.ctx = { type: 'server', id: parts[1], channelId: parts[2] || null };
     else if (parts[0] === 'dm' && parts[1]) S.ctx = { type: 'dm', id: parts[1] };
     else if (parts[0] === 'games') S.ctx = { type: 'library' };
+    else if (parts[0] === 'shop') S.ctx = { type: 'shop' };
+    else if (parts[0] === 'quests') S.ctx = { type: 'quests' };
     else S.ctx = { type: 'friends' };
     if (params.get('play') && GAMES[params.get('play')]) {
         setTimeout(() => Dock.openActivity(params.get('play'), { host: true }), 400);
@@ -674,8 +688,11 @@ function showView(name) {
     ['viewChat', 'viewFriends', 'viewLounge', 'viewVoice', 'viewEmpty'].forEach(id => { $(`#${id}`).hidden = id !== name; });
 }
 
-let serverUnsub = null, channelsUnsub = null, openServerId = null;
+let serverUnsub = null, channelsUnsub = null, voiceRosterUnsub = null, openServerId = null;
+let pageCosmeticsCleanup = () => {};
 function render() {
+    pageCosmeticsCleanup();
+    pageCosmeticsCleanup = () => {};
     renderRail();
     const c = S.ctx;
     if (c.type !== 'server') teardownServer();
@@ -690,6 +707,22 @@ function render() {
         Dock.renderLibrary($('#viewEmpty'));
         setHead(`<span class="t-ico">${ic('gamepad', 20)}</span><span class="t-name">Game library</span>`);
         $('#mainActions').innerHTML = '';
+        showView('viewEmpty');
+        showMembers(false);
+    } else if (c.type === 'shop' || c.type === 'quests') {
+        renderHomeSide();
+        Chat.close();
+        setHead(`<span class="t-ico">${ic(c.type === 'shop' ? 'chest' : 'trophy', 20)}</span><span class="t-name">${c.type === 'shop' ? 'Shop' : 'Quests'}</span>`);
+        $('#mainActions').innerHTML = '';
+        const cosmeticsSection = c.type;
+        renderCosmetics($('#viewEmpty'), S.user.uid, S.me, () => {
+            renderMe();
+            propagateMyProfile();
+            emit('profiles');
+        }, cosmeticsSection).then(cleanup => {
+            if (S.ctx?.type !== cosmeticsSection) cleanup();
+            else pageCosmeticsCleanup = cleanup;
+        });
         showView('viewEmpty');
         showMembers(false);
     } else if (c.type === 'dm') {
@@ -713,29 +746,32 @@ function render() {
     }
 }
 on('dms', () => {
-    if (['friends', 'dm', 'library'].includes(S.ctx?.type)) renderHomeSide();
+    if (['friends', 'dm', 'library', 'shop', 'quests'].includes(S.ctx?.type)) renderHomeSide();
     if (S.ctx?.type === 'dm' && !Chat.isOpen('dm', S.ctx.id)) render();
     renderRail();
 });
 on('friends', () => {
-    if (['friends', 'dm', 'library'].includes(S.ctx?.type)) renderHomeSide();
+    if (['friends', 'dm', 'library', 'shop', 'quests'].includes(S.ctx?.type)) renderHomeSide();
     if (S.ctx?.type === 'friends') renderFriendsView();
     renderRail();
 });
 on('presence', () => {
-    if (['friends', 'dm', 'library'].includes(S.ctx?.type)) renderHomeSide();
+    if (['friends', 'dm', 'library', 'shop', 'quests'].includes(S.ctx?.type)) renderHomeSide();
     if (S.ctx?.type === 'friends') renderFriendsBody(), renderActiveNow();
     if (S.ctx?.type === 'server') renderMembers();
     renderMe();
 });
 on('profiles', () => {
-    if (['friends', 'dm', 'library'].includes(S.ctx?.type)) renderHomeSide();
+    if (['friends', 'dm', 'library', 'shop', 'quests'].includes(S.ctx?.type)) renderHomeSide();
     if (S.ctx?.type === 'friends') renderFriendsBody();
-    if (S.ctx?.type === 'server') renderMembers();
+    if (S.ctx?.type === 'server') {
+        renderMembers();
+        if (Object.keys(S.voiceParticipants[S.ctx.id] || {}).length) renderChannels();
+    }
 });
 on('unread', () => {
     renderRail();
-    if (['friends', 'dm', 'library'].includes(S.ctx?.type)) renderHomeSide();
+    if (['friends', 'dm', 'library', 'shop', 'quests'].includes(S.ctx?.type)) renderHomeSide();
     if (S.ctx?.type === 'server') renderChannels();
 });
 on('lounges', () => {
@@ -773,6 +809,12 @@ function renderHomeSide() {
         </button>
         <button class="nav-row${c.type === 'library' ? ' is-active' : ''}" data-nav="library">
             <span class="nav-ico" style="color:var(--online)">${ic('gamepad', 18)}</span> Game library
+        </button>
+        <button class="nav-row${c.type === 'shop' ? ' is-active' : ''}" data-nav="shop">
+            <span class="nav-ico" style="color:var(--accent)">${ic('chest', 18)}</span> Shop
+        </button>
+        <button class="nav-row${c.type === 'quests' ? ' is-active' : ''}" data-nav="quests">
+            <span class="nav-ico" style="color:var(--online)">${ic('trophy', 18)}</span> Quests
         </button>
         <div class="sec-label"><span>Direct messages</span><button id="newDmBtn" data-tip="New message" aria-label="New message">${ic('plus', 16)}</button></div>
         ${ids.length ? ids.map(id => {
@@ -1030,17 +1072,59 @@ function newDmModal() {
 function teardownServer() {
     if (serverUnsub) { serverUnsub(); serverUnsub = null; }
     if (channelsUnsub) { channelsUnsub(); channelsUnsub = null; }
+    if (voiceRosterUnsub) { voiceRosterUnsub(); voiceRosterUnsub = null; }
     openServerId = null;
     S.channels = {};
+    S.voiceParticipants = {};
+    S.voiceRosterError = null;
 }
 
 const VOICE_CHANNEL_ID = '__voice__';
 const MAX_VOICE_CHANNELS = 8;
+function isVoiceChannel(channelId) { return channelId === VOICE_CHANNEL_ID || S.channels[channelId]?.type === 'voice'; }
+function watchVoiceRoster(sid) {
+    if (voiceRosterUnsub) return;
+    voiceRosterUnsub = onSnapshot(query(collection(db, 'servers', sid, 'voiceCalls'), where('active', '==', true), limit(20)), (snap) => {
+        const byChannel = {};
+        snap.forEach(call => {
+            const data = call.data();
+            const channelId = data.channelId || VOICE_CHANNEL_ID;
+            if (!byChannel[channelId]) byChannel[channelId] = Object.entries(data.participants || {}).filter(([, joined]) => joined).map(([uid]) => uid);
+        });
+        S.voiceParticipants = { [sid]: byChannel };
+        S.voiceRosterError = null;
+        if (S.ctx?.type === 'server' && S.ctx.id === sid) renderChannels();
+    }, (err) => {
+        S.voiceParticipants = { [sid]: {} };
+        S.voiceRosterError = err?.code || 'unavailable';
+        if (S.ctx?.type === 'server' && S.ctx.id === sid) renderChannels();
+    });
+}
+function updateVoiceRosterWatch(sid, channelId) {
+    if (isVoiceChannel(channelId)) {
+        voiceRosterUnsub?.();
+        voiceRosterUnsub = null;
+        S.voiceRosterError = null;
+    } else watchVoiceRoster(sid);
+}
+on('voice-roster', ({ serverId, channels }) => {
+    if (S.ctx?.type !== 'server' || S.ctx.id !== serverId) return;
+    S.voiceParticipants = { [serverId]: channels };
+    S.voiceRosterError = null;
+    renderChannels();
+});
+on('voice-roster-error', ({ serverId, code }) => {
+    if (S.ctx?.type !== 'server' || S.ctx.id !== serverId) return;
+    S.voiceParticipants = { [serverId]: {} };
+    S.voiceRosterError = code || 'unavailable';
+    renderChannels();
+});
 
 function openServer(sid, channelId) {
     if (openServerId !== sid) {
         teardownServer();
         openServerId = sid;
+        updateVoiceRosterWatch(sid, channelId);
         let first = true;
         serverUnsub = onSnapshot(doc(db, 'servers', sid), (s) => {
             if (!s.exists()) { toast('That server no longer exists.'); deleteDoc(doc(db, 'users', S.user.uid, 'servers', sid)).catch(() => {}); go({ type: 'friends' }); return; }
@@ -1063,6 +1147,7 @@ function openServer(sid, channelId) {
             snap.forEach(d => { next[d.id] = d.data(); });
             S.channels = next;
             if (S.ctx?.type !== 'server' || S.ctx.id !== sid) return;
+            updateVoiceRosterWatch(sid, S.ctx.channelId);
             const ids = sortedChannelIds();
             if (!S.ctx.channelId || (S.ctx.channelId !== VOICE_CHANNEL_ID && !next[S.ctx.channelId])) {
                 const firstText = ids.find(id => (next[id].type || 'text') === 'text') || ids[0] || null;
@@ -1073,6 +1158,7 @@ function openServer(sid, channelId) {
         }, (err) => console.warn('channels', err));
     }
     if (channelId !== undefined && channelId !== null) S.ctx.channelId = channelId;
+    updateVoiceRosterWatch(sid, S.ctx.channelId);
     renderServerHead();
     renderChannels();
     showMembers(true);
@@ -1116,12 +1202,25 @@ function renderChannels() {
     const voiceChannels = ids.filter(id => S.channels[id].type === 'voice');
     const lounges = ids.filter(id => S.channels[id].type === 'lounge');
     const col = (k) => S.prefs.collapsed[`${sid}:${k}`];
+    const voicePeopleHtml = channelId => {
+        const ids = S.voiceParticipants[sid]?.[channelId] || [];
+        if (!ids.length) {
+            const status = S.voiceRosterError === 'resource-exhausted' ? 'Roster paused · free quota reached'
+                : S.voiceRosterError === 'permission-denied' ? 'Roster not available'
+                : S.voiceRosterError ? 'Could not load members' : '';
+            return status ? `<div class="voice-roster-state">${esc(status)}</div>` : '';
+        }
+        return `<div class="voice-channel-people">${ids.map(uid => {
+            const p = who(uid, sd?.members?.[uid] || {});
+            return `<div class="voice-channel-person" data-person="${uid}">${avatar(p, 22)}<span>${esc(p.username)}</span><span class="voice-member-live">LIVE</span></div>`;
+        }).join('')}</div>`;
+    };
     const voiceRows = col('voice') ? '' : [
-        `<button type="button" class="ch-row voice-channel${S.ctx.channelId === VOICE_CHANNEL_ID ? ' is-active' : ''}" data-voice-channel aria-label="Open Voice Lounge"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">Voice Lounge</span><span class="voice-limit">8 max</span></button>`,
+        `<button type="button" class="ch-row voice-channel${S.ctx.channelId === VOICE_CHANNEL_ID ? ' is-active' : ''}" data-voice-channel aria-label="Open Voice Lounge"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">Voice Lounge</span><span class="voice-limit">8 max</span></button>${voicePeopleHtml(VOICE_CHANNEL_ID)}`,
         ...voiceChannels.map(id => {
             const ch = S.channels[id];
             const active = S.ctx.channelId === id;
-            return `<div role="button" tabindex="0" class="ch-row voice-channel${active ? ' is-active' : ''}" data-ch="${esc(id)}"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">${esc(ch.name)}</span><span class="voice-limit">8 max</span><span class="ch-tools">${owner ? `<button data-ch-edit="${esc(id)}" data-tip="Edit voice channel" aria-label="Edit voice channel">${ic('gear', 16)}</button>` : ''}</span></div>`;
+            return `<div role="button" tabindex="0" class="ch-row voice-channel${active ? ' is-active' : ''}" data-ch="${esc(id)}"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">${esc(ch.name)}</span><span class="voice-limit">8 max</span><span class="ch-tools">${owner ? `<button data-ch-edit="${esc(id)}" data-tip="Edit voice channel" aria-label="Edit voice channel">${ic('gear', 16)}</button>` : ''}</span></div>${voicePeopleHtml(id)}`;
         })
     ].join('');
     const voiceFull = voiceChannels.length >= MAX_VOICE_CHANNELS;
@@ -1209,7 +1308,7 @@ function renderMembers() {
     const sd = S.serverDocs[S.ctx.id];
     if (!sd) return;
     const members = sd.members || {};
-    const rows = Object.entries(members).map(([uid, m]) => ({ uid, p: who(uid, { name: m.name, avatarEmoji: m.avatarEmoji, photoURL: m.photoURL, profileColor: m.profileColor }), st: statusOf(uid), act: S.presence[uid]?.act }));
+    const rows = Object.entries(members).map(([uid, m]) => ({ uid, p: who(uid, { name: m.name, avatarEmoji: m.avatarEmoji, photoURL: m.photoURL, profileColor: m.profileColor, avatarDecoration: m.avatarDecoration, profileEffect: m.profileEffect }), st: statusOf(uid), act: S.presence[uid]?.act }));
     const online = rows.filter(r => r.st !== 'offline').sort((a, b) => a.p.username.localeCompare(b.p.username));
     const offline = rows.filter(r => r.st === 'offline').sort((a, b) => a.p.username.localeCompare(b.p.username));
     const row = (r) => `<button class="mem-row${r.st === 'offline' ? ' offline' : ''}" data-mem="${r.uid}">
@@ -1325,7 +1424,7 @@ async function createServer(name, icon, color) {
     try {
         await setDoc(sref, {
             name, icon, color, inviteCode: code, ownerId: S.user.uid,
-            members: { [S.user.uid]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, joinedAt: serverTimestamp() } },
+            members: { [S.user.uid]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, avatarDecoration: me.avatarDecoration || null, profileEffect: me.profileEffect || null, joinedAt: serverTimestamp() } },
             createdAt: serverTimestamp()
         });
         await setDoc(doc(db, 'serverInvites', code), { serverId: sref.id });
@@ -1354,7 +1453,7 @@ async function joinServer(code) {
         }
         const me = S.me;
         await updateDoc(doc(db, 'servers', sid), {
-            [`members.${S.user.uid}`]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, joinedAt: serverTimestamp() }
+            [`members.${S.user.uid}`]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, avatarDecoration: me.avatarDecoration || null, profileEffect: me.profileEffect || null, joinedAt: serverTimestamp() }
         });
         await setDoc(doc(db, 'users', S.user.uid, 'servers', sid), { name: sd.name, icon: sd.icon || null, color: sd.color || null, joinedAt: serverTimestamp() });
         go({ type: 'server', id: sid });
@@ -1632,16 +1731,22 @@ async function onMyStatusClick(b) {
 export function profileCard(uid, anchor, side = 'right') {
     if (togglePopover(anchor)) return;
     watchProfile(uid);
-    const p = who(uid);
     const st = statusOf(uid);
     const act = S.presence[uid]?.act;
     const me = uid === S.user.uid;
     const f = S.friends[uid];
+    const member = Object.values(S.serverDocs).map(server => server.members?.[uid]).find(Boolean) || {};
+    const p = who(uid, {
+        name: member.name, avatarEmoji: member.avatarEmoji, photoURL: member.photoURL,
+        profileColor: member.profileColor, avatarDecoration: member.avatarDecoration,
+        profileEffect: member.profileEffect
+    });
     const banner = colorCss(p.bannerColor) || colorCss(p.profileColor) || hashColor(p.username);
     const stats = p.stats;
     const xp = stats?.xp || 0;
     const dice = p.monopolyStats;
-    const node = el(`<div class="pcard">
+    const profileEffect = COSMETICS.some(item => item.type === 'effect' && item.id === p.profileEffect) ? p.profileEffect : '';
+    const node = el(`<div class="pcard${profileEffect ? ' pc-profile-fx profile-fx-intro profile-fx-loop' : ''}"${profileEffect ? ` data-profile-effect="${esc(profileEffect)}"` : ''}>
         <div class="pc-banner" style="background:${banner}"></div>
         <div class="pc-av">${avatar(p, 80)}<span class="status-dot ${act ? 'playing' : st}"></span></div>
         <div class="pc-body">
@@ -1674,6 +1779,7 @@ export function profileCard(uid, anchor, side = 'right') {
         if (r.bottom > innerHeight - 8) node.style.top = `${Math.max(8, innerHeight - r.height - 8)}px`;
     });
     popover(node, anchor, { side });
+    if (profileEffect) window.setTimeout(() => node.classList.remove('profile-fx-intro'), 4600);
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -1714,6 +1820,7 @@ function openSettings(tab = 'profile') {
             <h4>Your account</h4>
             <button data-t="profile">Profile</button>
             <button data-t="account">Account</button>
+            <button data-t="cosmetics">Cosmetics shop</button>
             <h4>App</h4>
             <button data-t="appearance">Appearance</button>
             <button data-t="notifications">Notifications</button>
@@ -1728,6 +1835,7 @@ function openSettings(tab = 'profile') {
     document.getElementById('layer').appendChild(node);
     const pane = node.querySelector('#setPane');
     let saveBar = null;
+    let cosmeticsCleanup = () => {};
     const dirty = () => {
         const changed = draft.username !== (S.me.username || '') || draft.bio !== (S.me.bio || '') || draft.avatarEmoji !== (S.me.avatarEmoji || null)
             || JSON.stringify(draft.profileColor) !== JSON.stringify(S.me.profileColor || { type: 'solid', c1: '#7c6af5' })
@@ -1773,6 +1881,7 @@ function openSettings(tab = 'profile') {
     const close = () => {
         if (saveBar) { saveBar.animate([{ transform: 'translateX(-50%)' }, { transform: 'translateX(calc(-50% - 8px))' }, { transform: 'translateX(calc(-50% + 8px))' }, { transform: 'translateX(-50%)' }], { duration: 300 }); return; }
         applyLook();
+        cosmeticsCleanup();
         node.remove();
         removeEventListener('keydown', esc2, true);
     };
@@ -1790,6 +1899,7 @@ function openSettings(tab = 'profile') {
     const show = (t) => {
         cur = t;
         node.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+        cosmeticsCleanup(); cosmeticsCleanup = () => {};
         if (t === 'logout') {
             confirmBox({ title: 'Sign out', text: 'You can sign back in any time.', confirm: 'Sign out', danger: true }).then(ok => {
                 if (!ok) { show('profile'); return; }
@@ -1834,6 +1944,10 @@ function openSettings(tab = 'profile') {
             };
             wire('pc', 'profileColor');
             wire('ban', 'bannerColor', true);
+        } else if (t === 'cosmetics') {
+            close();
+            go({ type: 'shop' });
+            return;
         } else if (t === 'account') {
             const prov = S.user.providerData.map(p => p.providerId === 'google.com' ? 'Google' : 'Email and password').join(', ');
             pane.innerHTML = `<h2>Account</h2>
