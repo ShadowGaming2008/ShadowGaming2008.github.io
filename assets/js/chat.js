@@ -266,23 +266,40 @@ function introHtml() {
     return `<div class="msgs-intro"><div class="intro-ico">#</div><h3>Welcome to #${esc(cur.name)}</h3><p>This is the start of the #${esc(cur.name)} channel.${S.channels[cur.channelId]?.topic ? ' ' + esc(S.channels[cur.channelId].topic) : ''}</p></div>`;
 }
 
+function giphyMediaUrl(value) {
+    try {
+        const url = new URL(String(value || '').trim());
+        return url.protocol === 'https:' && /(?:^|\.)giphy\.com$/i.test(url.hostname) && /\.(?:gif|webp|png|jpe?g)$/i.test(url.pathname) ? url.href : '';
+    } catch { return ''; }
+}
+function messageSnippetHtml(data) {
+    if (data.kind === 'gif' || giphyMediaUrl(data.gifUrl || data.text)) return '<span class="gif-text-placeholder">GIF</span>';
+    return renderMarkdown(data.text, { nameFor, meUid: S.user.uid }).html;
+}
+function replyPreviewText(value) {
+    const text = String(value || '');
+    return giphyMediaUrl(text) ? 'GIF' : text;
+}
 function msgHtml(msg, head) {
     const d = msg.data;
     const p = senderOf(d);
     const t = toMs(d.ts) || Date.now();
-    const { html, images, mentionsMe, jumbo } = renderMarkdown(d.text, { nameFor, meUid: S.user.uid });
+    const rawText = String(d.text || '');
+    const mediaUrl = giphyMediaUrl(d.gifUrl || rawText);
+    const gifMessage = d.kind === 'gif' || !!giphyMediaUrl(rawText);
+    const { html, images, mentionsMe, jumbo } = renderMarkdown(gifMessage ? '' : d.text, { nameFor, meUid: S.user.uid });
     const mine = d.senderId === S.user.uid;
     const sd = cur.type === 'server' ? S.serverDocs[cur.id] : null;
     const canDelete = mine || sd?.ownerId === S.user.uid;
-    const reply = d.replyTo ? `<div class="m-reply" data-jump="${esc(d.replyTo.msgId || '')}">${avatar(who(d.replyTo.senderId, { name: d.replyTo.senderName }), 16)}<b>${esc(who(d.replyTo.senderId, { name: d.replyTo.senderName }).username)}</b><span>${esc(d.replyTo.text || '')}</span></div>` : '';
+    const reply = d.replyTo ? `<div class="m-reply" data-jump="${esc(d.replyTo.msgId || '')}">${avatar(who(d.replyTo.senderId, { name: d.replyTo.senderName }), 16)}<b>${esc(who(d.replyTo.senderId, { name: d.replyTo.senderName }).username)}</b><span>${esc(replyPreviewText(d.replyTo.text))}</span></div>` : '';
     const reactions = Object.entries(d.reactions || {}).filter(([, u]) => u && Object.keys(u).length).map(([em, u]) => {
         const n = Object.keys(u).length;
         const names = Object.keys(u).slice(0, 6).map(nameFor).join(', ');
         return `<button class="react${u[S.user.uid] ? ' mine' : ''}" data-react="${esc(em)}" data-tip="${esc(names)}${n > 6 ? ' and others' : ''}">${esc(em)}<span class="n">${n}</span></button>`;
     }).join('');
-    const body = d.kind === 'activity' ? activityCardHtml(d) : `<div class="m-body${jumbo ? ' jumbo' : ''}">${html}${d.editedAt ? '<span class="m-edited" title="' + esc(fmtStamp(d.editedAt)) + '">(edited)</span>' : ''}</div>`;
+    const body = d.kind === 'activity' ? activityCardHtml(d) : gifMessage ? (mediaUrl ? '' : '<div class="m-body gif-unavailable">GIF preview unavailable.</div>') : `<div class="m-body${jumbo ? ' jumbo' : ''}">${html}${d.editedAt ? '<span class="m-edited" title="' + esc(fmtStamp(d.editedAt)) + '">(edited)</span>' : ''}</div>`;
     const editBox = editingId === msg.id ? `<div class="edit-box"><textarea rows="2" maxlength="${MAX_LEN}">${esc(d.text)}</textarea><div class="edit-hint">Esc to <button data-edit-cancel>cancel</button>, Enter to <button data-edit-save>save</button></div></div>` : '';
-    const imgs = images.length && d.kind !== 'activity' ? `<div class="m-images">${images.map(u => `<img src="${esc(u)}" alt="Image from ${esc(p.username)}" loading="lazy" data-img>`).join('')}</div>` : '';
+    const imgs = d.kind === 'activity' ? '' : gifMessage ? (mediaUrl ? `<div class="m-images gif-message-media"><img src="${esc(mediaUrl)}" alt="GIF from ${esc(p.username)}" loading="lazy" data-img></div>` : '') : images.length ? `<div class="m-images">${images.map(u => `<img src="${esc(u)}" alt="Image from ${esc(p.username)}" loading="lazy" data-img>`).join('')}</div>` : '';
     const cls = ['msg', head ? 'head' : '', mentionsMe && !mine ? 'mentioned' : '', msg.local ? (msg.failed ? 'failed' : 'pending') : ''].join(' ');
     return `<div class="${cls}" data-mid="${msg.id}" ${msg.local ? 'data-local="1"' : ''}>
         ${head ? `<span class="m-av" data-user="${d.senderId}">${avatar(p, 40)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
@@ -295,7 +312,7 @@ function msgHtml(msg, head) {
             ${QUICK_REACTIONS.slice(0, 3).map(e => `<button data-quick="${e}" aria-label="React ${e}">${e}</button>`).join('')}
             <button data-react-add data-tip="Add reaction" aria-label="Add reaction">${ic('smile', 18)}</button>
             <button data-reply data-tip="Reply" aria-label="Reply">${ic('reply', 18)}</button>
-            ${mine && d.kind !== 'activity' ? `<button data-edit data-tip="Edit" aria-label="Edit">${ic('edit', 18)}</button>` : ''}
+            ${mine && d.kind !== 'activity' && !gifMessage ? `<button data-edit data-tip="Edit" aria-label="Edit">${ic('edit', 18)}</button>` : ''}
             <button data-more data-tip="More" aria-label="More">${ic('dots', 18)}</button>
         </div>`}
     </div>`;
@@ -387,7 +404,7 @@ function moreMenu(msg, anchor) {
     menu(anchor, [
         { label: 'Add reaction', onClick: () => emojiPicker(anchor instanceof Element ? anchor : document.querySelector(`[data-mid="${msg.id}"]`), em => toggleReaction(msg, em), { side: 'left' }) },
         { label: 'Reply', onClick: () => startReply(msg) },
-        mine && d.kind !== 'activity' && { label: 'Edit message', onClick: () => startEdit(msg.id) },
+        mine && d.kind !== 'activity' && d.kind !== 'gif' && !giphyMediaUrl(d.gifUrl || d.text) && { label: 'Edit message', onClick: () => startEdit(msg.id) },
         canPin && { label: d.pinned ? 'Unpin message' : 'Pin message', onClick: () => togglePin(msg) },
         { label: 'Copy text', onClick: () => copyText(d.text).then(() => toast('Copied.')) },
         { label: 'Mark unread from here', onClick: () => { const k = ctxKey(cur); S.read[k] = (toMs(d.ts) || Date.now()) - 1; readBoundary = S.read[k]; emit('unread'); rerender(true); } },
@@ -456,7 +473,7 @@ async function deleteMsg(msg) {
 
 // ── Reply ─────────────────────────────────────────────────────────
 function startReply(msg) {
-    replyTo = { msgId: msg.id, senderId: msg.data.senderId, senderName: senderOf(msg.data).username, text: String(msg.data.text || '').slice(0, 100) };
+    replyTo = { msgId: msg.id, senderId: msg.data.senderId, senderName: senderOf(msg.data).username, text: replyPreviewText(msg.data.gifUrl || msg.data.text).slice(0, 100) };
     renderReply();
     input().focus();
 }
@@ -504,7 +521,7 @@ function onKey(e) {
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); return; }
     if (e.key === 'ArrowUp' && !input().value) {
-        const last = [...messages].reverse().find(m => m.data.senderId === S.user.uid && m.data.kind !== 'activity');
+        const last = [...messages].reverse().find(m => m.data.senderId === S.user.uid && m.data.kind !== 'activity' && m.data.kind !== 'gif' && !giphyMediaUrl(m.data.gifUrl || m.data.text));
         if (last) { e.preventDefault(); startEdit(last.id); }
         return;
     }
@@ -750,77 +767,191 @@ function voicePerson(uid, serverId) {
     const member = S.serverDocs[serverId]?.members?.[uid] || {};
     return who(uid, { name: member.name, avatarEmoji: member.avatarEmoji, photoURL: member.photoURL, profileColor: member.profileColor });
 }
-
-function voiceMemberRows(uids, serverId) {
-    if (!uids.length) return '<p class="voice-roster-empty">No one is connected yet.</p>';
-    return uids.map(uid => {
-        const person = voicePerson(uid, serverId);
-        return `<div class="voice-member">${avatar(person, 30)}<span class="voice-member-name">${esc(person.username)}</span>${uid === S.user.uid ? '<span class="voice-self">You</span>' : ''}</div>`;
-    }).join('');
+const VOICE_TILE_COLORS = ['#49324f', '#351c4d', '#485361', '#674353', '#514b39', '#35534e', '#3a4e68', '#62423a'];
+function voiceTileColor(uid, person) {
+    const color = person.profileColor?.c1;
+    if (typeof color === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)) return color;
+    let hash = 0;
+    for (const ch of String(uid || person.username || '?')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+    return VOICE_TILE_COLORS[hash % VOICE_TILE_COLORS.length];
+}
+function voiceTileHtml(uid, serverId, room, speakingUids) {
+    const person = voicePerson(uid, serverId);
+    const local = uid === S.user.uid;
+    const participant = room ? (local ? room.localParticipant : room.remoteParticipants.get(uid)) : null;
+    let muted = null;
+    if (participant && local) muted = !participant.isMicrophoneEnabled;
+    else if (participant) {
+        const publications = participant.audioTrackPublications ? [...participant.audioTrackPublications.values()] : [];
+        muted = publications.length ? publications.every(publication => publication.isMuted) : false;
+    }
+    const speaking = speakingUids?.has(uid) || false;
+    const state = speaking ? 'Speaking' : muted === true ? 'Microphone off' : local ? 'You · connected' : 'In voice';
+    const stateIcon = speaking ? 'sound' : muted === true ? 'mic-off' : 'mic';
+    return `<button type="button" class="voice-tile${speaking ? ' is-speaking' : ''}" data-voice-profile="${esc(uid)}" style="--voice-tile-color:${voiceTileColor(uid, person)}" aria-label="Open ${esc(person.username)}’s profile${speaking ? ', speaking' : ''}">
+        <span class="voice-tile-avatar">${avatar(person, 112)}</span>
+        <span class="voice-tile-meta"><b>${esc(person.username)}${local ? ' <small>(you)</small>' : ''}</b><span class="voice-tile-state">${ic(stateIcon, 15)}${esc(state)}</span>${person.customStatus ? `<span class="voice-tile-custom">${esc(person.customStatus)}</span>` : ''}</span>
+        <span class="voice-tile-audio" aria-label="${muted === true ? 'Microphone off' : speaking ? 'Speaking' : 'Microphone on'}">${ic(stateIcon, 18)}</span>
+    </button>`;
+}
+function renderVoiceTiles(body, uids, serverId, room = null, speakingUids = new Set()) {
+    const grid = body?.querySelector('.voice-tiles');
+    if (!grid) return;
+    const ids = [...new Set(uids)].slice(0, VOICE_ROOM_LIMIT);
+    grid.innerHTML = ids.map(uid => voiceTileHtml(uid, serverId, room, speakingUids)).join('') || '<p class="voice-roster-empty">No one is connected yet.</p>';
+    grid.onclick = event => {
+        const tile = event.target.closest('[data-voice-profile]');
+        if (tile) profileCard(tile.dataset.voiceProfile, tile);
+    };
+    const count = body.querySelector('.voice-stage-count');
+    if (count) count.textContent = `${ids.length}/${VOICE_ROOM_LIMIT}`;
 }
 
 function renderVoiceDock() {
     const dock = $('#voiceDock');
     if (!dock) return;
     if (!voiceRoom) { dock.hidden = true; dock.replaceChildren(); return; }
-    const { room, uid, serverId, host, channelName } = voiceRoom;
+    const { room, uid, serverId, host, channelName, connected } = voiceRoom;
     const ids = [uid, ...room.remoteParticipants.keys()];
     const micOn = room.localParticipant.isMicrophoneEnabled;
     const serverName = S.serverDocs[serverId]?.name || S.servers[serverId]?.name || 'Server';
     dock.hidden = false;
-    dock.innerHTML = `<div class="voice-dock-head"><span class="voice-dot"></span><span class="voice-dock-title"><b>Voice connected</b><small>${esc(serverName)} · ${esc(channelName)}</small></span><span class="voice-dock-count">${ids.length}/${VOICE_ROOM_LIMIT}</span></div><div class="voice-dock-people">${ids.slice(0, 4).map(id => { const person = voicePerson(id, serverId); return `<span title="${esc(person.username)}">${avatar(person, 24)}</span>`; }).join('')}${ids.length > 4 ? `<small>+${ids.length - 4}</small>` : ''}</div><div class="voice-dock-controls"><button class="btn btn-ghost" data-voice-dock-mic>${micOn ? 'Mute' : 'Unmute'}</button><button class="btn btn-ghost" data-voice-dock-leave>${host ? 'End call' : 'Leave'}</button></div>`;
-    dock.querySelector('[data-voice-dock-mic]').onclick = (e) => toggleVoiceMic(e.currentTarget);
+    dock.innerHTML = `<div class="voice-dock-head"><span class="voice-dot"></span><span class="voice-dock-title"><b>${connected ? 'Voice connected' : 'Connecting to voice'}</b><small>${esc(serverName)} · ${esc(channelName)}</small></span><span class="voice-dock-count">${ids.length}/${VOICE_ROOM_LIMIT}</span></div><div class="voice-dock-people">${ids.slice(0, 4).map(id => { const person = voicePerson(id, serverId); return `<span title="${esc(person.username)}">${avatar(person, 24)}</span>`; }).join('')}${ids.length > 4 ? `<small>+${ids.length - 4}</small>` : ''}</div><div class="voice-dock-controls"><button class="btn btn-ghost" data-voice-dock-mic ${connected ? '' : 'disabled'}>${micOn ? 'Mute' : 'Unmute'}</button><button class="btn btn-ghost" data-voice-dock-leave>${host ? 'End call' : 'Leave'}</button></div>`;
+    dock.querySelector('[data-voice-dock-mic]').onclick = e => toggleVoiceMic(e.currentTarget);
     dock.querySelector('[data-voice-dock-leave]').onclick = () => leaveVoiceCall();
 }
 
+function refreshVoiceControls(body) {
+    if (!voiceRoom || !body) return;
+    const { room, uid, serverId, speakingUids, deafened } = voiceRoom;
+    const micOn = room.localParticipant.isMicrophoneEnabled;
+    const micButton = body.querySelector('[data-voice-mic]');
+    if (micButton) {
+        micButton.disabled = !voiceRoom.connected;
+        micButton.innerHTML = `<span class="voice-control-icon">${ic(micOn ? 'mic' : 'mic-off', 21)}</span><span>${micOn ? 'Mute' : 'Unmute'}</span>`;
+        micButton.setAttribute('aria-label', micOn ? 'Mute microphone' : 'Unmute microphone');
+        micButton.setAttribute('aria-pressed', String(micOn));
+    }
+    const deafenButton = body.querySelector('[data-voice-deafen]');
+    if (deafenButton) {
+        deafenButton.disabled = !voiceRoom.connected;
+        deafenButton.innerHTML = `<span class="voice-control-icon">${ic(deafened ? 'sound-off' : 'sound', 21)}</span><span>${deafened ? 'Undeafen' : 'Deafen'}</span>`;
+        deafenButton.setAttribute('aria-label', deafened ? 'Turn audio back on' : 'Mute other people');
+        deafenButton.setAttribute('aria-pressed', String(deafened));
+    }
+    const status = body.querySelector('.voice-call-status');
+    if (status) status.textContent = deafened ? 'You are deafened · microphone muted' : micOn ? 'Microphone on · audio-only call' : 'Microphone off · audio-only call';
+    body.querySelectorAll('.voice-audio audio').forEach(audio => { audio.muted = deafened; });
+    renderVoiceTiles(body, [uid, ...room.remoteParticipants.keys()], serverId, room, speakingUids);
+}
+
 async function toggleVoiceMic(button, body = null) {
-    const local = voiceRoom?.room.localParticipant;
+    const state = voiceRoom;
+    const local = state?.room.localParticipant;
     if (!local) return;
     try {
         await local.setMicrophoneEnabled(!local.isMicrophoneEnabled);
-        if (body?.querySelector('.voice-mic-status')) body.querySelector('.voice-mic-status').textContent = `Microphone ${local.isMicrophoneEnabled ? 'on' : 'off'}`;
-        if (button) button.textContent = local.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone';
+        if (state.deafened && local.isMicrophoneEnabled) {
+            state.deafened = false;
+            state.body?.querySelectorAll('.voice-audio audio').forEach(audio => { audio.muted = false; });
+        }
+        refreshVoiceControls(body || state.body);
         renderVoiceDock();
     } catch {
-        const status = body?.querySelector('.voice-mic-status');
+        const status = (body || state.body)?.querySelector('.voice-call-status');
         if (status) status.textContent = 'Microphone permission or device unavailable. Check browser permissions and try again.';
         else toast('Microphone permission or device unavailable. Check browser permissions and try again.', 'error');
     }
 }
 
+async function toggleVoiceDeafen(body) {
+    const state = voiceRoom;
+    if (!state) return;
+    const next = !state.deafened;
+    if (next) {
+        try { await state.room.localParticipant.setMicrophoneEnabled(false); }
+        catch { toast('Could not safely mute your microphone. Check browser permissions and try again.', 'error'); return; }
+    }
+    state.deafened = next;
+    const stage = body || state.body;
+    stage?.querySelectorAll('.voice-audio audio').forEach(audio => { audio.muted = next; });
+    refreshVoiceControls(stage);
+    renderVoiceDock();
+}
+
+async function toggleVoiceFullscreen(body) {
+    try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await body.requestFullscreen();
+    } catch { toast('Full-screen mode is unavailable in this browser.'); }
+}
+
+function attachVoiceAudio(room, body, deafened) {
+    const holder = body.querySelector('.voice-audio');
+    if (!holder) return;
+    for (const participant of room.remoteParticipants.values()) {
+        for (const publication of participant.audioTrackPublications.values()) {
+            const track = publication.track;
+            if (!track || track.kind !== 'audio') continue;
+            track.detach().forEach(element => element.remove());
+            const audio = track.attach();
+            audio.autoplay = true;
+            audio.muted = deafened;
+            holder.appendChild(audio);
+        }
+    }
+}
 function renderConnectedVoicePanel(body) {
     if (!voiceRoom) return;
-    const { room, uid, host, serverId, channelName } = voiceRoom;
-    body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark">${ic('sound', 20)}</span><span><b>${esc(channelName)}</b><small>Connected · microphone starts muted</small></span></div><p class="voice-mic-status">Microphone ${room.localParticipant.isMicrophoneEnabled ? 'on' : 'off'}</p><div class="voice-member-list"></div><div class="voice-audio" aria-hidden="true"></div><div class="voice-controls"><button class="btn btn-ghost" data-voice-mic>${room.localParticipant.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}</button><button class="btn btn-ghost" data-voice-leave>${host ? 'End call' : 'Leave voice'}</button></div>`;
-    body.querySelector('.voice-member-list').innerHTML = voiceMemberRows([uid, ...room.remoteParticipants.keys()], serverId);
-    body.querySelector('[data-voice-mic]').onclick = (e) => toggleVoiceMic(e.currentTarget, body);
+    const state = voiceRoom;
+    state.body = body;
+    const { uid, serverId, channelName, host, room, connected } = state;
+    const serverName = S.serverDocs[serverId]?.name || S.servers[serverId]?.name || 'Server';
+    body.innerHTML = `<div class="voice-stage">
+        <div class="voice-stage-head"><span class="voice-stage-live"><i></i><b>${connected ? 'Voice connected' : 'Connecting to voice…'}</b><small>${esc(serverName)} · ${esc(channelName)}</small></span><span class="voice-stage-count">${[uid, ...room.remoteParticipants.keys()].length}/${VOICE_ROOM_LIMIT}</span></div>
+        <div class="voice-tiles" role="list" aria-label="People in this voice call"></div>
+        <div class="voice-stage-foot"><p class="voice-call-status" aria-live="polite"></p>
+            <div class="voice-controls-bar" role="toolbar" aria-label="Voice call controls">
+                <button type="button" class="voice-control" data-voice-mic></button>
+                <button type="button" class="voice-control" data-voice-deafen></button>
+                <button type="button" class="voice-control" disabled title="Video is not enabled for audio-only calls" aria-label="Video is not enabled"><span class="voice-control-icon">${ic('camera-off', 21)}</span><span>Video</span></button>
+                <button type="button" class="voice-control" disabled title="Screen sharing is not enabled for audio-only calls" aria-label="Screen sharing is not enabled"><span class="voice-control-icon">${ic('screen-share', 21)}</span><span>Share</span></button>
+                <button type="button" class="voice-control voice-control-leave" data-voice-leave aria-label="${host ? 'End call for everyone' : 'Leave call'}"><span class="voice-control-icon">${ic('call-end', 21)}</span><span>${host ? 'End call' : 'Leave'}</span></button>
+                <button type="button" class="voice-control voice-control-fullscreen" data-voice-fullscreen aria-label="Full screen" title="Full screen"><span class="voice-control-icon">${ic('expand', 20)}</span><span>Full screen</span></button>
+            </div>
+        </div>
+        <div class="voice-audio" aria-hidden="true"></div>
+    </div>`;
+    attachVoiceAudio(room, body, state.deafened);
+    renderVoiceTiles(body, [uid, ...room.remoteParticipants.keys()], serverId, room, state.speakingUids);
+    body.querySelector('[data-voice-mic]').onclick = e => toggleVoiceMic(e.currentTarget, body);
+    body.querySelector('[data-voice-deafen]').onclick = () => toggleVoiceDeafen(body);
     body.querySelector('[data-voice-leave]').onclick = () => leaveVoiceCall();
+    body.querySelector('[data-voice-fullscreen]').onclick = () => toggleVoiceFullscreen(body);
+    refreshVoiceControls(body);
 }
 
 export function renderVoiceChannel(container, serverId, channelId = '__voice__', channelName = 'Voice Lounge') {
     voiceCallUnsub?.();
     voiceCallUnsub = null;
-    container.innerHTML = `<div class="voice-page">
-      <div class="voice-page-banner"><span class="voice-page-banner-icon">${ic('sound', 22)}</span><span><b>${esc(channelName)}</b><small>Drop in, talk with your server, and keep chatting while you browse.</small></span></div>
-      <section class="voice-page-card" aria-live="polite"><div class="sp-empty">Loading ${esc(channelName)}…</div></section>
-    </div>`;
+    container.innerHTML = `<div class="voice-page"><section class="voice-page-card" aria-live="polite"><div class="voice-empty-state">Loading ${esc(channelName)}…</div></section></div>`;
     const body = container.querySelector('.voice-page-card');
 
     if (voiceRoom) {
         if (voiceRoom.serverId === serverId && voiceRoom.channelId === channelId) renderConnectedVoicePanel(body);
         else {
             const otherServer = S.serverDocs[voiceRoom.serverId]?.name || 'another server';
-            body.innerHTML = `<p class="sp-empty">You’re connected to ${esc(voiceRoom.channelName)} in ${esc(otherServer)}.</p><button class="btn btn-ghost" data-current-leave>Leave that call</button>`;
+            body.innerHTML = `<div class="voice-empty-state"><div class="voice-empty-icon">${ic('sound', 28)}</div><h2>You’re already in a call</h2><p>You’re connected to ${esc(voiceRoom.channelName)} in ${esc(otherServer)}.</p><button class="btn btn-danger" data-current-leave>Leave that call</button></div>`;
             body.querySelector('[data-current-leave]').onclick = () => leaveVoiceCall();
         }
         return;
     }
     if (!VOICE_TOKEN_URL) {
-        body.innerHTML = '<p class="sp-empty">Voice calls need a Cloudflare Worker token endpoint. Follow the setup steps in SETUP.md.</p>';
+        body.innerHTML = '<div class="voice-empty-state"><div class="voice-empty-icon">' + ic('sound', 28) + '</div><h2>Voice is not configured</h2><p>Voice calls need the Cloudflare Worker token endpoint. Follow the setup steps in SETUP.md.</p></div>';
         return;
     }
     if (voiceQuotaReached || voiceServiceUnavailable) {
-        body.innerHTML = `<p class="sp-empty">${voiceQuotaReached ? 'A free voice quota was reached in this session. Calls are disabled until the provider allowance resets.' : 'The free voice token service is unavailable. Check your connection and try again later.'}</p>`;
+        body.innerHTML = `<div class="voice-empty-state"><div class="voice-empty-icon">${ic('sound-off', 28)}</div><h2>Voice calls are paused</h2><p>${voiceQuotaReached ? 'A free voice quota was reached. Calls are disabled in this browser until the provider allowance resets.' : 'The free voice token service is unavailable. Check your connection and try again later.'}</p></div>`;
         return;
     }
 
@@ -830,20 +961,20 @@ export function renderVoiceChannel(container, serverId, channelId = '__voice__',
         if (!container.isConnected || voiceRoom || voiceQuotaReached || voiceServiceUnavailable) return;
         const item = snap.docs.find(docSnap => (docSnap.data().channelId || '__voice__') === channelId);
         if (!item) {
-            body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark">${ic('sound', 20)}</span><span><b>${esc(channelName)}</b><small>Voice only · up to ${VOICE_ROOM_LIMIT} people</small></span></div><p class="sp-empty">No one is connected yet. Start a call and your server members can join.</p><button class="btn btn-brass" data-voice-start>Start voice call</button><p class="voice-note">Your microphone starts muted. Turn it on only when you’re ready.</p><p class="voice-budget-note">Free-plan allowance is shared: 8 people in a call use about 480 participant-minutes per hour.</p>`;
+            body.innerHTML = `<div class="voice-empty-state"><div class="voice-empty-icon">${ic('sound', 30)}</div><h2>${esc(channelName)}</h2><p>No one is connected yet. Start an audio-only call for your server members.</p><button class="btn btn-brass" data-voice-start>Start voice call</button><p class="voice-budget-note">Microphone starts muted · up to ${VOICE_ROOM_LIMIT} people · free-plan minutes are shared across callers.</p></div>`;
             body.querySelector('[data-voice-start]').onclick = () => startVoiceCall(serverId, channelId, channelName, body);
             return;
         }
         const data = item.data();
         const ids = Object.entries(data.participants || {}).filter(([, joined]) => joined).map(([uid]) => uid);
-        body.innerHTML = `<div class="voice-room-overview"><span class="voice-room-mark is-live">${ic('sound', 20)}</span><span><b>${esc(channelName)}</b><small>${ids.length}/${VOICE_ROOM_LIMIT} connected</small></span></div><div class="voice-member-list">${voiceMemberRows(ids, serverId)}</div><button class="btn btn-brass" data-voice-join ${ids.length >= VOICE_ROOM_LIMIT && !data.participants?.[S.user.uid] ? 'disabled' : ''}>${data.participants?.[S.user.uid] ? 'Reconnect to call' : 'Join voice call'}</button><p class="voice-note">Your microphone starts muted. Video is off.</p><p class="voice-budget-note">Free-plan allowance is shared: 8 people in a call use about 480 participant-minutes per hour.</p>`;
-        body.querySelector('[data-voice-join]')?.addEventListener('click', () => joinVoiceCall(serverId, channelId, channelName, item.id, data, body));
+        body.innerHTML = `<div class="voice-prejoin"><div class="voice-prejoin-head"><span class="voice-room-mark is-live">${ic('sound', 21)}</span><span><b>${esc(channelName)}</b><small>${ids.length}/${VOICE_ROOM_LIMIT} in voice · audio only</small></span><span class="voice-live-tag">LIVE</span></div><div class="voice-tiles" role="list" aria-label="People in this voice call"></div><div class="voice-prejoin-foot"><p class="voice-budget-note">Free-plan allowance is shared: 8 people use about 480 participant-minutes per hour.</p><button class="btn btn-brass" data-voice-join ${ids.length >= VOICE_ROOM_LIMIT && !data.participants?.[S.user.uid] ? 'disabled' : ''}>${data.participants?.[S.user.uid] ? 'Reconnect to call' : 'Join voice call'}</button><p class="voice-note">Your microphone starts muted. Video is not enabled.</p></div></div>`;
+        renderVoiceTiles(body, ids, serverId);
+        body.querySelector('[data-voice-join]')?.addEventListener('click', () => joinVoiceCall(serverId, channelId, channelName, item.id, data, body, false));
     }, (err) => {
         if (err.code === 'resource-exhausted') voiceQuotaReached = true;
-        body.innerHTML = `<p class="sp-empty">${err.code === 'permission-denied' ? 'You need server membership to view this call.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice call presence is paused until it resets.' : 'Could not load voice calls. Check your connection and try again.'}</p>`;
+        body.innerHTML = `<div class="voice-empty-state"><div class="voice-empty-icon">${ic(err.code === 'permission-denied' ? 'lock' : 'sound-off', 28)}</div><h2>${err.code === 'permission-denied' ? 'Permission needed' : err.code === 'resource-exhausted' ? 'Free quota reached' : 'Could not load voice'}</h2><p>${err.code === 'permission-denied' ? 'You need server membership to view this call.' : err.code === 'resource-exhausted' ? 'Firestore’s free daily quota was reached. Voice call presence is paused until it resets.' : 'Could not load voice calls. Check your connection and try again.'}</p></div>`;
     });
 }
-
 async function startVoiceCall(serverId, channelId, channelName, body) {
     const callId = crypto.randomUUID();
     const call = doc(db, 'servers', serverId, 'voiceCalls', callId);
@@ -886,32 +1017,47 @@ async function joinVoiceCall(serverId, channelId, channelName, callId, callData,
         }
         const { Room, RoomEvent } = await import('https://cdn.jsdelivr.net/npm/livekit-client@2.26.2/dist/livekit-client.esm.mjs');
         const room = new Room({ adaptiveStream: true, dynacast: true });
-        body.innerHTML = '<p class="sp-empty">Connecting to the room…</p><div class="voice-audio" aria-hidden="true"></div>';
+        let speakingUids = new Set();
+        const state = { room, callRef, uid, host, serverId, channelId, channelName, callId, speakingUids, deafened: false, connected: false, body };
         room.on(RoomEvent.TrackSubscribed, track => {
             if (track.kind === 'audio') {
-                const audio = track.attach(); audio.autoplay = true;
+                const audio = track.attach(); audio.autoplay = true; audio.muted = state.deafened;
                 body.querySelector('.voice-audio')?.appendChild(audio);
             }
         });
         room.on(RoomEvent.TrackUnsubscribed, track => track.detach());
         const updateRoster = () => {
-            const list = body.querySelector('.voice-member-list');
-            if (list) list.innerHTML = voiceMemberRows([uid, ...room.remoteParticipants.keys()], serverId);
+            attachVoiceAudio(room, body, state.deafened);
+    renderVoiceTiles(body, [uid, ...room.remoteParticipants.keys()], serverId, room, state.speakingUids);
             renderVoiceDock();
         };
         room.on(RoomEvent.ParticipantConnected, updateRoster);
         room.on(RoomEvent.ParticipantDisconnected, updateRoster);
+        room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
+            speakingUids = new Set(speakers.map(participant => participant.identity));
+            state.speakingUids = speakingUids;
+            renderVoiceTiles(body, [uid, ...room.remoteParticipants.keys()], serverId, room, speakingUids);
+        });
         room.on(RoomEvent.Disconnected, () => {
             if (voiceRoom?.room === room) { voiceRoom = null; renderVoiceDock(); }
             updateDoc(callRef, { [`participants.${uid}`]: deleteField() }).then(() => {
                 if (host) return updateDoc(callRef, { active: false });
             }).catch(() => {});
         });
-        await room.connect(result.url, result.token);
-        voiceRoom = { room, callRef, uid, host, serverId, channelId, channelName, callId };
+        voiceRoom = state;
         renderVoiceDock();
         renderConnectedVoicePanel(body);
+        await room.connect(result.url, result.token);
+        if (voiceRoom !== state) { await room.disconnect(); return; }
+        state.connected = true;
+        state.speakingUids = new Set(room.activeSpeakers.map(participant => participant.identity));
+        refreshVoiceControls(body);
+        renderVoiceDock();
     } catch (e) {
+        if (voiceRoom?.callId === callId) {
+            const failedRoom = voiceRoom.room; voiceRoom = null; renderVoiceDock();
+            await failedRoom.disconnect().catch(() => {});
+        }
         if (reserved) {
             if (host) await updateDoc(callRef, { active: false }).catch(() => {});
             else await updateDoc(callRef, { [`participants.${uid}`]: deleteField() }).catch(() => {});
@@ -955,7 +1101,7 @@ async function pinsPanel(anchor) {
         const items = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() })).sort((a, b) => toMs(b.data.ts) - toMs(a.data.ts));
         node.querySelector('.sp-body').innerHTML = items.length ? items.map(m => {
             const p = senderOf(m.data);
-            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${renderMarkdown(m.data.text, { nameFor, meUid: S.user.uid }).html}</div></div>`;
+            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${messageSnippetHtml(m.data)}</div></div>`;
         }).join('') : `<p class="sp-empty">Nothing is pinned yet. Open the ⋯ menu on a message and choose Pin message.</p>`;
         node.querySelector('.sp-body').addEventListener('click', e => { const it = e.target.closest('[data-go]'); if (it) { closePopover(); jumpTo(it.dataset.go); } });
     } catch (e) { node.querySelector('.sp-body').innerHTML = `<p class="sp-empty">Could not load pins.</p>`; }
@@ -976,7 +1122,7 @@ async function searchPanel(term, anchor) {
         const items = [...found.values()].sort((a, b) => compareMessages(b, a)).slice(0, 50);
         const results = items.map(m => {
             const p = senderOf(m.data);
-            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${renderMarkdown(m.data.text, { nameFor, meUid: S.user.uid }).html}</div></div>`;
+            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${messageSnippetHtml(m.data)}</div></div>`;
         }).join('');
         const status = state ? `<p class="sp-empty">${esc(state)}</p>` : '';
         const more = !exhausted ? `<button class="btn btn-ghost btn-sm" data-search-older ${searching ? 'disabled' : ''}>${searching ? 'Searching older messages…' : 'Search older messages'}</button>` : '';

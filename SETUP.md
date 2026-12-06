@@ -4,7 +4,7 @@ This site is hosted as static GitHub Pages files. The repository contains no dep
 
 ## Group voice calls
 
-Each server has a built-in Voice Lounge plus up to 8 additional named voice channels. Each voice channel has its own audio-only call and participant list, capped at 8 people. A member can connect to one call from their browser at a time. Firestore stores call metadata and member presence only. WebRTC audio goes directly through LiveKit Cloud. The microphone starts muted; participants can mute, unmute, leave, or (the host) end the call. Video publishing is denied by the token service.
+Each server has a built-in Voice Lounge plus up to 8 additional named voice channels. Each voice channel has its own audio-only call and participant list, capped at 8 people. A member can connect to one call from their browser at a time. Firestore stores call metadata and member presence only. WebRTC audio goes directly through LiveKit Cloud. The microphone starts muted; participants can mute, deafen their local audio, leave, or (the host) end the call. The call stage shows full-size member avatars, lets users open each member profile, and outlines active speakers using LiveKit speaker events. Full-screen is available; video and screen sharing stay disabled for these audio-only calls. Video publishing is denied by the token service.
 
 ### Free services and limits checked 6 December 2026
 
