@@ -1,5 +1,6 @@
 // Shared app state. Modules read and write S directly and call
 // emit('name') so other parts can redraw.
+import { db, collection, doc, onSnapshot, setDoc } from './firebase.js';
 
 export const S = {
     user: null,            // Firebase auth user
@@ -41,18 +42,35 @@ export const ctxKey = (c) => {
 };
 
 export function loadPrefs(uid) {
+    readSyncUnsub?.();
+    S.read = {};
     try {
         const raw = localStorage.getItem(`hub.prefs.${uid}`);
         if (raw) Object.assign(S.prefs, JSON.parse(raw));
         const rd = localStorage.getItem(`hub.read.${uid}`);
-        if (rd) S.read = JSON.parse(rd) || {};
+        if (rd) S.read = { ...S.read, ...(JSON.parse(rd) || {}) };
     } catch {}
+    readSyncUnsub = onSnapshot(collection(db, 'users', uid, 'readStates'), snap => {
+        let changed = false;
+        snap.forEach(d => {
+            const t = Number(d.data().t) || 0;
+            if (t > (S.read[d.id] || 0)) { S.read[d.id] = t; changed = true; }
+        });
+        if (changed) {
+            try { localStorage.setItem(`hub.read.${uid}`, JSON.stringify(S.read)); } catch {}
+            emit('unread');
+        }
+    }, () => {});
+    return readSyncUnsub;
 }
 export function savePrefs() {
     if (!S.user) return;
     try { localStorage.setItem(`hub.prefs.${S.user.uid}`, JSON.stringify(S.prefs)); } catch {}
 }
 let readSaveT = null;
+let readSyncUnsub = null;
+let cloudReadT = null;
+const cloudReadQueue = new Map();
 export function markRead(key, ms = Date.now()) {
     if (!key) return;
     // Inbox entries are timestamped immediately after their chat message is
@@ -64,10 +82,17 @@ export function markRead(key, ms = Date.now()) {
     if ((S.read[key] || 0) >= ms && !S.mentions[key]) return;
     S.read[key] = Math.max(S.read[key] || 0, ms);
     delete S.mentions[key];
+    const uid = S.user?.uid;
+    if (uid) cloudReadQueue.set(key, { uid, t: S.read[key] });
     clearTimeout(readSaveT);
     readSaveT = setTimeout(() => {
-        try { localStorage.setItem(`hub.read.${S.user?.uid}`, JSON.stringify(S.read)); } catch {}
+        if (uid) try { localStorage.setItem(`hub.read.${uid}`, JSON.stringify(S.read)); } catch {}
     }, 300);
+    clearTimeout(cloudReadT);
+    cloudReadT = setTimeout(() => {
+        const pending = [...cloudReadQueue]; cloudReadQueue.clear();
+        pending.forEach(([contextId, entry]) => setDoc(doc(db, 'users', entry.uid, 'readStates', contextId), { t: entry.t }, { merge: true }).catch(() => {}));
+    }, 700);
     emit('unread');
 }
 export function isUnread(key) {

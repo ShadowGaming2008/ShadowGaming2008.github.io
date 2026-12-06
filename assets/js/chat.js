@@ -28,6 +28,20 @@ let readBoundary = 0;
 let lastRenderKey = '';
 let hasMore = false;
 const pending = new Map(); // local id -> {data, failed}
+const drafts = {};
+let draftsOwner = null;
+const persistDraftsSoon = debounce(() => {
+    if (!draftsOwner) return;
+    try { localStorage.setItem(`hub.drafts.${draftsOwner}`, JSON.stringify(drafts)); } catch {}
+}, 250);
+
+function loadDrafts() {
+    const uid = S.user?.uid;
+    if (!uid || draftsOwner === uid) return;
+    Object.keys(drafts).forEach(k => delete drafts[k]);
+    draftsOwner = uid;
+    try { Object.assign(drafts, JSON.parse(localStorage.getItem(`hub.drafts.${uid}`) || '{}')); } catch {}
+}
 
 const msgsEl = () => $('#msgs');
 const input = () => $('#input');
@@ -35,7 +49,7 @@ const input = () => $('#input');
 export function init() {
     const inp = input();
     inp.addEventListener('keydown', onKey);
-    inp.addEventListener('input', () => { autoSize(); updateCount(); onTypingInput(); mentionAutocomplete(); });
+    inp.addEventListener('input', () => { autoSize(); updateCount(); onTypingInput(); mentionAutocomplete(); if (cur) { drafts[ctxKey(cur)] = inp.value; persistDraftsSoon(); } });
     inp.addEventListener('paste', () => setTimeout(autoSize, 0));
     $('#compEmoji').addEventListener('click', (e) => emojiPicker(e.currentTarget, (em) => insertAtCursor(em), { keepOpen: false }));
     $('#compGame').addEventListener('click', (e) => gameMenu(e.currentTarget));
@@ -59,6 +73,7 @@ export function open(c) {
     const same = cur && cur.type === c.type && cur.id === c.id && cur.channelId === c.channelId;
     if (same) { Object.assign(cur, c); return; } // keep the same object so live listeners stay attached
     close();
+    loadDrafts();
     cur = c;
     windowSize = PAGE;
     messages = [];
@@ -75,11 +90,11 @@ export function open(c) {
     if (matchMedia('(pointer:fine)').matches) setTimeout(() => input().focus(), 30);
 }
 
-const drafts = {};
 export function close() {
     if (cur) {
         const key = ctxKey(cur);
         drafts[key] = input().value;
+        persistDraftsSoon();
         stopTyping();
     }
     unsubMsgs?.(); unsubMsgs = null;
@@ -534,6 +549,7 @@ function clearInput() {
     input().value = '';
     autoSize(); updateCount();
     drafts[ctxKey(cur)] = '';
+    persistDraftsSoon();
     stopTyping();
 }
 

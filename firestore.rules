@@ -118,6 +118,16 @@ service cloud.firestore {
         allow read, write: if signedIn() && me() == uid;
       }
 
+      // Per-device read positions are merged by the client so unread state
+      // follows the signed-in account across browsers without exposing it.
+      match /readStates/{contextId} {
+        allow read: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && request.resource.data.keys().hasOnly(['t'])
+          && request.resource.data.t is number;
+        allow delete: if signedIn() && me() == uid;
+      }
+
       // Pointer to each server the user is in.
       match /servers/{serverId} {
         allow read, write: if signedIn() && me() == uid;

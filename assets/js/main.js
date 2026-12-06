@@ -31,6 +31,24 @@ $('#googleIcon').innerHTML = ic('globe', 18);
 // Sign in
 // ─────────────────────────────────────────────────────────────────
 const gate = $('#gate'), boot = $('#boot'), appEl = $('#app');
+const connectionNotice = el('<div class="connection-notice" id="connectionNotice" role="status" aria-live="polite" hidden></div>');
+appEl.appendChild(connectionNotice);
+let reconnectNoticeTimer = null;
+function showConnectionState() {
+    clearTimeout(reconnectNoticeTimer);
+    if (!navigator.onLine) {
+        connectionNotice.textContent = 'You are offline. Messages will need a connection to send.';
+        connectionNotice.classList.remove('is-online');
+        connectionNotice.hidden = false;
+    } else if (!connectionNotice.hidden) {
+        connectionNotice.textContent = 'Connection restored.';
+        connectionNotice.classList.add('is-online');
+        reconnectNoticeTimer = setTimeout(() => { connectionNotice.hidden = true; }, 2400);
+    }
+}
+addEventListener('offline', showConnectionState);
+addEventListener('online', showConnectionState);
+if (!navigator.onLine) showConnectionState();
 let gateMode = 'signin';
 
 function setGateMode(mode) {
@@ -107,7 +125,8 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
     S.user = user;
-    loadPrefs(user.uid);
+    const stopReadSync = loadPrefs(user.uid);
+    if (stopReadSync) unsubs.push(stopReadSync);
     gate.hidden = true;
     try { await ensureProfile(); }
     catch (e) {

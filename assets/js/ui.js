@@ -45,18 +45,27 @@ document.addEventListener('mousedown', (e) => {
 
 // items: [{label, icon, danger, sub, onClick} | 'sep']
 export function menu(anchor, items, opts = {}) {
-    const node = el(`<div class="menu" role="menu"></div>`);
+    const node = el(`<div class="menu" role="menu" aria-label="${esc(opts.label || 'Actions')}"></div>`);
     items.filter(Boolean).forEach(it => {
         if (it === 'sep') { node.appendChild(el('<hr>')); return; }
         const label = String(it.label || '').toLowerCase();
-        const iconName = it.icon || (label.includes('profile') || label.includes('friend') ? 'user' : label.includes('invite') ? 'user-plus' : label.includes('copy') ? 'copy' : label.includes('pin') ? 'pin' : label.includes('mute') ? 'sound-off' : label.includes('leave') || label.includes('sign out') ? 'leave' : label.includes('delete') || label.includes('remove') || it.danger ? 'trash' : label.includes('setting') || label.includes('edit') ? 'gear' : label.includes('search') ? 'search' : label.includes('reply') || label.includes('message') ? 'chat' : 'dots');
+        const iconName = it.icon || (label.includes('move server up') || label.includes('move server down') ? 'chevron-down' : label.includes('mark as read') ? 'check' : label.includes('profile') || label.includes('friend') ? 'user' : label.includes('invite') ? 'user-plus' : label.includes('copy') ? 'copy' : label.includes('pin') ? 'pin' : label.includes('mute') ? 'sound-off' : label.includes('leave') || label.includes('sign out') ? 'leave' : label.includes('delete') || label.includes('remove') || it.danger ? 'trash' : label.includes('setting') || label.includes('edit') ? 'gear' : label.includes('search') ? 'search' : label.includes('reply') || label.includes('message') ? 'chat' : 'dots');
         const itemIcon = glyphKey(iconName) ? glyph(iconName, 16) : ic(/^[a-z-]+$/.test(iconName) ? iconName : 'dots', 16);
-        const b = el(`<button role="menuitem" class="${it.danger ? 'danger' : ''}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${itemIcon}</button>`);
+        const b = el(`<button role="menuitem" class="menu-action${it.danger ? ' danger' : ''}${label.includes('move server up') ? ' menu-action--up' : ''}"${it.disabled ? ' disabled aria-disabled="true"' : ''}><span class="menu-icon" aria-hidden="true">${itemIcon}</span><span class="menu-copy"><span class="menu-label">${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></button>`);
+        if (it.disabled) { node.appendChild(b); return; }
         b.addEventListener('click', () => { closePopover(); it.onClick?.(); });
         node.appendChild(b);
     });
     popover(node, anchor, { side: opts.side || 'bottom', align: opts.align || 'start' });
-    node.querySelector('button')?.focus();
+    const actions = () => [...node.querySelectorAll('button:not([aria-disabled="true"])')];
+    node.addEventListener('keydown', e => {
+        const list = actions(), index = list.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); closePopover(); anchor instanceof HTMLElement && anchor.focus(); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(index + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus(); }
+        else if (e.key === 'Home') { e.preventDefault(); list[0]?.focus(); }
+        else if (e.key === 'End') { e.preventDefault(); list.at(-1)?.focus(); }
+    });
+    actions()[0]?.focus();
     return node;
 }
 
@@ -174,12 +183,17 @@ export function emojiPicker(anchor, onPick, opts = {}) {
 // Tooltips from data-tip attributes
 const tip = () => document.getElementById('tip');
 let tipTarget = null;
+let tipTimer = null;
 document.addEventListener('mouseover', (e) => {
     const t = e.target.closest('[data-tip]');
     if (t === tipTarget) return;
     tipTarget = t;
     const tp = tip();
-    if (!t || !tp) { tp && (tp.hidden = true); return; }
+    clearTimeout(tipTimer);
+    if (tp) tp.hidden = true;
+    if (!t || !tp) return;
+    tipTimer = setTimeout(() => {
+    if (tipTarget !== t) return;
     tp.textContent = t.dataset.tip;
     tp.hidden = false;
     const r = t.getBoundingClientRect();
@@ -195,5 +209,6 @@ document.addEventListener('mouseover', (e) => {
         tp.style.left = `${x}px`;
         tp.style.top = `${y}px`;
     }
+    }, 350);
 });
-document.addEventListener('mousedown', () => { const tp = tip(); if (tp) tp.hidden = true; tipTarget = null; });
+document.addEventListener('mousedown', () => { clearTimeout(tipTimer); const tp = tip(); if (tp) tp.hidden = true; tipTarget = null; });
