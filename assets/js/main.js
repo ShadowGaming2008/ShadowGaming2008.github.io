@@ -190,7 +190,8 @@ async function ensureProfile(attempt = 0) {
         applyLook();
         if (prev && (prev.username !== S.me.username || prev.avatarEmoji !== S.me.avatarEmoji || prev.photoURL !== S.me.photoURL
             || prev.avatarDecoration !== S.me.avatarDecoration || prev.profileEffect !== S.me.profileEffect
-            || JSON.stringify(prev.profileColor || null) !== JSON.stringify(S.me.profileColor || null))) {
+            || JSON.stringify(prev.profileColor || null) !== JSON.stringify(S.me.profileColor || null)
+            || JSON.stringify(prev.profileBodyColor || null) !== JSON.stringify(S.me.profileBodyColor || null))) {
             propagateMyProfile();
             emit('profiles');
         }
@@ -206,6 +207,7 @@ async function propagateMyProfile() {
         [`members.${uid}.avatarEmoji`]: me.avatarEmoji || null,
         [`members.${uid}.photoURL`]: me.photoURL || null,
         [`members.${uid}.profileColor`]: me.profileColor || null,
+        [`members.${uid}.profileBodyColor`]: me.profileBodyColor || null,
         [`members.${uid}.avatarDecoration`]: me.avatarDecoration || null,
         [`members.${uid}.profileEffect`]: me.profileEffect || null
     };
@@ -213,6 +215,7 @@ async function propagateMyProfile() {
     await Promise.all(Object.values(S.dms).map(d => d.otherUid && setDoc(doc(db, 'users', d.otherUid, 'dms', dmIdFor(uid, d.otherUid)), {
         otherUid: uid, otherName: me.username || 'Player', otherAvatarEmoji: me.avatarEmoji || null,
         otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null,
+        otherProfileBodyColor: me.profileBodyColor || null,
         otherAvatarDecoration: me.avatarDecoration || null, otherProfileEffect: me.profileEffect || null
     }, { merge: true }).catch(() => {})));
 }
@@ -231,11 +234,14 @@ export function watchProfile(uid) {
             username: d.username, avatarEmoji: d.avatarEmoji, photoURL: d.photoURL,
             profileColor: d.profileColor, bio: d.bio, customStatus: d.customStatus,
             avatarDecoration: d.avatarDecoration || null, profileEffect: d.profileEffect || null,
-            createdAt: d.createdAt, stats: d.stats, monopolyStats: d.monopolyStats, bannerColor: d.bannerColor
+            createdAt: d.createdAt, stats: d.stats, monopolyStats: d.monopolyStats, bannerColor: d.bannerColor,
+            profileBodyColor: d.profileBodyColor || null
         };
         if (!prev || prev.username !== d.username || prev.avatarEmoji !== d.avatarEmoji
             || prev.avatarDecoration !== d.avatarDecoration || prev.profileEffect !== d.profileEffect
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(d.profileColor || null)
+            || JSON.stringify(prev.profileBodyColor || null) !== JSON.stringify(d.profileBodyColor || null)
+            || JSON.stringify(prev.bannerColor || null) !== JSON.stringify(d.bannerColor || null)
             || prev.customStatus !== d.customStatus) emitProfilesSoon();
     }, () => {});
 }
@@ -506,12 +512,14 @@ export async function openDmWith(otherUid) {
         await setDoc(doc(db, 'users', S.user.uid, 'dms', dmId), {
             otherUid, otherName: other.username || 'Player', otherAvatarEmoji: other.avatarEmoji || null,
             otherPhotoURL: other.photoURL || null, otherProfileColor: other.profileColor || null,
+            otherProfileBodyColor: other.profileBodyColor || null,
             otherAvatarDecoration: other.avatarDecoration || null, otherProfileEffect: other.profileEffect || null,
             lastActive: serverTimestamp(), hidden: false
         }, { merge: true });
         await setDoc(doc(db, 'users', otherUid, 'dms', dmId), {
             otherUid: S.user.uid, otherName: me.username || 'Player', otherAvatarEmoji: me.avatarEmoji || null,
             otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null,
+            otherProfileBodyColor: me.profileBodyColor || null,
             otherAvatarDecoration: me.avatarDecoration || null, otherProfileEffect: me.profileEffect || null,
             lastActive: serverTimestamp()
         }, { merge: true });
@@ -1738,7 +1746,8 @@ export function profileCard(uid, anchor, side = 'right') {
     const member = Object.values(S.serverDocs).map(server => server.members?.[uid]).find(Boolean) || {};
     const p = who(uid, {
         name: member.name, avatarEmoji: member.avatarEmoji, photoURL: member.photoURL,
-        profileColor: member.profileColor, avatarDecoration: member.avatarDecoration,
+        profileColor: member.profileColor, profileBodyColor: member.profileBodyColor,
+        avatarDecoration: member.avatarDecoration,
         profileEffect: member.profileEffect
     });
     const banner = colorCss(p.bannerColor) || colorCss(p.profileColor) || hashColor(p.username);
@@ -1749,7 +1758,7 @@ export function profileCard(uid, anchor, side = 'right') {
     const node = el(`<div class="pcard${profileEffect ? ' pc-profile-fx profile-fx-intro profile-fx-loop' : ''}"${profileEffect ? ` data-profile-effect="${esc(profileEffect)}"` : ''}>
         <div class="pc-banner" style="background:${banner}"></div>
         <div class="pc-av">${avatar(p, 80)}<span class="status-dot ${act ? 'playing' : st}"></span></div>
-        <div class="pc-body">
+            <div class="pc-body" style="--profile-panel-fill:${colorCss(p.profileBodyColor) || 'var(--rail)'}">
             <div class="pc-name">${esc(p.username)}</div>
             ${p.customStatus ? `<div class="pc-custom">${esc(p.customStatus)}</div>` : ''}
             ${act ? `<div class="pc-sec"><h5>Playing now</h5><div class="pc-playing"><img src="${GAMES[act.g]?.icon}" alt=""><div><b>${esc(GAMES[act.g]?.name || 'Game')}</b><small style="display:block;color:var(--muted)">${act.st === 'playing' ? 'Game in progress' : 'Lobby open'}</small></div>${act.st === 'lobby' && !me ? `<button class="btn btn-brass btn-sm" data-join-act style="margin-left:auto">Join</button>` : ''}</div></div>` : ''}
@@ -1811,7 +1820,7 @@ function openSettings(tab = 'profile') {
     const draft = {
         username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null,
         profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' },
-        bannerColor: S.me.bannerColor || null,
+        bannerColor: S.me.bannerColor || null, profileBodyColor: S.me.profileBodyColor || null,
         theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null,
         appColors: { ...(S.me.appColors || {}) }
     };
@@ -1840,13 +1849,14 @@ function openSettings(tab = 'profile') {
         const changed = draft.username !== (S.me.username || '') || draft.bio !== (S.me.bio || '') || draft.avatarEmoji !== (S.me.avatarEmoji || null)
             || JSON.stringify(draft.profileColor) !== JSON.stringify(S.me.profileColor || { type: 'solid', c1: '#7c6af5' })
             || JSON.stringify(draft.bannerColor) !== JSON.stringify(S.me.bannerColor || null)
+            || JSON.stringify(draft.profileBodyColor) !== JSON.stringify(S.me.profileBodyColor || null)
             || draft.theme !== (S.me.theme || 'dark') || draft.accentColor !== (S.me.accentColor || null)
             || JSON.stringify(draft.appColors) !== JSON.stringify(S.me.appColors || {});
         if (changed && !saveBar) {
             saveBar = el(`<div class="save-bar"><span>You have unsaved changes.</span><button class="btn btn-ghost btn-sm" data-r>Reset</button><button class="btn btn-ok btn-sm" data-s>Save changes</button></div>`);
             node.appendChild(saveBar);
             saveBar.querySelector('[data-r]').addEventListener('click', () => {
-                Object.assign(draft, { username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' }, bannerColor: S.me.bannerColor || null, theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null, appColors: { ...(S.me.appColors || {}) } });
+                Object.assign(draft, { username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' }, bannerColor: S.me.bannerColor || null, profileBodyColor: S.me.profileBodyColor || null, theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null, appColors: { ...(S.me.appColors || {}) } });
                 applyDraftLook(); show(cur); dirty();
             });
             saveBar.querySelector('[data-s]').addEventListener('click', save);
@@ -1867,12 +1877,12 @@ function openSettings(tab = 'profile') {
         try {
             await updateDoc(doc(db, 'users', S.user.uid), {
                 username: name, usernameLower: name.toLowerCase(), bio: draft.bio.trim().slice(0, 190),
-                avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor,
+                avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor,
                 theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors
             });
             setDoc(doc(db, 'leaderboard', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
             setDoc(doc(db, 'leaderboard_monopoly', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
-            Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors });
+            Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor, theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors });
             saveBar?.remove(); saveBar = null;
             toast('Settings saved.', 'success');
             show(cur);
@@ -1920,10 +1930,11 @@ function openSettings(tab = 'profile') {
                 <p class="hint" style="margin-top:8px">${S.me.photoURL ? 'With no emoji picked, your Google photo is used. ' : ''}<button class="link-btn" id="spNoAv">Use ${S.me.photoURL ? 'my photo' : 'my initial'} instead</button></p></div>
                 <div class="field"><span>Avatar colour</span>${colorInputs('pc', draft.profileColor)}</div>
                 <div class="field"><span>Banner</span>${colorInputs('ban', draft.bannerColor)}</div>
+                <div class="field"><span>Profile panel colour</span>${colorInputs('body', draft.profileBodyColor)}</div>
             </div><div><h3 style="margin-top:0">Preview</h3><div class="popover pcard" style="position:static;animation:none" id="spPrev"></div></div></div>`;
             const drawPrev = () => {
                 const p = { ...S.me, ...draft };
-                pane.querySelector('#spPrev').innerHTML = `<div class="pc-banner" style="background:${colorCss(draft.bannerColor) || colorCss(draft.profileColor) || hashColor(p.username)}"></div><div class="pc-av">${avatar(p, 80)}</div><div class="pc-body"><div class="pc-name">${esc(draft.username || 'Player')}</div>${S.me.customStatus ? `<div class="pc-custom">${esc(S.me.customStatus)}</div>` : ''}${draft.bio ? `<div class="pc-sec"><h5>About me</h5><p>${esc(draft.bio)}</p></div>` : ''}</div>`;
+                pane.querySelector('#spPrev').innerHTML = `<div class="pc-banner" style="background:${colorCss(draft.bannerColor) || colorCss(draft.profileColor) || hashColor(p.username)}"></div><div class="pc-av">${avatar(p, 80)}</div><div class="pc-body" style="--profile-panel-fill:${colorCss(draft.profileBodyColor) || 'var(--rail)'}"><div class="pc-name">${esc(draft.username || 'Player')}</div>${S.me.customStatus ? `<div class="pc-custom">${esc(S.me.customStatus)}</div>` : ''}${draft.bio ? `<div class="pc-sec"><h5>About me</h5><p>${esc(draft.bio)}</p></div>` : ''}</div>`;
             };
             drawPrev();
             pane.querySelector('#spName').addEventListener('input', e => { draft.username = e.target.value; drawPrev(); dirty(); });
@@ -1944,6 +1955,7 @@ function openSettings(tab = 'profile') {
             };
             wire('pc', 'profileColor');
             wire('ban', 'bannerColor', true);
+            wire('body', 'profileBodyColor');
         } else if (t === 'cosmetics') {
             close();
             go({ type: 'shop' });

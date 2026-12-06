@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" fill="none">
+  <defs>
+    <linearGradient id="base" x1="46" y1="13" x2="1170" y2="364" gradientUnits="userSpaceOnUse"><stop stop-color="#22203F"/><stop offset=".52" stop-color="#233D50"/><stop offset="1" stop-color="#14484D"/></linearGradient>
+    <linearGradient id="flow" x1="142" y1="354" x2="1049" y2="57" gradientUnits="userSpaceOnUse"><stop stop-color="#6D5CEB" stop-opacity="0"/><stop offset=".31" stop-color="#8A79F6" stop-opacity=".5"/><stop offset=".59" stop-color="#A3C3FF" stop-opacity=".38"/><stop offset=".84" stop-color="#54D1C0" stop-opacity=".52"/><stop offset="1" stop-color="#4DD4C3" stop-opacity="0"/></linearGradient>
+    <radialGradient id="haze" cx="0" cy="0" r="1" gradientTransform="matrix(418 0 0 142 811 201)" gradientUnits="userSpaceOnUse"><stop stop-color="#41BDB2" stop-opacity=".28"/><stop offset="1" stop-color="#41BDB2" stop-opacity="0"/></radialGradient>
+    <filter id="fog" x="-20%" y="-70%" width="140%" height="240%"><feGaussianBlur stdDeviation="25"/></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".76" numOctaves="3" seed="12" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .2"/></feComponentTransfer></filter>
+  </defs>
+  <path fill="url(#base)" d="M0 0h1200v360H0z"/>
+  <ellipse cx="811" cy="201" rx="418" ry="142" fill="url(#haze)"/>
+  <path d="M481 397c83-91 115-177 236-225 110-43 207-4 315-49 65-27 115-77 184-122v393H481Z" fill="url(#flow)" filter="url(#fog)"/>
+  <path d="M312 387c139-104 233-208 374-236 145-29 207 35 345-14 65-23 127-75 204-139" stroke="url(#flow)" stroke-width="37" stroke-linecap="round" opacity=".35" filter="url(#fog)"/>
+  <path d="M328 377c141-104 231-194 365-224 143-32 219 28 351-20 81-29 137-80 196-132" stroke="#B9C5FF" stroke-opacity=".38" stroke-width="1.5"/>
+  <path d="M456 368c105-81 198-139 297-157 115-21 203 21 321-22 67-25 117-66 168-111M563 366c103-56 186-94 268-104 115-14 189 17 280-20 57-22 99-53 148-92" stroke="#A9F0E4" stroke-opacity=".22" stroke-width="1.2"/>
+  <path d="M844 74c19 15 34 18 52 13 20-6 31-25 48-37M1006 281c21-10 33-9 51-3 15 5 24 15 39 19M720 172c13 7 22 7 33 2 11-5 19-16 27-23" stroke="#E7E3FF" stroke-opacity=".18" stroke-width="8" stroke-linecap="round"/>
+  <g fill="#E8FDF7" opacity=".77"><path d="m906 89 3.4 9.1 9.1 3.4-9.1 3.4-3.4 9.1-3.4-9.1-9.1-3.4 9.1-3.4 3.4-9.1ZM1076 192l2.8 7.4 7.4 2.8-7.4 2.8-2.8 7.4-2.8-7.4-7.4-2.8 7.4-2.8 2.8-7.4ZM781 263l2 5.2 5.2 2-5.2 2-2 5.2-2-5.2-5.2-2 5.2-2 2-5.2Z"/></g>
+  <g fill="#B8EDE8" opacity=".52"><path d="M975 84h2v2h-2zM1121 130h1.5v1.5h-1.5zM815 125h1.5v1.5H815zM1024 244h2v2h-2zM688 219h1.5v1.5h-1.5zM1152 268h2v2h-2zM946 311h1.5v1.5h-1.5z"/></g>
+  <rect width="1200" height="360" filter="url(#grain)" opacity=".14"/>
+</svg>

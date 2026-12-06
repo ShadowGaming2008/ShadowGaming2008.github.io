@@ -108,7 +108,25 @@ export function avatar(p = {}, size = 40) {
     }
     const decoration = ['orbiting-comets', 'starlight-crown', 'pixel-spark'].includes(p.avatarDecoration) ? p.avatarDecoration : '';
     if (!decoration) return face;
-    return `<span class="av-cosmetic" data-decoration="${decoration}" style="width:${size}px;height:${size}px">${face}<span class="av-decoration" aria-hidden="true"></span></span>`;
+    return `<span class="av-cosmetic" data-decoration="${decoration}" style="width:${size}px;height:${size}px">${face}<span class="av-decoration" aria-hidden="true"><svg class="av-decoration-art" viewBox="0 0 140 140" focusable="false" aria-hidden="true">
+        <g data-decoration-art="orbiting-comets" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M113 25A63 63 0 0 1 132 65" stroke="#36d8cd" stroke-width="8" opacity=".2"/><path d="M113 25A63 63 0 0 1 132 65" stroke="#a7fff1" stroke-width="4.5"/>
+            <path d="M47 130A63 63 0 0 1 12 85" stroke="#4b9ff0" stroke-width="8" opacity=".2"/><path d="M47 130A63 63 0 0 1 12 85" stroke="#83f6e8" stroke-width="4.5"/>
+            <circle cx="130" cy="59" r="3.5" fill="#e1fffa" stroke="none"/><circle cx="14" cy="82" r="3.5" fill="#bbf8ff" stroke="none"/>
+        </g>
+        <g data-decoration-art="starlight-crown" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m28 39 11-19 15 12L70 8l16 24 15-12 11 19Q70 49 28 39Z" fill="#7965d8" fill-opacity=".48" stroke="#b7a7ff" stroke-width="4.5"/>
+            <path d="M34 41Q70 49 106 41" stroke="#f2c86b" stroke-width="4.5"/>
+            <path d="m39 11 2 4 4 .5-3 3 .7 4.5-3.7-2.2-3.7 2.2.7-4.5-3-3 4-.5Z" fill="#ffe5a0" stroke="none"/>
+            <path d="m70 1 2.4 5 5.3.7-3.9 3.7.9 5.2-4.7-2.5-4.7 2.5.9-5.2-3.9-3.7 5.3-.7Z" fill="#fff3ca" stroke="none"/>
+            <path d="m101 11 2 4 4 .5-3 3 .7 4.5-3.7-2.2-3.7 2.2.7-4.5-3-3 4-.5Z" fill="#d1c5ff" stroke="none"/>
+        </g>
+        <g data-decoration-art="pixel-spark" shape-rendering="crispEdges">
+            <path d="M32 10h8v8h-8zM97 13h6v6h-6zM8 78h9v9H8zM123 51h8v8h-8zM28 116h6v6h-6z" fill="#b99aff"/>
+            <path d="M34 12h4v4h-4zM99 14h3v3h-3zM10 80h5v5h-5zM125 53h4v4h-4zM29 117h3v3h-3z" fill="#fff1c4"/>
+            <path d="M53 6h4v4h-4zM116 91h5v5h-5z" fill="#69e4da"/>
+        </g>
+    </svg></span></span>`;
 }
 
 let toastHost = null;

@@ -6,6 +6,7 @@ import { S, on, emit, who } from './state.js';
 import { promptBox } from './ui.js';
 import { GAMES, gameUrl, standaloneUrl, STATUS_LABEL } from './activities.js';
 import * as Chat from './chat.js';
+import { recordCompletedGame } from './cosmetics.js';
 import { refreshPresence, go, profileCard } from './main.js';
 import { ic } from './icons.js';
 
@@ -104,8 +105,14 @@ function onGameMessage(e) {
     const a = S.activity;
     if (d.type === 'room') {
         const codeChanged = d.code && d.code !== a.code;
+        const wasPlaying = a.status === 'playing' || a.questGameStarted;
         a.code = d.code || a.code;
         a.status = d.status || a.status || 'lobby';
+        if (a.status === 'playing') a.questGameStarted = true;
+        if (a.status === 'finished' && wasPlaying && !a.questGameRecorded) {
+            a.questGameRecorded = true;
+            recordCompletedGame(S.user?.uid, a.game);
+        }
         if (codeChanged && a.code !== a.joinedCode) a.host = true;
         if (a.code && postedFor !== a.code && a.host && !S.prefs.noAutoInvite) {
             postedFor = a.code;
