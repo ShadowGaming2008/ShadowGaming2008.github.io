@@ -2505,11 +2505,16 @@ function animateCardMove(fromRect, toEl) {
     ghost.style.pointerEvents = 'none';
     document.body.appendChild(ghost);
 
-    requestAnimationFrame(() => {
-        ghost.style.transition = `transform ${CARD_MOVE_MS}ms cubic-bezier(0.4,0,0.2,1), opacity ${CARD_MOVE_MS}ms ease`;
-        const dx = toRect.left - fromRect.left, dy = toRect.top - fromRect.top;
-        ghost.style.transform = `translate(${dx}px,${dy}px) scale(${toRect.width / fromRect.width})`;
-    });
+    const dx = toRect.left - fromRect.left, dy = toRect.top - fromRect.top;
+    const sc = toRect.width / fromRect.width;
+    const lift = Math.min(70, 24 + Math.hypot(dx, dy) * .12); // arc height grows with distance
+    const spin = dx === 0 ? 0 : Math.sign(dx) * 8;
+    ghost.animate([
+        { transform: 'translate(0,0) rotate(0) scale(1)', boxShadow: '0 2px 4px rgba(0,0,0,.3)' },
+        { transform: `translate(${dx * .5}px,${dy * .5 - lift}px) rotate(${spin}deg) scale(${(1 + sc) / 2 * 1.08})`, boxShadow: '0 18px 28px rgba(0,0,0,.45)', offset: .5 },
+        { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${sc})`, boxShadow: '0 2px 4px rgba(0,0,0,.3)' }
+    ], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : CARD_MOVE_MS, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' });
+    toEl.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: .5 }, { transform: 'scale(1)' }], { duration: 220, delay: CARD_MOVE_MS - 20, easing: 'ease-out' });
     setRoomTimeout(() => ghost.remove(), CARD_MOVE_MS + 50);
 }
 
@@ -2733,11 +2738,13 @@ async function dealNewRound() {
     // starting a brand-new game (from LOBBY) shuffles again.
     const isFreshGame = gameState.status === 'LOBBY' || !gameState.turnOrder || gameState.turnOrder.length === 0;
     const turnOrder = isFreshGame ? shuffleArray(Object.keys(updatedPlayers)) : gameState.turnOrder;
+    // Seats stay put between rounds, but who opens each round is random.
+    const firstIdx = shuffleArray(turnOrder.map((_, i) => i))[0] || 0;
 
     await pushState({
         status: "PLAYING", deck: freshDeck, discard: [], discardSnapped: false, lastChanceStartedAt: null, lastChanceEndsAt: null, lastChanceClientNow: null,
         players: updatedPlayers, roundNumber: (gameState.roundNumber || 0) + 1,
-        turnOrder, currentTurnIdx: 0, turnPhase: 'AWAIT_DRAW', drawnCard: null,
+        turnOrder, currentTurnIdx: firstIdx, turnPhase: 'AWAIT_DRAW', drawnCard: null,
         ability: null, dutchCalledBy: null, finalTurnsLeft: null, pendingGive: null
     }, { host: true, status: isFreshGame ? 'LOBBY' : 'ROUND_END' });
 }
@@ -2796,72 +2803,8 @@ function setInstruction(text) {
     document.getElementById("actionInstruction").innerText = text;
 }
 
-// ==========================================
-// Host safety valve — force-end a stuck turn
-// ==========================================
-// Covers softlocks that the targeted fixes above can't fully rule out (odd
-// timing windows, a King free-pick step where the only remaining slot
-// vanished mid-ability, etc). Only ever visible to the room host, and only
-// once the SAME stuck-looking state (same phase/ability/give-away) has sat
-// unchanged for a while — so it can't be used to just rush other players
-// through ordinary ability turns.
-let stuckStateSignature = null;
-let stuckStateSince = null;
-const STUCK_REVEAL_MS = 20000; // 20s of no progress before the host gets the option
-
-function updateForceUnstickButton() {
-    const btn = document.getElementById('forceUnstickBtn');
-    if (!btn) return;
-    const isHost = gameState.hostId === localPlayerId;
-    const looksStuck = gameState.status === 'PLAYING' && (
-        gameState.turnPhase === 'AWAIT_ABILITY' ||
-        !!gameState.pendingGive
-    );
-    if (!isHost || !looksStuck) {
-        btn.classList.add('hidden');
-        stuckStateSignature = null;
-        stuckStateSince = null;
-        return;
-    }
-    const signature = JSON.stringify({
-        idx: gameState.currentTurnIdx, round: gameState.roundNumber,
-        phase: gameState.turnPhase, ability: gameState.ability, give: gameState.pendingGive
-    });
-    if (signature !== stuckStateSignature) {
-        // State actually changed (or this is the first time we've seen it) —
-        // restart the countdown and hide the button in the meantime.
-        stuckStateSignature = signature;
-        stuckStateSince = Date.now();
-        btn.classList.add('hidden');
-        setRoomTimeout(() => {
-            if (stuckStateSignature === signature) {
-                document.getElementById('forceUnstickBtn')?.classList.remove('hidden');
-            }
-        }, STUCK_REVEAL_MS);
-        return;
-    }
-    if (Date.now() - stuckStateSince >= STUCK_REVEAL_MS) {
-        btn.classList.remove('hidden');
-    }
-}
-
-document.getElementById('forceUnstickBtn')?.addEventListener('click', async () => {
-    if (gameState.hostId !== localPlayerId) return;
-    const ok = await showConfirm("Force the turn to end?", "Only do this if the game is stuck, for example a power or a card hand-over that can't be finished.");
-    if (!ok) return;
-    const hostName = gameState.players[localPlayerId]?.name || 'The host';
-    await advanceTurn({
-        ability: null,
-        pendingGive: null,
-        drawnCard: null,
-        lastEvent: makeEvent(`${hostName} (host) force-ended a stuck turn.`)
-    }, { system: true, host: true });
-    showToast("Turn force-ended.", 'info', NOTIFY_MS);
-});
-
 function renderGameBoard() {
     applyTips();
-    updateForceUnstickButton();
     const activeTurnPlayerId = activePid();
     const isMyTurn = activeTurnPlayerId === localPlayerId;
     const turnBanner = document.getElementById("gameTurnBanner");
@@ -3062,7 +3005,7 @@ function isRevealed(pid, idx) {
 }
 
 function reveal(pid, idx, card, ms = NOTIFY_MS) {
-    revealed[`${pid}-${idx}`] = { card, until: Date.now() + ms };
+    revealed[`${pid}-${idx}`] = { card, until: Date.now() + ms, at: Date.now() };
     renderGameBoard();
     setRoomTimeout(() => { renderGameBoard(); }, ms + 50);
 }
@@ -3143,12 +3086,14 @@ function createPlayerBoardElement(player, pid, isHero, topCard, canSnap, zone = 
             return `<div ${slotAttrs} class="game-card is-empty ${hl}"><div class="card-slot-number">${idx + 1}</div></div>`;
         }
         if (seen) {
-            return `<div ${slotAttrs} class="game-card playing-card ${seen.isJoker ? 'is-joker' : ''} card-revealing ${extraCardClass}">
+            return `<div ${slotAttrs} class="game-card playing-card ${seen.isJoker ? 'is-joker' : ''} ${Date.now() - (revealed[`${pid}-${idx}`]?.at || 0) < 450 ? 'card-revealing' : ''} ${extraCardClass}">
                 ${faceCardInner(seen)}
                 <div class="card-slot-number">${idx + 1}</div>
             </div>`;
         }
-        return `<div ${slotAttrs} class="game-card card-back ${skinClassFor(player)} ${extraCardClass}">
+        const hidAt = revealed[`${pid}-${idx}`]?.until || 0;
+        const hiding = Date.now() - hidAt >= 0 && Date.now() - hidAt < 450 ? 'card-hiding' : '';
+        return `<div ${slotAttrs} class="game-card card-back ${skinClassFor(player)} ${hiding} ${extraCardClass}">
             <div class="card-slot-number">${idx + 1}</div>
         </div>`;
     }).join('');

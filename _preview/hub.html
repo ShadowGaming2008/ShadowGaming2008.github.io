@@ -4,13 +4,21 @@
 <base href="/">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Game Hub</title>
+<title>ChatLoop</title>
 <meta name="description" content="Chat with friends, hang out in lounges and play Dutch and DiceUp together.">
 <meta name="theme-color" content="#313338">
-<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<meta name="google-adsense-account" content="ca-pub-8718398889826506">
+<link rel="icon" href="assets/img/chatloop-icon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com">
+<link rel="preconnect" href="https://securetoken.googleapis.com">
+<link rel="preconnect" href="https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app">
 <link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/cosmetics.css">
+<noscript><style>.boot{display:none}</style></noscript>
 <script>
     // Apply saved look before first paint so there is no flash of the wrong theme.
     try {
@@ -18,6 +26,11 @@
         if (t) document.documentElement.dataset.theme = t;
         const a = localStorage.getItem('hub.accent');
         if (a) document.documentElement.style.setProperty('--accent', a);
+        let colors = {};
+        try { colors = JSON.parse(localStorage.getItem('hub.appColors') || '{}') || {}; } catch (e) {}
+        for (const [key, variable] of [['chat', '--chat'], ['side', '--side'], ['rail', '--rail']]) {
+            if (/^#[0-9a-f]{6}$/i.test(colors[key] || '')) document.documentElement.style.setProperty(variable, colors[key]);
+        }
         if (localStorage.getItem('hub.compact') === '1') document.documentElement.classList.add('compact');
         const fs = localStorage.getItem('hub.fontScale');
         if (fs) document.documentElement.style.setProperty('--font-scale', fs);
@@ -28,10 +41,28 @@
 <body>
 
 <!-- ── Sign in ─────────────────────────────────────────── -->
-<div id="gate" class="gate" hidden>
+<div id="gate" class="gate">
+<div class="gate-page">
+    <header class="gate-top">
+        <a class="gate-brand" href="./"><img src="assets/img/chatloop-icon.png" alt="" width="30" height="30">ChatLoop</a>
+        <nav class="gate-nav" aria-label="On this page">
+            <a href="#dutch">Dutch</a>
+            <a href="#diceup">DiceUp</a>
+            <a href="#questions">Questions</a>
+            <a href="#gateForm" class="gate-nav-cta">Sign in</a>
+        </nav>
+    </header>
+
+    <section class="gate-hero">
+        <div class="gate-intro">
+            <h1>Card nights and board games with your friends, right in the browser.</h1>
+            <p>ChatLoop is a free place to chat with friends and play two multiplayer games together: <a href="#dutch">Dutch</a>, a quick memory card game, and <a href="#diceup">DiceUp</a>, a board game about buying cities and building hotels.</p>
+            <p>Nothing to download. It works on computers, Chromebooks, tablets and phones, and up to six people can play at one table.</p>
+            <a class="btn btn-primary gate-play" href="dutch.html">Play Dutch as a guest</a>
+        </div>
     <form class="gate-card" id="gateForm" novalidate>
-        <img class="gate-logo" src="assets/img/icon.svg" alt="" width="48" height="48">
-        <h1 id="gateTitle">Welcome back!</h1>
+        <img class="gate-logo" src="assets/img/chatloop-icon.png" alt="" width="48" height="48">
+        <h2 id="gateTitle">Welcome back!</h2>
         <p class="gate-sub" id="gateSub">Sign in to chat with your friends and jump into a game.</p>
         <button type="button" class="btn btn-google" id="googleBtn">
             <span id="googleIcon" aria-hidden="true"></span>
@@ -54,13 +85,106 @@
         <p class="gate-error" id="gateError" role="alert"></p>
         <button type="submit" class="btn btn-primary btn-block" id="gateSubmit">Sign in</button>
         <p class="gate-switch"><span id="gateSwitchText">New here?</span> <button type="button" class="link-btn" id="gateSwitch">Create an account</button></p>
+        <p class="gate-legal"><a href="privacy.html">Privacy policy</a></p>
     </form>
+    </section>
+
+    <section class="gate-sec gate-game" id="dutch">
+        <img class="gate-shot" src="assets/img/shot-dutch.jpg" alt="A six-player game of Dutch. Each player has four face-down cards around the draw pile, and the player whose turn it is has an orange glow." width="1000" height="522" loading="lazy">
+        <div class="gate-copy">
+            <h2>Dutch</h2>
+            <p class="gate-lede">Everyone starts with four cards face down and only gets to see two of them. Swap, peek and snap your way to the lowest hand, then knock to call Dutch. For 2 to 6 players.</p>
+            <h3>How a round goes</h3>
+            <ol class="gate-steps">
+                <li><strong>Peek.</strong> At the start you look at your cards 3 and 4 once each. Remember them, because you won't see them again unless a power lets you.</li>
+                <li><strong>Take your turn.</strong> Draw from the pile or take the top discard, then swap it with one of your cards or throw it away.</li>
+                <li><strong>Use powers.</strong> Discard a 7 to King straight from the pile to use its power: peek at your own card, peek at someone else's, or swap cards with another player.</li>
+                <li><strong>Snap.</strong> When a card hits the discard pile, anyone can slap down a card of the same rank from any hand. Get it wrong and you take a penalty card.</li>
+                <li><strong>Call Dutch.</strong> When you think your hand is lowest, knock at the start of your turn. Everyone gets one last turn, then all cards go face up.</li>
+            </ol>
+            <div class="gate-tables">
+                <table>
+                    <caption>Card values</caption>
+                    <tr><th>Ace</th><td>1</td></tr>
+                    <tr><th>2 to 10</th><td>Face value</td></tr>
+                    <tr><th>Jack, Queen, black King</th><td>10</td></tr>
+                    <tr><th>Red King</th><td>&minus;2</td></tr>
+                    <tr><th>Joker</th><td>0</td></tr>
+                </table>
+                <table>
+                    <caption>Card powers</caption>
+                    <tr><th>7 and 8</th><td>Peek at one of your cards</td></tr>
+                    <tr><th>9 and 10</th><td>Peek at an opponent's card</td></tr>
+                    <tr><th>Black Jack and Queen</th><td>Swap one of yours with an opponent's, unseen</td></tr>
+                    <tr><th>Black King</th><td>Peek at two cards, then swap if you like</td></tr>
+                </table>
+            </div>
+            <p class="gate-note">You can play Dutch as a guest without an account. Signing in keeps your stats, level and card backs.</p>
+            <a class="btn btn-primary" href="dutch.html">Play Dutch</a>
+        </div>
+    </section>
+
+    <section class="gate-sec gate-game is-flipped" id="diceup">
+        <img class="gate-shot gate-shot-square" src="assets/img/shot-diceup.jpg" alt="The DiceUp board: forty tiles of cities, airports and corners around the dice, with tiles coloured by the player who owns them." width="640" height="640" loading="lazy">
+        <div class="gate-copy">
+            <h2>DiceUp</h2>
+            <p class="gate-lede">Roll the dice, buy up cities around the world, build houses and hotels, and trade your way to being the last player with money left. For 2 to 6 players.</p>
+            <h3>How to play</h3>
+            <ul class="gate-list">
+                <li><strong>Roll and move.</strong> Roll two dice and move around the board. Passing Start pays you $200.</li>
+                <li><strong>Buy what you land on.</strong> Cities, airports and utilities are for sale. If you pass, the tile can go to auction and anyone can bid.</li>
+                <li><strong>Collect rent.</strong> Anyone who lands on your tile pays you rent. Own every city in a country and the rent doubles.</li>
+                <li><strong>Build.</strong> With a full country you can build up to four houses on each city, then a hotel. Rent climbs with every building.</li>
+                <li><strong>Draw cards.</strong> Lucky draw and Treasury tiles hand out surprises, good and bad.</li>
+                <li><strong>Lockup.</strong> Get sent to lockup and you roll for doubles, pay a $50 fine, or use a get-out card.</li>
+                <li><strong>Trade.</strong> Offer cash and tiles to other players to finish your sets.</li>
+            </ul>
+            <p>The host can change the house rules before the game starts: starting cash, auctions, double rent on full sets, a Vacation jackpot that collects taxes and fines, building evenly, and how many players can join.</p>
+            <p class="gate-note">DiceUp needs a free ChatLoop account. Making one takes a few seconds with Google or an email address.</p>
+            <a class="btn btn-primary" href="#gateForm">Sign in to play</a>
+        </div>
+    </section>
+
+    <section class="gate-sec" id="hub">
+        <h2>Chat while you play</h2>
+        <p class="gate-lede">ChatLoop works like a group chat built around game night.</p>
+        <ul class="gate-features">
+            <li><h3>Servers and channels</h3><p>Make a server for your group with text channels for different topics, and invite friends with a code.</p></li>
+            <li><h3>Direct messages</h3><p>Talk one to one, react to messages, pin the important ones and mention friends to ping them.</p></li>
+            <li><h3>Lounges</h3><p>See who is hanging out and who is already in a game, then join their table with one click.</p></li>
+            <li><h3>Friends</h3><p>Add friends, see who is online and message them from one list.</p></li>
+        </ul>
+    </section>
+
+    <section class="gate-sec" id="questions">
+        <h2>Questions</h2>
+        <dl class="gate-faq">
+            <dt>Is it free?</dt>
+            <dd>Yes. ChatLoop and both games are free to play. Ads in the games help pay for running the site.</dd>
+            <dt>Do I need an account?</dt>
+            <dd>Not for Dutch, you can play as a guest. Chat and DiceUp need a free account, made with Google or an email address.</dd>
+            <dt>Which devices does it work on?</dt>
+            <dd>Any up-to-date browser on a computer, Chromebook, tablet or phone. On a phone the games play best turned sideways.</dd>
+            <dt>How do I play with friends?</dt>
+            <dd>Start a table and share its code. Friends type the code on the game's home screen, or join from your server's lounge.</dd>
+            <dt>What happens to my data?</dt>
+            <dd>We keep your profile, stats and messages so the site works, and messages are deleted after at most 31 days. The <a href="privacy.html">privacy policy</a> has the details.</dd>
+        </dl>
+    </section>
+
+    <footer class="gate-foot">
+        <span>ChatLoop, 2026</span>
+        <a href="privacy.html">Privacy policy</a>
+        <a href="dutch.html">Dutch</a>
+        <a href="#diceup">DiceUp</a>
+    </footer>
+</div>
 </div>
 
 <!-- ── Loading ─────────────────────────────────────────── -->
 <div id="boot" class="boot">
-    <img src="assets/img/icon.svg" alt="" width="56" height="56">
-    <p>Loading Game Hub…</p>
+    <img src="assets/img/chatloop-icon.png" alt="" width="56" height="56">
+    <p>Loading ChatLoop…</p>
 </div>
 
 <!-- ── App ─────────────────────────────────────────────── -->
@@ -68,7 +192,7 @@
     <nav class="rail" aria-label="Servers">
         <button class="rail-btn rail-home is-active" id="railHome" data-tip="Direct messages" aria-label="Direct messages">
             <span class="rail-pill"></span>
-            <span class="rail-face"><img src="assets/img/icon.svg" alt="" width="30" height="30"></span>
+            <span class="rail-face"><img src="assets/img/chatloop-icon.png" alt="" width="30" height="30"></span>
             <span class="rail-badge" id="railHomeBadge" hidden></span>
         </button>
         <div class="rail-sep"></div>
@@ -85,6 +209,7 @@
         <header class="side-head" id="sideHead"></header>
         <div class="side-body" id="sideBody"></div>
         <div class="lounge-bar" id="loungeBar" hidden></div>
+        <div class="voice-dock" id="voiceDock" hidden></div>
         <div class="me-bar" id="meBar">
             <button class="me-who" id="meWho" aria-label="Your profile">
                 <span class="me-av" id="meAv"></span>
@@ -123,6 +248,7 @@
                             <button class="icon-btn comp-btn" id="compGame" data-tip="Start an activity" aria-label="Start an activity">
                                 <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.1 1.5L14 15.5h-4L8 17.5A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9H8zm8 1a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>
                             </button>
+                            <button class="icon-btn comp-btn" id="compGif" data-tip="Search GIFs" aria-label="Search GIFs">GIF</button>
                             <textarea id="input" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>
                             <button class="icon-btn comp-btn" id="compEmoji" data-tip="Emoji" aria-label="Emoji">
                                 <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-3.5 6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 18a5.5 5.5 0 0 1-5-3.2h10A5.5 5.5 0 0 1 12 18z"/></svg>
@@ -134,6 +260,7 @@
             </section>
             <section class="view" id="viewFriends" hidden></section>
             <section class="view" id="viewLounge" hidden></section>
+            <section class="view" id="viewVoice" hidden></section>
             <section class="view" id="viewEmpty" hidden></section>
         </div>
     </main>
@@ -169,7 +296,7 @@
 <div id="layer"></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
-<script type="module" src="/_preview/seed-hub.js?v=10"></script>
-<script type="module" src="/assets/js/main.js"></script>
+<script type="module" src="/_preview/seed-hub.js?v=11"></script>
+<script type="module" src="/assets/js/main.js?v=11"></script>
 </body>
 </html>

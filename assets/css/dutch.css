@@ -554,7 +554,7 @@ input[type="range"] { width: 100%; accent-color: var(--orange); height: 22px; }
 #abilityStep { display: flex; gap: 5px; margin-top: 6px; }
 .step-dot { width: 16px; height: 5px; border-radius: 6px; background: rgba(255, 255, 255, .2); }
 .step-dot.is-on { background: var(--orange); }
-#forceUnstickBtn { flex-shrink: 0; }
+
 
 /* The feed: newest on top, older lines fade. */
 #log-entries {
@@ -745,13 +745,19 @@ input[type="range"] { width: 100%; accent-color: var(--orange); height: 22px; }
 .game-card.peek-held { transform: translateY(-14px) rotate(-5deg) scale(1.1); z-index: 8; }
 .game-card.public-peek-lift { transform: translateY(-9px) rotate(-4deg); z-index: 7; }
 .snap-locked .game-card.card-back:not(.ability-own-target):not(.ability-opp-target) { cursor: not-allowed; }
-.card-revealing { animation: card-reveal .35s ease-out both; }
-@keyframes card-reveal { from { transform: rotateY(90deg) scale(.92); } }
+/* Flip: the back turns away, the face turns in, with a small lift at the midpoint. */
+.card-revealing { position: relative; animation: card-flip-in .42s cubic-bezier(.3,.7,.3,1) both; }
+.card-revealing::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: url('../img/dutch-card-back.svg') center / 100% 100%; pointer-events: none; animation: card-flip-back .42s linear both; }
+.card-hiding { animation: card-flip-out .32s cubic-bezier(.3,.7,.3,1) both; }
+@keyframes card-flip-in { 0% { transform: perspective(700px) rotateY(180deg); } 50% { transform: perspective(700px) rotateY(90deg) translateY(-10px) scale(1.08); } 100% { transform: perspective(700px) rotateY(0); } }
+@keyframes card-flip-back { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes card-flip-out { 0% { transform: perspective(700px) rotateY(-90deg) translateY(-8px) scale(1.06); } 100% { transform: perspective(700px) rotateY(0); } }
+@media (prefers-reduced-motion: reduce) { .card-revealing, .card-hiding, .card-revealing::after { animation: none; } .card-revealing::after { display: none; } }
 .card-move-ghost { background: url('../img/dutch-card-back.svg') center / 100% 100%; }
 .table-knock { animation: table-knock .4s ease-out; }
 @keyframes table-knock { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-5px, 2px); } 45% { transform: translate(5px, -2px); } 70% { transform: translate(-2px, 0); } }
-.table-dealing .game-card { animation: card-deal .4s ease-out both; animation-delay: calc(var(--deal-seat-delay, 0ms) + var(--deal-slot-delay, 0ms)); }
-@keyframes card-deal { from { opacity: 0; transform: translateY(-40px) rotate(-12deg) scale(.75); } }
+.table-dealing .game-card { animation: card-deal .46s cubic-bezier(.25,.8,.3,1) both; animation-delay: calc(var(--deal-seat-delay, 0ms) + var(--deal-slot-delay, 0ms)); }
+@keyframes card-deal { 0% { opacity: 0; transform: translateY(-60px) rotate(-16deg) scale(.7); } 70% { opacity: 1; transform: translateY(4px) rotate(2deg) scale(1.03); } 100% { transform: none; } }
 
 /* ---------- Party chat (round button bottom-left, outside the table) ---------- */
 .game-hud { display: none; }
@@ -1061,9 +1067,9 @@ body:has(#screen-game:not(.hidden), #screen-lobby:not(.hidden), #screen-roundend
 #gameTurnBanner.is-urgent { font-size: 14px; }
 /* The event feed stays for screen readers only. */
 #notifPanel #log-entries { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#notifPanel:not(:has(#actionInstruction:not(:empty), #gameTurnBanner.is-urgent, #forceUnstickBtn:not(.hidden))) { display: none; }
+#notifPanel:not(:has(#actionInstruction:not(:empty), #gameTurnBanner.is-urgent)) { display: none; }
 .tips-off #notifPanel .np-tip, .tips-off #notifPanel .np-close, .tips-off #notifPanel .coach { display: none; }
-.tips-off #notifPanel:not(:has(#gameTurnBanner.is-urgent, #forceUnstickBtn:not(.hidden))) { display: none; }
+.tips-off #notifPanel:not(:has(#gameTurnBanner.is-urgent)) { display: none; }
 .tips-off #notifPanel { border-color: rgba(255, 255, 255, .12); }
 @media (max-height: 520px) {
     #table-root[data-players] #notifPanel { top: auto; bottom: calc(var(--pad) + 40px); width: min(210px, 26cqw); padding: 6px 6px 8px 10px; }
@@ -1104,7 +1110,6 @@ body:has(#screen-game:not(.hidden), #screen-lobby:not(.hidden), #screen-roundend
     #notifPanel .np-tip { font-size: 0; gap: 0; margin: 1px 0 0; }
     #notifPanel .coach { order: 1; flex: 1; min-width: 0; }
     #notifPanel #gameTurnBanner { order: 1; flex: 1; font-size: 12.5px; }
-    #notifPanel #forceUnstickBtn { order: 2; }
     #notifPanel .np-close { order: 3; width: 20px; height: 20px; }
     #notifPanel #actionInstruction { font-size: 11.5px; line-height: 1.3; }
 }

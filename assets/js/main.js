@@ -15,6 +15,7 @@ import { S, on, emit, ctxKey, loadPrefs, savePrefs, markRead, isUnread, who, sta
 import { modal, menu, popover, closePopover, togglePopover, confirmBox, promptBox, closeTopModal } from './ui.js';
 import { GAMES } from './activities.js';
 import { COSMETICS, renderCosmetics } from './cosmetics.js';
+import { effectLayer } from './cosmetic-art.js';
 import * as Chat from './chat.js';
 import * as Dock from './dock.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
@@ -1755,8 +1756,8 @@ export function profileCard(uid, anchor, side = 'right') {
     const xp = stats?.xp || 0;
     const dice = p.monopolyStats;
     const profileEffect = COSMETICS.some(item => item.type === 'effect' && item.id === p.profileEffect) ? p.profileEffect : '';
-    const node = el(`<div class="pcard${profileEffect ? ' pc-profile-fx profile-fx-intro profile-fx-loop' : ''}"${profileEffect ? ` data-profile-effect="${esc(profileEffect)}"` : ''}>
-        ${profileEffect ? '<div class="pc-effect-loop-layer" aria-hidden="true"><span></span><span></span></div>' : ''}
+    const node = el(`<div class="pcard"${profileEffect ? ` data-fx-on="${esc(profileEffect)}"` : ''}>
+        ${profileEffect ? effectLayer(profileEffect) : ''}
         <div class="pc-banner" style="background:${banner}"></div>
         <div class="pc-av">${avatar(p, 80)}<span class="status-dot ${act ? 'playing' : st}"></span></div>
             <div class="pc-body" style="--profile-panel-fill:${colorCss(p.profileBodyColor) || 'var(--rail)'}">
@@ -1789,7 +1790,6 @@ export function profileCard(uid, anchor, side = 'right') {
         if (r.bottom > innerHeight - 8) node.style.top = `${Math.max(8, innerHeight - r.height - 8)}px`;
     });
     popover(node, anchor, { side });
-    if (profileEffect) window.setTimeout(() => node.classList.remove('profile-fx-intro'), 4600);
 }
 
 // ─────────────────────────────────────────────────────────────────

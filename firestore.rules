@@ -37,16 +37,24 @@ service cloud.firestore {
       return itemId == 'moonlit-surge' ? 60
         : itemId == 'starfall' ? 90
         : itemId == 'prism-bloom' ? 130
+        : itemId == 'aurora-veil' ? 110
+        : itemId == 'ember-drift' ? 75
+        : itemId == 'card-storm' ? 95
+        : itemId == 'dice-rain' ? 95
         : itemId == 'orbiting-comets' ? 55
         : itemId == 'starlight-crown' ? 85
         : itemId == 'pixel-spark' ? 110
+        : itemId == 'golden-laurel' ? 70
+        : itemId == 'ember-ring' ? 80
+        : itemId == 'dice-orbit' ? 65
+        : itemId == 'card-fan' ? 65
         : 0;
     }
     function isProfileEffect(itemId) {
-      return itemId in ['moonlit-surge', 'starfall', 'prism-bloom'];
+      return itemId in ['moonlit-surge', 'starfall', 'prism-bloom', 'aurora-veil', 'ember-drift', 'card-storm', 'dice-rain'];
     }
     function isAvatarDecoration(itemId) {
-      return itemId in ['orbiting-comets', 'starlight-crown', 'pixel-spark'];
+      return itemId in ['orbiting-comets', 'starlight-crown', 'pixel-spark', 'golden-laurel', 'ember-ring', 'dice-orbit', 'card-fan'];
     }
     function cosmeticWalletRef(uid) {
       return /databases/$(database)/documents/users/$(uid)/cosmetics/wallet;

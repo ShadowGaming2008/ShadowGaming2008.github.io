@@ -1,14 +1,12 @@
 import { db, doc, getDoc, setDoc, collection, getDocs, runTransaction, updateDoc, serverTimestamp } from './firebase.js';
 import { avatar, colorCss, esc, hashColor, toast, toMs } from './util.js';
+import { EFFECTS, DECORATIONS, effectLayer, replayEffect } from './cosmetic-art.js';
 
 export const COSMETICS = [
-    { id: 'moonlit-surge', type: 'effect', name: 'Moonlit Surge', price: 60, description: 'A deep violet wave with drifting moon sparks.' },
-    { id: 'starfall', type: 'effect', name: 'Starfall', price: 90, description: 'A bright constellation burst that settles into a soft orbit.' },
-    { id: 'prism-bloom', type: 'effect', name: 'Prism Bloom', price: 130, description: 'A layered colour bloom that fades into a subtle shimmer.' },
-    { id: 'orbiting-comets', type: 'decoration', name: 'Orbiting Comets', price: 55, description: 'Two small teal comets tracing a clean avatar orbit.' },
-    { id: 'starlight-crown', type: 'decoration', name: 'Starlight Crown', price: 85, description: 'A tiny crown of crisp violet and gold stars.' },
-    { id: 'pixel-spark', type: 'decoration', name: 'Pixel Spark', price: 110, description: 'Bright pixel sparks that orbit without covering the photo.' }
+    ...EFFECTS.map(e => ({ ...e, type: 'effect', description: e.blurb })),
+    ...DECORATIONS.map(d => ({ ...d, type: 'decoration', description: d.blurb }))
 ];
+const SHARD = '<img class="shard-icon" src="/assets/img/cosmetics/shard-icon.svg" alt="">';
 
 const QUESTS = [
     { id: 'messages-5', kind: 'messages', threshold: 5, reward: 5, field: 'quest5At', name: 'Say hello', description: 'Send 5 messages today.' },
@@ -91,55 +89,58 @@ function byId(id) { return COSMETICS.find(item => item.id === id); }
 
 function cosmeticsLoadingMarkup(activeSection) {
     const isQuests = activeSection === 'quests';
-    const title = isQuests ? 'Quests' : 'Shop';
-    const cardCount = isQuests ? 4 : 6;
-    const cards = Array.from({ length: cardCount }, () => isQuests
-        ? `<article class="cosmetic-loading-quest" aria-hidden="true"><div class="cosmetic-loading-cover"><i class="cosmetic-skeleton-block cosmetic-skeleton-tag"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-mark"></i></div><div class="cosmetic-loading-quest-copy"><i class="cosmetic-skeleton-block cosmetic-skeleton-line w72"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-line w92"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-line w55"></i><div class="cosmetic-loading-track"><i></i></div><i class="cosmetic-skeleton-block cosmetic-skeleton-button"></i></div></article>`
-        : `<article class="cosmetic-loading-item" aria-hidden="true"><div class="cosmetic-skeleton-block cosmetic-loading-art"></div><div class="cosmetic-loading-item-copy"><i class="cosmetic-skeleton-block cosmetic-skeleton-line w72"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-line w42"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-button"></i></div></article>`).join('');
-    const content = isQuests
-        ? `<section class="cosmetic-loading-section"><div class="cosmetic-loading-section-head"><div><h3>Today’s quests</h3><p>Preparing your daily progress…</p></div><i class="cosmetic-skeleton-block cosmetic-skeleton-count"></i></div><div class="cosmetic-loading-quest-grid">${cards}</div></section>`
-        : `<section class="cosmetic-loading-section"><div class="cosmetic-loading-section-head"><div><h3>Browse cosmetics</h3><p>Loading your collection and previews…</p></div><div class="cosmetic-loading-tools"><i class="cosmetic-skeleton-block cosmetic-skeleton-tool"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-tool short"></i></div></div><div class="cosmetic-loading-shop-layout"><aside class="cosmetic-loading-filters" aria-hidden="true"><i class="cosmetic-skeleton-block cosmetic-skeleton-line w55"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-filter"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-filter"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-filter"></i></aside><div class="cosmetic-loading-grid">${cards}</div></div></section>`;
-    return `<div class="cosmetics-page cosmetic-loading-page" data-active-section="${isQuests ? 'quests' : 'shop'}"><p class="cosmetic-loading-status" role="status">Loading ${title.toLowerCase()}…</p><header class="cosmetics-head cosmetic-loading-head"><div class="cosmetics-head-copy"><span class="cosmetics-kicker">CHATLOOP COLLECTION</span><h2>${title}</h2><p>Getting your Shards and cosmetics ready…</p></div><div class="cosmetic-balance cosmetic-loading-balance" aria-hidden="true"><i class="cosmetic-skeleton-block cosmetic-loading-shard"></i><div><i class="cosmetic-skeleton-block cosmetic-skeleton-label"></i><i class="cosmetic-skeleton-block cosmetic-skeleton-balance"></i></div></div></header>${content}</div>`;
+    const cards = Array.from({ length: isQuests ? 3 : 8 }, () => '<div class="cos-skel"></div>').join('');
+    return `<div class="store"><p class="sr-only" role="status">Loading ${isQuests ? 'quests' : 'shop'}…</p>
+        <nav class="store-bar"><div class="store-tabs"><a class="on">${isQuests ? 'All quests' : 'Browse'}</a></div></nav>
+        <section class="store-main"><div class="${isQuests ? 'qgrid' : 'sgrid'}">${cards}</div></section></div>`;
 }
 
-function openCosmeticPreview(item, profile, trigger) {
-    const previewProfile = { ...profile, avatarDecoration: item.type === 'decoration' ? item.id : profile.avatarDecoration };
-    const effect = item.type === 'effect' ? item.id : '';
-    const effectClasses = effect ? ' pc-profile-fx profile-fx-intro profile-fx-loop' : '';
+// A profile card with the effect running. Used by the shop cards, the preview dialog and real profile cards.
+export function effectCardMarkup(p, effect, size = 'full') {
+    const banner = colorCss(p.bannerColor) || colorCss(p.profileColor) || hashColor(p.username || p.name);
+    return `<div class="pcard cos-card cos-card-${size}"${effect ? ` data-fx-on="${effect}"` : ''}>
+        ${effect ? effectLayer(effect) : ''}
+        <div class="pc-banner" style="background:${banner}"></div>
+        <div class="pc-av">${avatar(p, size === 'full' ? 80 : 56)}</div>
+        <div class="pc-body" style="--profile-panel-fill:${colorCss(p.profileBodyColor) || 'var(--rail)'}"><div class="pc-name">${esc(p.username || p.name || 'Player')}</div>
+            ${size === 'full' ? `<div class="pc-sec"><h5>About me</h5><p>${esc(p.bio || 'This is how your profile card looks to other people.')}</p></div>` : '<i class="cos-line"></i><i class="cos-line short"></i>'}</div>
+    </div>`;
+}
+
+const STAGE = { purple: ['#3b2380', '#120a2c'], gold: ['#7a5410', '#1d1404'], pink: ['#6d2559', '#1a0a1d'], green: ['#0f5a4a', '#06191a'], orange: ['#7a2e0c', '#1c0a04'], red: ['#6d1825', '#1b070b'], white: ['#3a3d4a', '#121319'], blue: ['#173f6d', '#081425'] };
+function openCosmeticPreview(item, profile, trigger, state = {}) {
+    const p = { ...profile, avatarDecoration: item.type === 'decoration' ? item.id : profile.avatarDecoration };
+    const effect = item.type === 'effect' ? item.id : (profile.profileEffect || '');
+    const [c1, c2] = STAGE[item.colour] || STAGE.purple;
+    const label = state.owned ? (state.equipped ? 'Take off' : item.type === 'effect' ? 'Use this effect' : 'Wear this decoration') : `Buy for ${item.price} shards`;
     const overlay = document.createElement('div');
-    overlay.className = 'cosmetic-preview-backdrop';
-    overlay.innerHTML = `<section class="cosmetic-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="cosmeticPreviewTitle" tabindex="-1">
-        <header><div><span>PROFILE PREVIEW</span><h2 id="cosmeticPreviewTitle">${esc(item.name)}</h2></div><button class="cosmetic-preview-close" type="button" aria-label="Close preview" data-preview-close>×</button></header>
-        <p class="cosmetic-preview-description">See how this ${item.type === 'effect' ? 'effect' : 'decoration'} looks on your profile card.</p>
-        <div class="cosmetic-preview-stage"><div class="pcard cosmetic-preview-profile-card${effectClasses}"${effect ? ` data-profile-effect="${effect}"` : ''}>${effect ? '<div class="pc-effect-loop-layer" aria-hidden="true"><span></span><span></span></div>' : ''}
-            <div class="pc-banner" style="background:${colorCss(previewProfile.bannerColor) || colorCss(previewProfile.profileColor) || hashColor(previewProfile.username || previewProfile.name)}"></div>
-            <div class="pc-av">${avatar(previewProfile, 80)}</div>
-            <div class="pc-body" style="--profile-panel-fill:${colorCss(previewProfile.profileBodyColor) || 'var(--rail)'}"><div class="pc-name">${esc(previewProfile.username || previewProfile.name || 'Player')}</div>${previewProfile.customStatus ? `<div class="pc-custom">${esc(previewProfile.customStatus)}</div>` : ''}<div class="pc-sec"><h5>About me</h5><p>${esc(previewProfile.bio || 'A little preview of your ChatLoop profile.')}</p></div></div>
-        </div></div>
-        <p class="cosmetic-preview-note">This preview won’t equip the item or change your profile.</p>
+    overlay.className = 'cos-preview-backdrop';
+    overlay.innerHTML = `<section class="cpv" role="dialog" aria-modal="true" aria-labelledby="cosPreviewTitle" tabindex="-1">
+        <div class="cpv-info">
+            <div class="cpv-thumb">${item.type === 'effect' ? effectCardMarkup({ ...profile, avatarDecoration: null }, '', 'mini') : avatar(p, 88)}</div>
+            <h2 id="cosPreviewTitle">${esc(item.name)}</h2>
+            <p>${esc(item.description)}</p>
+            <div class="cpv-row"><span>${item.type === 'effect' ? 'Profile effect' : 'Avatar decoration'}</span><b>${state.owned ? 'Owned' : `${SHARD}${item.price}`}</b></div>
+            <button class="btn btn-primary btn-block" type="button" data-cpv-act ${!state.owned && !state.canAfford ? 'disabled' : ''}>${label}</button>
+            ${!state.owned && !state.canAfford ? `<small class="cos-muted">You need ${item.price} shards. <a href="#/quests" data-cpv-link>Earn more in quests</a></small>` : ''}
+            <button class="btn btn-ghost btn-block" type="button" data-cpv-replay>Play again</button>
+        </div>
+        <div class="cpv-stage" style="--s1:${c1};--s2:${c2}">
+            <button class="icon-x" type="button" aria-label="Close preview" data-preview-close>×</button>
+            <div class="cpv-card">${effectCardMarkup(p, effect)}</div>
+        </div>
     </section>`;
-    const dialog = overlay.querySelector('.cosmetic-preview-dialog');
-    const closeButton = overlay.querySelector('[data-preview-close]');
-    let closing = false;
-    let closeTimer = 0;
-    const finishClose = () => { window.clearTimeout(closeTimer); overlay.remove(); window.removeEventListener('keydown', onKey); trigger?.focus?.(); };
-    const close = () => {
-        if (closing) return;
-        closing = true;
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finishClose(); return; }
-        overlay.classList.add('is-closing');
-        overlay.addEventListener('transitionend', event => {
-            if (event.target === overlay && event.propertyName === 'opacity') finishClose();
-        }, { once: true });
-        closeTimer = window.setTimeout(finishClose, 360);
-    };
+    const dialog = overlay.querySelector('.cpv');
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; overlay.remove(); window.removeEventListener('keydown', onKey); trigger?.focus?.(); };
     const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
-    closeButton.addEventListener('click', close);
+    overlay.querySelectorAll('[data-preview-close], [data-cpv-link]').forEach(b => b.addEventListener('click', close));
     overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
+    overlay.querySelector('[data-cpv-replay]').addEventListener('click', () => replayEffect(overlay.querySelector('.cpv-card')));
+    overlay.querySelector('[data-cpv-act]').addEventListener('click', () => { close(); state.onAction?.(); });
     window.addEventListener('keydown', onKey);
     document.body.appendChild(overlay);
     dialog.focus();
-    if (effect) window.setTimeout(() => overlay.querySelector('.profile-fx-intro')?.classList.remove('profile-fx-intro'), 4600);
 }
 
 async function buy(uid, item) {
@@ -172,6 +173,20 @@ async function equip(uid, item, field, currentValue) {
     await updateDoc(doc(db, 'users', uid), { [field]: update });
 }
 
+const COLOURS = { purple: '#8f6bff', blue: '#3e9bd6', green: '#2fb17a', gold: '#e3b341', orange: '#f08a3a', red: '#e0475b', pink: '#e45fa8', white: '#ecebe6' };
+const THEMES = { space: 'Space', games: 'Card and dice', fire: 'Fire', royal: 'Royal', arcade: 'Arcade', nature: 'Nature', magic: 'Magic' };
+const QUEST_LOOK = {
+    messages: { art: '/assets/img/cosmetics/shop-aurora.svg', icon: '/assets/img/chatloop-icon.png', brand: 'ChatLoop', kind: 'Chat quest', go: '#/friends', goText: 'Open chats' },
+    dutch: { art: '/assets/img/dutch-cover-v2.webp', icon: '/assets/img/dutch-icon-v2.svg', brand: 'Dutch', kind: 'Dutch quest', go: '#/games', goText: 'Play Dutch' },
+    diceup: { art: '/assets/img/diceup-cover-v2.webp', icon: '/assets/img/diceup-icon-v2.png', brand: 'DiceUp', kind: 'DiceUp quest', go: '#/games', goText: 'Play DiceUp' }
+};
+const view = { types: new Set(), owned: false, afford: false, colour: null, theme: null, sort: 'featured', filters: true, questTab: 'all' };
+function untilReset() {
+    const now = new Date(), next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    const h = Math.floor((next - now) / 3600000), m = Math.floor((next - now) / 60000) % 60;
+    return h ? `${h}h ${m}m` : `${m}m`;
+}
+
 export async function renderCosmetics(container, uid, profile, onProfileChange = () => {}, activeSection = 'shop') {
     container.setAttribute('aria-busy', 'true');
     container.innerHTML = cosmeticsLoadingMarkup(activeSection);
@@ -187,40 +202,126 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             container.removeAttribute('aria-busy');
             const effectNow = profile.profileEffect || null;
             const decorationNow = profile.avatarDecoration || null;
-            const questHtml = QUESTS.map(q => {
+            const isQuests = activeSection === 'quests';
+            const questCard = q => {
+                const look = QUEST_LOOK[q.kind === 'messages' ? 'messages' : q.gameId];
                 const current = questProgress(quests, q);
                 const done = current >= q.threshold;
                 const ready = cooldownReady(wallet[q.field]);
                 const progress = Math.min(100, Math.round(Math.min(current, q.threshold) / q.threshold * 100));
-                const state = done && ready ? `<button class="btn btn-ok btn-sm" data-claim="${q.id}" ${quotaBlocked ? 'disabled' : ''}><img class="shard-icon" src="/assets/img/cosmetics/shard-icon.svg" alt="">Claim +${q.reward} shards</button>`
-                    : !ready ? `<small class="cosmetic-cooldown">${esc(cooldownText(wallet[q.field]))}</small>`
-                    : `<small class="cosmetic-progress">${Math.min(current, q.threshold)} / ${q.threshold} ${questUnit(q)}</small>`;
-                const cover = q.kind === 'game' ? 'GAME CHALLENGE' : 'DAILY QUEST';
-                const unit = q.kind === 'game' ? (q.gameId === 'dutch' ? 'DUTCH GAME' : 'DICEUP GAME') : 'MESSAGES';
-                return `<article class="cosmetic-quest" data-quest="${q.id}" data-quest-kind="${q.kind}"${q.gameId ? ` data-game="${q.gameId}"` : ''}><div class="cosmetic-quest-cover"><span>${cover}</span><b>${q.threshold}</b><i>${unit}</i><img class="shard-icon" src="/assets/img/cosmetics/shard-icon.svg" alt=""></div><div class="cosmetic-quest-content"><div class="cosmetic-quest-title"><b>${esc(q.name)}</b><span class="cosmetic-reward"><img class="shard-icon" src="/assets/img/cosmetics/shard-icon.svg" alt="">${q.reward} shards</span></div><p>${esc(q.description)}</p><div class="cosmetic-quest-track" aria-hidden="true"><span style="width:${progress}%"></span></div><div class="cosmetic-quest-footer">${state}</div></div></article>`;
-            }).join('');
+                const primary = !ready ? `<button class="btn btn-ghost" disabled>Claimed</button>`
+                    : done ? `<button class="btn btn-primary" data-claim="${q.id}" ${quotaBlocked ? 'disabled' : ''}>Claim ${SHARD}${q.reward}</button>`
+                    : `<button class="btn btn-primary" disabled><span class="cosmetic-progress">${Math.min(current, q.threshold)} of ${q.threshold} ${questUnit(q)}</span></button>`;
+                return `<article class="qcard cosmetic-quest${done && ready ? ' is-ready' : ''}" data-quest="${q.id}">
+                    <div class="qcard-art" style="background-image:url('${look.art}')">
+                        <div class="qcard-brand"><img src="${look.icon}" alt=""><b>${look.brand}</b></div>
+                        <div class="qcard-meta"><span>Daily quest</span><span>Resets in ${untilReset()}</span></div>
+                    </div>
+                    <div class="qcard-body">
+                        <div class="qcard-reward"><img src="/assets/img/cosmetics/shard-icon.svg" alt=""></div>
+                        <div class="qcard-copy"><small>${look.kind}</small><b>Earn ${SHARD}${q.reward} shards</b><p>${esc(q.description)}${!ready ? ` ${esc(cooldownText(wallet[q.field]))}.` : ''}</p>
+                            <div class="cos-track cosmetic-quest-track" aria-hidden="true"><span style="width:${progress}%"></span></div></div>
+                    </div>
+                    <div class="qcard-acts"><a class="btn btn-ghost" href="${look.go}">${look.goText}</a>${primary}</div>
+                </article>`;
+            };
+            const shownQuests = QUESTS.filter(q => view.questTab === 'claimed' ? !cooldownReady(wallet[q.field]) : true);
+            const me = { ...profile, avatarDecoration: null };
             const itemsHtml = COSMETICS.map(item => {
                 const isOwned = owned.has(item.id);
                 const equipped = item.type === 'effect' ? effectNow === item.id : decorationNow === item.id;
-                const field = item.type === 'effect' ? 'profileEffect' : 'avatarDecoration';
-                const previewProfile = { username: 'Mira', profileColor: { type: 'solid', c1: '#7466d9' }, avatarDecoration: item.type === 'decoration' ? item.id : null };
-                const profileClass = item.type === 'effect' ? ' pc-profile-fx' : '';
                 const action = isOwned
-                    ? `<button class="btn ${equipped ? 'btn-ghost' : 'btn-primary'} btn-sm" data-equip="${item.id}">${equipped ? 'Remove' : item.type === 'effect' ? 'Use effect' : 'Wear decoration'}</button>`
-                    : `<button class="btn btn-ghost btn-sm" data-buy="${item.id}" aria-label="Buy ${esc(item.name)} for ${item.price} Shards" ${wallet.tokens < item.price ? 'disabled' : ''}>Buy</button>`;
-                return `<article class="cosmetic-item" data-item-id="${item.id}" data-kind="${item.type}" data-owned="${isOwned}" data-equipped="${equipped}">
-                    <div class="cosmetic-art" data-cosmetic-preview="${item.id}"><div class="cosmetic-demo-profile${profileClass}" data-preview-art aria-hidden="true"${item.type === 'effect' ? ` data-profile-effect="${item.id}"` : ''}><div class="cosmetic-demo-banner"></div><div class="cosmetic-demo-avatar">${avatar(previewProfile, 38)}</div><div class="cosmetic-demo-copy"><b></b><i></i><span></span></div><div class="cosmetic-demo-detail"><i></i><i></i><i></i></div></div><button class="cosmetic-preview-trigger" type="button" data-preview="${item.id}" aria-label="Preview ${esc(item.name)} on your profile"><span>Preview</span></button></div>
-                    <div class="cosmetic-copy"><h3>${esc(item.name)}</h3><div class="cosmetic-product-price">${isOwned ? '<span>In your collection</span>' : `<img class="shard-icon" src="/assets/img/cosmetics/shard-icon.svg" alt="">${item.price} shards`}</div><div class="cosmetic-action">${action}</div></div>
+                    ? `<button class="btn ${equipped ? 'btn-ghost' : 'btn-primary'}" data-equip="${item.id}">${equipped ? 'Take off' : item.type === 'effect' ? 'Use' : 'Wear'}</button>`
+                    : `<button class="btn btn-primary" data-buy="${item.id}" aria-label="Buy ${esc(item.name)} for ${item.price} shards" ${wallet.tokens < item.price ? 'disabled' : ''}>Buy ${SHARD}${item.price}</button>`;
+                const art = item.type === 'effect'
+                    ? effectCardMarkup(me, item.id, 'mini')
+                    : `<div class="cos-deco-stage">${avatar({ ...profile, avatarDecoration: item.id }, 104)}</div>`;
+                return `<article class="sitem cosmetic-item" data-item-id="${item.id}" data-kind="${item.type}" data-owned="${isOwned}" data-equipped="${equipped}" data-colour="${item.colour}" data-theme="${item.theme}" data-price="${item.price}">
+                    <button class="sitem-art" type="button" data-preview="${item.id}" aria-label="Preview ${esc(item.name)} on your profile">${art}</button>
+                    ${equipped ? '<span class="sitem-flag">Equipped</span>' : isOwned ? '<span class="sitem-flag dim">Owned</span>' : ''}
+                    <div class="sitem-foot"><h3>${esc(item.name)}</h3><div class="sitem-price">${isOwned ? (item.type === 'effect' ? 'Profile effect' : 'Avatar decoration') : `${SHARD}${item.price}`}</div>
+                        <div class="sitem-acts">${action}<button class="btn btn-ghost sitem-eye" data-preview="${item.id}" aria-label="Preview ${esc(item.name)}" title="Preview">${'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'}</button></div></div>
                 </article>`;
             }).join('');
-            container.innerHTML = `<div class="cosmetics-page" data-active-section="${activeSection === 'quests' ? 'quests' : 'shop'}">
-                <header class="cosmetics-head"><div class="cosmetics-head-copy"><span class="cosmetics-kicker">CHATLOOP COLLECTION</span><h2>${activeSection === 'quests' ? 'Quests' : 'Shop'}</h2><p>${activeSection === 'quests' ? 'Complete daily challenges in chat and games to earn Shards.' : 'Give your profile a little more personality.'}</p></div><div class="cosmetic-balance"><img class="cosmetic-token-glyph" src="/assets/img/cosmetics/shard-icon.svg" alt=""><div><span>YOUR SHARDS</span><b>${wallet.tokens || 0}<small> shards</small></b></div></div></header>
-                <section class="cosmetic-quests"><div class="cosmetic-section-head"><div><h3>Today’s quests</h3><p>Choose one +5 Shard reward and one +15 Shard reward each day. Progress resets at midnight UTC on this browser.</p></div><span class="quest-count">${quests.messages} <i>/ 20 messages</i></span></div><div class="cosmetic-quest-grid">${questHtml}</div></section>
-                <section class="cosmetic-shop-layout"><aside class="cosmetic-filters" aria-label="Filter cosmetics"><h3>Item type</h3><button type="button" data-cosmetic-filter="all" aria-pressed="true"><span>All items</span><b>${COSMETICS.length}</b></button><button type="button" data-cosmetic-filter="effect" aria-pressed="false"><span>Profile effects</span><b>${COSMETICS.filter(item => item.type === 'effect').length}</b></button><button type="button" data-cosmetic-filter="decoration" aria-pressed="false"><span>Avatar decorations</span><b>${COSMETICS.filter(item => item.type === 'decoration').length}</b></button><p>Shards are only for cosmetics, separate from DiceUp host tokens.</p></aside><div class="cosmetic-shop-list"><div class="cosmetic-section-head"><div><h3>Browse cosmetics</h3><p>Pick a look and preview it on a profile card.</p></div><div class="cosmetic-browse-tools"><label class="cosmetic-sort"><span>Sort by</span><select data-cosmetic-sort aria-label="Sort cosmetics"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label><button class="cosmetic-filter-toggle" type="button" data-toggle-cosmetic-filters aria-expanded="true">Hide filters</button><span class="cosmetic-filter-count">${COSMETICS.length} items</span></div></div><div class="cosmetic-grid">${itemsHtml}</div></div></section>
-                ${quotaBlocked ? '<p class="cosmetics-quota" role="status">Free Firestore quota reached. Cosmetic purchases, rewards, and equipment changes are paused for this session.</p>' : ''}
-                <section class="cosmetic-ad-note"><b>Rewarded ads</b><span>Unavailable until a real rewarded-ad provider is configured. Shards won’t be granted for an ad that wasn’t shown.</span></section>
-                <p class="cosmetic-footnote">Cosmetic rewards are virtual only. Purchases are saved to your ChatLoop account.</p>
+            const check = (attr, value, label, on) => `<label class="sf-check"><input type="checkbox" ${attr}="${value}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+            const tabs = isQuests
+                ? `<button type="button" class="${view.questTab === 'all' ? 'on' : ''}" data-qtab="all">All quests</button><button type="button" class="${view.questTab === 'claimed' ? 'on' : ''}" data-qtab="claimed">Claimed</button><a href="#/shop">Shop</a>`
+                : `<a class="on" href="#/shop">Browse</a><a href="#/quests">Quests</a>`;
+            container.innerHTML = `<div class="store cosmetics-page" data-active-section="${isQuests ? 'quests' : 'shop'}">
+                <nav class="store-bar"><div class="store-tabs">${tabs}</div><div class="cos-balance" title="Your shards">${SHARD}<b>${wallet.tokens || 0}</b></div></nav>
+                ${isQuests ? `<section class="store-main quests-main">
+                    <div class="store-head"><h2>${view.questTab === 'claimed' ? 'Claimed today' : 'Available quests'}</h2><p>Claim one small and one big reward each day. Progress resets at midnight UTC. <span class="quest-count">${quests.messages} of 20 messages sent</span></p></div>
+                    <div class="qgrid">${shownQuests.map(questCard).join('') || '<p class="cos-muted">Nothing claimed yet today.</p>'}</div>
+                </section>`
+                : `<div class="store-body${view.filters ? '' : ' no-filters'}"><section class="store-main">
+                    <div class="store-tools"><label class="cos-sort"><span>Sort by</span><select data-cosmetic-sort>
+                        <option value="featured" ${view.sort === 'featured' ? 'selected' : ''}>Featured</option><option value="price-low" ${view.sort === 'price-low' ? 'selected' : ''}>Price, low to high</option><option value="price-high" ${view.sort === 'price-high' ? 'selected' : ''}>Price, high to low</option><option value="name" ${view.sort === 'name' ? 'selected' : ''}>Name</option></select></label>
+                        <button class="btn btn-ghost" type="button" data-toggle-filters>${view.filters ? 'Hide filters' : 'Show filters'}</button></div>
+                    <div class="store-hero"><div class="store-hero-copy"><h2>Table legends</h2><p>Cards and dice for your profile. Card Storm, Dice Rain, Dice Orbit and Card Fan.</p>${view.theme === 'games' ? '<button class="btn btn-ghost" type="button" data-clear-filters>Show all items</button>' : '<button class="btn btn-primary" type="button" data-theme-jump="games">See the collection</button>'}</div>
+</div>
+                    <div class="active-filters" hidden></div>
+                    <div class="sgrid cosmetic-grid">${itemsHtml}</div>
+                    <p class="cos-empty" hidden>No items match these filters. <button class="link-btn" type="button" data-clear-filters>Clear filters</button></p>
+                    <p class="cos-foot">Shards come from <a href="#/quests">daily quests</a> and are separate from DiceUp host tokens.</p>
+                </section>
+                <aside class="store-filters" aria-label="Filters">
+                    <h4>Item type</h4>${check('data-f-type', 'decoration', 'Avatar decorations', view.types.has('decoration'))}${check('data-f-type', 'effect', 'Profile effects', view.types.has('effect'))}
+                    <h4>Show only</h4>${check('data-f-flag', 'owned', 'Owned', view.owned)}${check('data-f-flag', 'afford', 'I can afford', view.afford)}
+                    <h4>Colour</h4><div class="sf-swatches">${Object.entries(COLOURS).map(([k, c]) => `<button type="button" class="sf-swatch" style="--c:${c}" data-f-colour="${k}" aria-label="${k}" aria-pressed="${view.colour === k}"></button>`).join('')}</div>
+                    <h4>Theme</h4><div class="sf-chips">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="sf-chip" data-f-theme="${k}" aria-pressed="${view.theme === k}">${t}</button>`).join('')}</div>
+                </aside></div>`}
+                ${quotaBlocked ? '<p class="cos-foot" role="status">The free Firebase quota ran out for today. Buying, claiming and equipping are paused until it resets.</p>' : ''}
             </div>`;
+            const applyView = () => {
+                const grid = container.querySelector('.sgrid');
+                if (!grid) return;
+                let shown = 0;
+                const cards = [...grid.querySelectorAll('.sitem')];
+                cards.forEach(card => {
+                    const d = card.dataset, item = byId(d.itemId);
+                    const ok = (!view.types.size || view.types.has(d.kind)) && (!view.owned || d.owned === 'true')
+                        && (!view.afford || d.owned === 'true' || item.price <= (wallet.tokens || 0))
+                        && (!view.colour || d.colour === view.colour) && (!view.theme || d.theme === view.theme);
+                    card.hidden = !ok; if (ok) shown++;
+                });
+                const order = new Map(COSMETICS.map((item, i) => [item.id, i]));
+                cards.sort((a, b) => {
+                    const x = byId(a.dataset.itemId), y = byId(b.dataset.itemId);
+                    return view.sort === 'price-low' ? x.price - y.price : view.sort === 'price-high' ? y.price - x.price
+                        : view.sort === 'name' ? x.name.localeCompare(y.name) : order.get(x.id) - order.get(y.id);
+                }).forEach(card => grid.appendChild(card));
+                container.querySelector('.cos-empty').hidden = shown > 0;
+                const bar = container.querySelector('.active-filters');
+                const chips = [
+                    ...[...view.types].map(t => [`type:${t}`, t === 'effect' ? 'Profile effects' : 'Avatar decorations']),
+                    ...(view.owned ? [['flag:owned', 'Owned']] : []), ...(view.afford ? [['flag:afford', 'I can afford']] : []),
+                    ...(view.colour ? [['colour', `Colour: ${view.colour}`]] : []), ...(view.theme ? [['theme', THEMES[view.theme]]] : [])
+                ];
+                bar.hidden = !chips.length;
+                bar.innerHTML = chips.length ? `<span>Showing ${shown} of ${COSMETICS.length}</span>${chips.map(([k, label]) => `<button type="button" class="af-chip" data-unfilter="${k}" aria-label="Remove filter ${esc(label)}">${esc(label)}<b aria-hidden="true">×</b></button>`).join('')}<button type="button" class="link-btn" data-clear-filters>Clear all</button>` : '';
+                bar.querySelectorAll('[data-unfilter]').forEach(b => b.addEventListener('click', () => {
+                    const [k, v] = b.dataset.unfilter.split(':');
+                    if (k === 'type') view.types.delete(v); else if (k === 'flag') view[v] = false; else view[k] = null;
+                    draw();
+                }));
+                bar.querySelector('[data-clear-filters]')?.addEventListener('click', clearFilters);
+            };
+            const clearFilters = () => { Object.assign(view, { types: new Set(), owned: false, afford: false, colour: null, theme: null }); draw(); };
+            applyView();
+            container.querySelectorAll('[data-f-type]').forEach(b => b.addEventListener('change', () => { b.checked ? view.types.add(b.dataset.fType) : view.types.delete(b.dataset.fType); applyView(); }));
+            container.querySelectorAll('[data-f-flag]').forEach(b => b.addEventListener('change', () => { view[b.dataset.fFlag] = b.checked; applyView(); }));
+            container.querySelectorAll('[data-f-colour]').forEach(b => b.addEventListener('click', () => { view.colour = view.colour === b.dataset.fColour ? null : b.dataset.fColour; container.querySelectorAll('[data-f-colour]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fColour === view.colour))); applyView(); }));
+            container.querySelectorAll('[data-f-theme]').forEach(b => b.addEventListener('click', () => { view.theme = view.theme === b.dataset.fTheme ? null : b.dataset.fTheme; container.querySelectorAll('[data-f-theme]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fTheme === view.theme))); applyView(); }));
+            container.querySelector('[data-cosmetic-sort]')?.addEventListener('change', e => { view.sort = e.currentTarget.value; applyView(); });
+            container.querySelector('[data-toggle-filters]')?.addEventListener('click', () => { view.filters = !view.filters; draw(); });
+            container.querySelector('[data-theme-jump]')?.addEventListener('click', e => { view.theme = e.currentTarget.dataset.themeJump; draw(); container.querySelector('.sgrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+            container.querySelectorAll('.store-hero [data-clear-filters], .cos-empty [data-clear-filters]').forEach(b => b.addEventListener('click', clearFilters));
+            container.querySelectorAll('[data-qtab]').forEach(b => b.addEventListener('click', () => { view.questTab = b.dataset.qtab; draw(); }));
+            // Hovering an effect card replays its intro, like opening the profile again.
+            container.querySelectorAll('.sitem[data-kind="effect"]').forEach(card => {
+                let last = Date.now();
+                card.addEventListener('pointerenter', () => { if (Date.now() - last > 2500) { last = Date.now(); replayEffect(card.querySelector('.sitem-art')); } });
+            });
             container.querySelectorAll('[data-buy]').forEach(button => button.addEventListener('click', async () => {
                 const item = byId(button.dataset.buy);
                 button.disabled = true;
@@ -242,47 +343,19 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     if (field === 'profileEffect') profile.profileEffect = profile.profileEffect === item.id ? null : item.id;
                     else profile.avatarDecoration = profile.avatarDecoration === item.id ? null : item.id;
                     onProfileChange();
-                    toast('Cosmetic equipped.', 'success'); draw();
+                    toast(field === 'profileEffect' ? (profile.profileEffect ? `${item.name} is on.` : `${item.name} is off.`) : (profile.avatarDecoration ? `Wearing ${item.name}.` : `Took off ${item.name}.`), 'success'); draw();
                 } catch (e) { toast(quotaMessage(e), 'error'); draw(); }
             }));
             container.querySelectorAll('[data-preview]').forEach(button => button.addEventListener('click', () => {
                 const item = byId(button.dataset.preview);
-                if (item) openCosmeticPreview(item, profile, button);
+                if (!item) return;
+                const isOwned = owned.has(item.id);
+                const card = container.querySelector(`.sitem[data-item-id="${item.id}"]`);
+                openCosmeticPreview(item, profile, button, {
+                    owned: isOwned, equipped: card?.dataset.equipped === 'true', canAfford: (wallet.tokens || 0) >= item.price,
+                    onAction: () => card?.querySelector(isOwned ? '[data-equip]' : '[data-buy]')?.click()
+                });
             }));
-            container.querySelectorAll('[data-cosmetic-filter]').forEach(button => button.addEventListener('click', () => {
-                const filter = button.dataset.cosmeticFilter;
-                let visible = 0;
-                container.querySelectorAll('[data-cosmetic-filter]').forEach(option => {
-                    option.setAttribute('aria-pressed', String(option === button));
-                });
-                container.querySelectorAll('.cosmetic-item').forEach(card => {
-                    card.hidden = filter !== 'all' && card.dataset.kind !== filter;
-                    if (!card.hidden) visible++;
-                });
-                const count = container.querySelector('.cosmetic-filter-count');
-                if (count) count.textContent = `${visible} item${visible === 1 ? '' : 's'}`;
-            }));
-            const grid = container.querySelector('.cosmetic-grid');
-            const featuredOrder = new Map(COSMETICS.map((item, index) => [item.id, index]));
-            container.querySelector('[data-cosmetic-sort]')?.addEventListener('change', event => {
-                const mode = event.currentTarget.value;
-                const cards = [...grid.querySelectorAll('.cosmetic-item')];
-                cards.sort((a, b) => {
-                    const aItem = byId(a.dataset.itemId);
-                    const bItem = byId(b.dataset.itemId);
-                    if (mode === 'price-low') return (aItem?.price || 0) - (bItem?.price || 0);
-                    if (mode === 'price-high') return (bItem?.price || 0) - (aItem?.price || 0);
-                    return (featuredOrder.get(aItem?.id) ?? 0) - (featuredOrder.get(bItem?.id) ?? 0);
-                });
-                cards.forEach(card => grid.appendChild(card));
-            });
-            container.querySelector('[data-toggle-cosmetic-filters]')?.addEventListener('click', event => {
-                const button = event.currentTarget;
-                const layout = container.querySelector('.cosmetic-shop-layout');
-                const hidden = layout.classList.toggle('filters-hidden');
-                button.setAttribute('aria-expanded', String(!hidden));
-                button.textContent = hidden ? 'Show filters' : 'Hide filters';
-            });
             container.querySelectorAll('[data-claim]').forEach(button => button.addEventListener('click', async () => {
                 const quest = QUESTS.find(q => q.id === button.dataset.claim);
                 button.disabled = true;
@@ -303,13 +376,13 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             const next = questState(uid);
             Object.assign(quests, next);
             const count = container.querySelector('.quest-count');
-            if (count) count.innerHTML = `${quests.messages} <i>/ 20 messages</i>`;
+            if (count) count.textContent = `${quests.messages} of 20 messages sent`;
             container.querySelectorAll('.cosmetic-quest').forEach(row => {
                 const q = QUESTS.find(item => item.id === row.dataset.quest);
                 if (!q) return;
                 const current = questProgress(quests, q);
                 const progress = row.querySelector('.cosmetic-progress');
-                if (progress) progress.textContent = `${Math.min(current, q.threshold)} / ${q.threshold} ${questUnit(q)}`;
+                if (progress) progress.textContent = `${Math.min(current, q.threshold)} of ${q.threshold} ${questUnit(q)}`;
                 const track = row.querySelector('.cosmetic-quest-track span');
                 if (track) track.style.width = `${Math.min(100, Math.round(Math.min(current, q.threshold) / q.threshold * 100))}%`;
                 const button = row.querySelector('[data-claim]');
@@ -324,7 +397,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
     } catch (e) {
         const message = quotaMessage(e);
         container.removeAttribute('aria-busy');
-        container.innerHTML = `<div class="cosmetics-error" role="alert"><h2>Cosmetics could not load</h2><p>${esc(message)}</p>${quotaBlocked ? '' : '<button class="btn btn-ghost" data-retry>Try again</button>'}</div>`;
+        container.innerHTML = `<div class="store-main cosmetics-error" role="alert"><h2>The shop didn’t load</h2><p>${esc(message)}</p>${quotaBlocked ? '' : '<button class="btn btn-ghost" data-retry>Try again</button>'}</div>`;
         container.querySelector('[data-retry]')?.addEventListener('click', () => renderCosmetics(container, uid, profile, onProfileChange));
         return () => {};
     }

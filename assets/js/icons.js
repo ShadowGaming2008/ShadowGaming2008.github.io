@@ -3,6 +3,8 @@
 //  - glyph(name): small filled pictures for avatars, server icons and game pieces.
 //    Base shapes use currentColor; eyes and other details use --glyph-ink.
 
+import { KEYLINE } from './keyline.js';
+
 const L = {
     plus: 'M12 5v14M5 12h14',
     minus: 'M5 12h14',
@@ -89,9 +91,11 @@ const L = {
     arrow: 'M4 12h15M14 7l5 5-5 5'
 };
 
+// Line icons come from Keyline Icons (keyline.js). A few game pictures it has no match for
+// (lockup bars, playing cards) keep the hand-drawn paths in L.
 export function ic(name, size = 20, cls = '') {
-    const d = L[name] || L.dots;
-    return `<svg class="ic${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
+    const inner = KEYLINE[name] || (L[name] ? `<path d="${L[name]}"/>` : KEYLINE.dots);
+    return `<svg class="ic${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 }
 
 // Filled pictures: [base path, detail path]

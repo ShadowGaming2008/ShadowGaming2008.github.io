@@ -139,7 +139,7 @@ export function newRoom({ code, host, profile, settings = {}, now }) {
         settings: { ...DEFAULT_SETTINGS, ...settings },
         order: [host],
         players: { [host]: newPlayer(profile, 0) },
-        props: {}, pot: 0, auction: null, trade: null, turn: null,
+        props: {}, pot: 0, auction: null, trades: {}, turn: null,
         decks: null, log: [], winner: null, lastEvent: null
     };
 }
@@ -313,7 +313,7 @@ export function start(s, uid, rnd = Math.random, now = Date.now()) {
     if (s.hostId !== uid) no('Only the host can start the game.');
     if (s.status !== 'lobby') no('The game already started.');
     if (s.order.length < 2) no('You need at least 2 players.');
-    if (s.settings.randomOrder) s.order = shuffle(s.order, rnd);
+    s.order = shuffle(s.order, rnd); // seat order and first player are always random
     for (const u of s.order) {
         Object.assign(s.players[u], { cash: s.settings.startCash, pos: 0, inJail: false, jailTries: 0, jailFree: 0, bankrupt: false, debt: null });
     }
@@ -626,7 +626,6 @@ export function endTurn(s, uid, now = Date.now()) {
     if (s.turn.phase === 'roll') no('Roll first.');
     if (s.turn.phase === 'buy') no('Buy or auction the property first.');
     if (s.turn.phase === 'debt' || s.players[uid].debt) no('Pay off your debt or declare bankruptcy first.');
-    if (s.trade?.status === 'open' && (s.trade.from === uid)) s.trade = null;
     nextTurn(s, now);
     return s;
 }
@@ -785,7 +784,7 @@ function goBankrupt(s, uid, creditor, now, msg) {
     }
     if (pl.jailFree && toPlayer) s.players[creditor].jailFree += pl.jailFree;
     pl.jailFree = 0;
-    if (s.trade && (s.trade.from === uid || s.trade.to === uid)) s.trade = null;
+    dropTradesOf(s, uid);
     if (s.auction) { s.auction.out[uid] = true; if (s.auction.bidder === uid) { s.auction.bidder = null; s.auction.bid = 0; } }
     log(s, msg + (toPlayer ? ` Everything goes to ${s.players[creditor].name}.` : ''), now);
     event(s, { kind: 'bankrupt', uid });
@@ -817,31 +816,81 @@ function checkSide(s, uid, side) {
     }
 }
 
-export function proposeTrade(s, from, to, give, get, now = Date.now()) {
-    s = clone(s);
+// Open offers live in s.trades by id, so several can wait at once and the person
+// receiving one can answer whenever they like. A counter-offer closes the old one
+// and sends a new one back the other way.
+export const MAX_OPEN_OFFERS = 3;
+
+export function openTrades(s) {
+    const list = Object.values(s.trades || {});
+    if (s.trade?.status === 'open' && !list.some(t => t.id === s.trade.id)) list.push(s.trade); // rooms from before
+    return list.filter(t => t && t.status === 'open').sort((a, b) => a.at - b.at);
+}
+
+// Why an open offer can't go through right now (someone sold a street, spent the cash), or null.
+export function tradeProblem(s, tr) {
+    try { checkSide(s, tr.from, tr.give); checkSide(s, tr.to, tr.get); return null; }
+    catch (e) { if (e instanceof RuleError) return e.message; throw e; }
+}
+
+function takeTrade(s, id) {
+    if (s.trade?.id === id) { const t = s.trade; s.trade = null; s.trades = { ...(s.trades || {}), [id]: t }; }
+    return s.trades?.[id] || null;
+}
+
+function dropTradesOf(s, uid) {
+    if (s.trade && (s.trade.from === uid || s.trade.to === uid)) s.trade = null;
+    for (const [id, t] of Object.entries(s.trades || {})) if (t.from === uid || t.to === uid) delete s.trades[id];
+}
+
+function addTrade(s, from, to, give, get, now, counterOf = null) {
     if (s.status !== 'playing') no('The game is not running.');
     if (from === to) no('Pick another player.');
+    if (!s.players[from] || s.players[from].bankrupt) no('You are out of the game.');
     if (!s.players[to] || s.players[to].bankrupt) no('That player is out of the game.');
-    if (s.trade?.status === 'open') no('Another trade is waiting for an answer.');
+    const mine = openTrades(s).filter(t => t.from === from);
+    if (mine.length >= MAX_OPEN_OFFERS) no(`You already have ${MAX_OPEN_OFFERS} offers waiting. Withdraw one first.`);
+    if (mine.some(t => t.to === to)) no(`You already have an offer waiting with ${s.players[to].name}. Withdraw it or wait for an answer.`);
     const empty = (x) => !(x.cash > 0) && !(x.props || []).length && !(x.jailFree > 0);
     if (empty(give) && empty(get)) no('Add something to the trade.');
     checkSide(s, from, give);
     checkSide(s, to, get);
-    s.trade = { id: `${now}`, from, to, give, get, status: 'open', at: now };
+    const id = `${now}-${from.slice(0, 6)}`;
+    s.trades = { ...(s.trades || {}), [id]: { id, from, to, give, get, status: 'open', at: now, ...(counterOf ? { counterOf } : {}) } };
+    return id;
+}
+
+export function proposeTrade(s, from, to, give, get, now = Date.now()) {
+    s = clone(s);
+    addTrade(s, from, to, give, get, now);
     log(s, `${s.players[from].name} offered ${s.players[to].name} a trade.`, now);
     event(s, { kind: 'trade', from, to });
     return s;
 }
 
+// The receiver changes the deal: the old offer closes and a new one goes back to the sender.
+// give and get are from the counter-offerer's side.
+export function counterTrade(s, uid, tradeId, give, get, now = Date.now()) {
+    s = clone(s);
+    const tr = takeTrade(s, tradeId);
+    if (!tr || tr.status !== 'open') no('That trade is no longer available.');
+    if (uid !== tr.to) no('Only the player who got the offer can change it.');
+    delete s.trades[tradeId];
+    addTrade(s, uid, tr.from, give, get, now, tradeId);
+    log(s, `${s.players[uid].name} sent ${s.players[tr.from].name} a counter-offer.`, now);
+    event(s, { kind: 'trade', from: uid, to: tr.from });
+    return s;
+}
+
 export function answerTrade(s, uid, tradeId, accept, now = Date.now()) {
     s = clone(s);
-    const tr = s.trade;
-    if (!tr || tr.id !== tradeId || tr.status !== 'open') no('That trade is no longer available.');
+    const tr = takeTrade(s, tradeId);
+    if (!tr || tr.status !== 'open') no('That trade is no longer available.');
     if (accept && uid !== tr.to) no('Only the other player can accept.');
     if (!accept && uid !== tr.to && uid !== tr.from) no('This trade is not yours.');
+    delete s.trades[tradeId];
     if (!accept) {
-        log(s, uid === tr.from ? `${s.players[uid].name} withdrew their trade.` : `${s.players[uid].name} declined the trade.`, now);
-        s.trade = null;
+        log(s, uid === tr.from ? `${s.players[uid].name} withdrew their trade.` : `${s.players[uid].name} declined ${s.players[tr.from].name}'s trade.`, now);
         return s;
     }
     checkSide(s, tr.from, tr.give);
@@ -856,6 +905,5 @@ export function answerTrade(s, uid, tradeId, accept, now = Date.now()) {
     move(tr.to, tr.from, tr.get);
     log(s, `${s.players[tr.to].name} accepted ${s.players[tr.from].name}'s trade.`, now);
     event(s, { kind: 'traded', from: tr.from, to: tr.to });
-    s.trade = null;
     return s;
 }
