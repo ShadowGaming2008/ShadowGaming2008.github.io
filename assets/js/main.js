@@ -19,7 +19,7 @@ import * as Chat from './chat.js';
 import * as Dock from './dock.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
 
-const shellIcons = { meSound: 'sound', meSettings: 'gear', openSide: 'menu', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
+const shellIcons = { meSettings: 'gear', openSide: 'menu', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
 for (const [id, name] of Object.entries(shellIcons)) {
     const svg = document.getElementById(id)?.querySelector('svg');
     if (svg) svg.outerHTML = ic(name, id === 'openSide' ? 20 : 18);
@@ -1705,12 +1705,8 @@ function renderMe() {
     $('#meAv').innerHTML = `${avatar(S.me, 32)}<span class="status-dot ${S.activity?.code ? 'playing' : shown}"></span>`;
     $('#meName').innerHTML = nameHtml(S.me);
     $('#meStatus').textContent = S.activity?.code ? `Playing ${GAMES[S.activity.game]?.name}` : (S.me.customStatus || STATUS[st].label);
-    const snd = $('#meSound');
-    snd.classList.toggle('is-muted', !S.prefs.sound);
-    snd.dataset.tip = S.prefs.sound ? 'Mute sounds' : 'Unmute sounds';
 }
 on('activity', () => { renderMe(); refreshPresence(); });
-$('#meSound').addEventListener('click', () => { S.prefs.sound = !S.prefs.sound; savePrefs(); renderMe(); if (S.prefs.sound) blip('msg'); });
 $('#meSettings').addEventListener('click', () => openSettings());
 // Your own name in the bottom panel opens your profile, with the status controls under it.
 $('#meWho').addEventListener('click', (e) => { if (S.user) profileCard(S.user.uid, e.currentTarget, 'top'); });
