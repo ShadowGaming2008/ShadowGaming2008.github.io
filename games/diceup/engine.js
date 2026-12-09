@@ -144,10 +144,13 @@ export function newRoom({ code, host, profile, settings = {}, now }) {
     };
 }
 
+// Dice look from the hub shop. Unknown values fall back to the plain dice.
+const cleanSkin = (v) => (typeof v === 'string' && /^[a-z-]{1,24}$/.test(v) ? v : null);
 function newPlayer(profile, n) {
     return {
         name: String(profile.name || 'Player').slice(0, 24),
         avatarEmoji: profile.avatarEmoji || null,
+        diceSkin: cleanSkin(profile.diceSkin),
         color: profile.color || PLAYER_COLORS[n % PLAYER_COLORS.length],
         token: TOKENS.includes(profile.token) ? profile.token : TOKENS[n % TOKENS.length],
         cash: 0, pos: 0, inJail: false, jailTries: 0, jailFree: 0,
@@ -245,6 +248,7 @@ export function join(s, uid, profile) {
         const pl = s.players[uid];
         pl.name = String(profile.name || pl.name).slice(0, 24);
         pl.avatarEmoji = profile.avatarEmoji ?? pl.avatarEmoji;
+        pl.diceSkin = cleanSkin(profile.diceSkin);
         return s;
     }
     if (s.status !== 'lobby') no('That game has already started.');

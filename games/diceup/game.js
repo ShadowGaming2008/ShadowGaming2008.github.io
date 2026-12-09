@@ -6,6 +6,7 @@ import {
     ref, set, onValue, onDisconnect, remove
 } from '../../assets/js/firebase.js';
 import * as E from './engine.js';
+import * as Dice3D from './dice3d.js';
 import { ic, glyph, glyphKey, TOKEN_GLYPHS } from '../../assets/js/icons.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -39,7 +40,56 @@ function toast(text, kind = '') {
     $('#toasts').appendChild(t);
     setTimeout(() => t.remove(), 3000);
 }
+// A popout: a small panel that floats over the game next to what you clicked, like a right-click
+// menu. Nothing behind it is dimmed or blocked; clicking anywhere else or pressing Escape closes it.
+let openPop = null, lastPop = { key: '', at: 0 };
+function closePop() { openPop?.close(); }
+function popout(html, anchor, { key = '', cls = '', onClose, side } = {}) {
+    // Clicking the thing that opened it closes it instead of opening it again.
+    if (key && lastPop.key === key && performance.now() - lastPop.at < 250) return null;
+    closePop();
+    const el = document.createElement('div');
+    el.className = `dlg pop ${cls}`;
+    el.setAttribute('role', 'dialog');
+    el.innerHTML = html;
+    $('#overlay').appendChild(el);
+    const onDown = (e) => { if (!el.contains(e.target)) close(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => {
+        if (!el.isConnected) return;
+        el.remove();
+        document.removeEventListener('pointerdown', onDown, true);
+        document.removeEventListener('keydown', onKey);
+        if (openPop?.node === el) openPop = null;
+        lastPop = { key, at: performance.now() };
+        onClose?.();
+    };
+    setTimeout(() => { document.addEventListener('pointerdown', onDown, true); document.addEventListener('keydown', onKey); });
+    const place = () => {
+        const a = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+        const w = el.offsetWidth, h = el.offsetHeight, vw = innerWidth, vh = innerHeight, gap = 8, pad = 8;
+        let x, y;
+        if (!a) { x = (vw - w) / 2; y = (vh - h) / 2; }
+        else {
+            // Open on the side with more room (left of the sidebar, beside a tile), top-aligned with it.
+            const goLeft = side ? side === 'left' : a.left + a.width / 2 > vw / 2;
+            x = goLeft ? a.left - gap - w : a.right + gap;
+            if (x < pad || x + w > vw - pad) x = Math.min(Math.max(pad, a.left + a.width / 2 - w / 2), vw - w - pad);
+            y = a.top;
+            if (x + w > a.left && x < a.right) y = a.bottom + gap; // could not sit beside it, so sit below
+        }
+        el.style.left = `${Math.round(Math.max(pad, Math.min(x, vw - w - pad)))}px`;
+        el.style.top = `${Math.round(Math.max(pad, Math.min(y, vh - h - pad)))}px`;
+        el.style.transformOrigin = a && a.left + a.width / 2 > vw / 2 ? 'right top' : 'left top';
+    };
+    place();
+    const ro = new ResizeObserver(place); ro.observe(el);
+    const pop = { node: el, close, place };
+    openPop = pop;
+    return pop;
+}
 function dialog(html, { onClose, dismiss = true } = {}) {
+    closePop();
     const back = document.createElement('div');
     back.className = 'back';
     back.innerHTML = `<div class="dlg" role="dialog" aria-modal="true">${html}</div>`;
@@ -53,21 +103,53 @@ const money = (n) => `$${Math.round(n).toLocaleString()}`;
 const tokenHtml = (value, size = 22) => `<span class="piece-glyph">${glyph(glyphKey(value) || TOKEN_GLYPHS[0], size)}</span>`;
 const pips = { 1: [[50, 50]], 2: [[25, 25], [75, 75]], 3: [[25, 25], [50, 50], [75, 75]], 4: [[25, 25], [75, 25], [25, 75], [75, 75]], 5: [[25, 25], [75, 25], [50, 50], [25, 75], [75, 75]], 6: [[25, 22], [75, 22], [25, 50], [75, 50], [25, 78], [75, 78]] };
 const pipHtml = (n) => (pips[n] || pips[1]).map(([x, y]) => `<i style="left:calc(${x}% - .42em);top:calc(${y}% - .42em)"></i>`).join('');
-const dieHtml = (n, rolling) => `<div class="die${rolling ? ' rolling' : ''}">${pipHtml(n)}</div>`;
+// skin: the thrower's dice from the hub shop (players[uid].diceSkin).
+const DICE_SKINS = ['obsidian', 'ruby', 'jade-stone', 'glacier', 'bullion', 'starlit'];
+// A real cube: six faces, opposite sides add up to 7. FACE_AT turns the cube so face n looks at you.
+const FACE_AT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+const cubeTurn = (x, y, z = 0) => `rotateX(${x}deg) rotateY(${y}deg) rotateZ(${z}deg)`;
+const dieHtml = (n, rolling, skin) => {
+    const [x, y] = FACE_AT[n] || FACE_AT[1];
+    const faces = [1, 2, 3, 4, 5, 6].map(f => `<div class="face f${f}">${pipHtml(f)}</div>`).join('');
+    return `<div class="die${rolling ? ' rolling' : ''}" data-v="${n}"${DICE_SKINS.includes(skin) ? ` data-dice="${skin}"` : ''}><div class="die-shadow"></div><div class="cube" style="transform:${cubeTurn(x, y)}">${[1, 2, 3, 4, 5, 6].map(f => `<div class="in f${f}"></div>`).join('')}${faces}</div></div>`;
+};
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Throw: the dice tumble in showing random faces, slow down, then land on the real roll.
+const THROW_MS = 1150;
+// WebGL dice once three.js has loaded; the CSS cubes above are the fallback.
+let use3d = false;
+Dice3D.load().then(ok => { use3d = ok; if (ok && room) renderCenter(); });
+// Throw: each cube starts at a random angle and tumbles two to three full turns on every axis,
+// slowing down until the rolled face points at the players.
 async function throwDice(final) {
-    const dice = [...document.querySelectorAll('#centerPlay .dice .die')];
-    if (dice.length !== 2 || reducedMotion()) return;
-    let gap = 45;
-    for (let t = 0; t < 620; t += gap, gap = Math.min(gap * 1.18, 140)) {
-        dice.forEach(d => { d.innerHTML = pipHtml(randDie()); });
-        await wait(gap);
+    if (use3d) {
+        const thrower = room?.players?.[room.order[room.turn.idx]];
+        setTimeout(() => sfx('step'), 900);
+        await Dice3D.roll(final, thrower?.diceSkin);
+        return;
     }
-    dice.forEach((d, i) => { d.innerHTML = pipHtml(final[i]); d.classList.remove('rolling'); d.classList.add('landed'); });
+    const dice = [...document.querySelectorAll('#centerPlay .dice .die')];
+    if (dice.length !== 2) return;
+    if (reducedMotion()) {
+        dice.forEach((d, i) => { const [x, y] = FACE_AT[final[i]]; d.querySelector('.cube').style.transform = cubeTurn(x, y); d.classList.remove('rolling'); });
+        return;
+    }
+    dice.forEach((d, i) => {
+        const cube = d.querySelector('.cube');
+        const [x, y] = FACE_AT[final[i]] || FACE_AT[1];
+        const dir = i ? -1 : 1;
+        const sx = x - 720 - Math.random() * 300, sy = y + dir * (720 + Math.random() * 300), sz = dir * (360 + Math.random() * 200);
+        cube.style.transition = 'none';
+        cube.style.transform = cubeTurn(sx, sy, sz);
+        void cube.offsetWidth;
+        cube.style.transition = `transform ${THROW_MS - i * 60}ms cubic-bezier(.12,.62,.22,1)`;
+        cube.style.transform = cubeTurn(x, y, 0);
+    });
+    await wait(THROW_MS - 380);
     sfx('step');
-    await wait(200);
+    await wait(380);
+    dice.forEach((d, i) => { d.dataset.v = final[i]; d.classList.remove('rolling'); d.classList.add('landed'); });
+    await wait(180);
 }
 
 // Sound: short synthesized clicks so there is nothing to download.
@@ -123,7 +205,7 @@ function renderSignedOut() {
 }
 
 function myProfile() {
-    return { name: profile?.username || user.displayName || 'Player', avatarEmoji: profile?.avatarEmoji || null };
+    return { name: profile?.username || user.displayName || 'Player', avatarEmoji: profile?.avatarEmoji || null, diceSkin: profile?.diceSkin || null };
 }
 
 // ── Home ──────────────────────────────────────────────────────────
@@ -317,7 +399,7 @@ function onRoom(prev) {
         renderAll();
     } else {
         if (isNew) { seenEvent = ev.id; playEvent(ev, prev); }
-        else renderAll();
+        else { renderAll(); if (!animating) boardFx(prev, room); }
     }
     if (prev && prev.turn && room.turn && prev.order[prev.turn.idx] !== room.order[room.turn.idx] && room.order[room.turn.idx] === user.uid && st === 'playing') {
         sfx('turn');
@@ -443,9 +525,10 @@ function renderLobby() {
     $('#startBtn')?.addEventListener('click', () => act(E.start, user.uid, cryptoRandom, now()));
 }
 
-async function leaveGame() {
+async function leaveGame(ev) {
     if (room?.status === 'playing' && room.players[user.uid] && !room.players[user.uid].bankrupt) {
-        const d = dialog(`<h2>Leave the game?</h2><p>Leaving counts as going bankrupt. Your property goes back to the bank.</p><div class="dlg-foot"><button class="btn btn-ghost" data-x>Stay</button><button class="btn btn-danger" data-y>Leave game</button></div>`);
+        const d = popout(`<h2>Leave the game?</h2><p>Leaving counts as going bankrupt. Your property goes back to the bank.</p><div class="dlg-foot"><button class="btn btn-ghost" data-x>Stay</button><button class="btn btn-danger" data-y>Leave game</button></div>`, ev?.currentTarget, { key: 'leave', cls: 'pop-confirm' });
+        if (!d) return;
         d.node.querySelector('[data-x]').onclick = d.close;
         d.node.querySelector('[data-y]').onclick = async () => { d.close(); await act(E.leave, user.uid, now()); finishLeave(); };
         return;
@@ -527,8 +610,8 @@ function buildGame() {
                 <form class="feed-form" id="feedFormRail"><input class="input" id="feedInRail" maxlength="200" placeholder="Message the table" aria-label="Chat message" autocomplete="off"><button class="icon-btn" aria-label="Send">${ic('send', 16)}</button></form></section>
         </aside>
     </div>`;
-    $('#board').addEventListener('click', e => { const t = e.target.closest('[data-t]'); if (t) tileInfo(+t.dataset.t); });
-    $('#players').addEventListener('click', e => { const p = e.target.closest('[data-pl]'); if (p) playerMenu(p.dataset.pl); });
+    $('#board').addEventListener('click', e => { const t = e.target.closest('[data-t]'); if (t) tileInfo(+t.dataset.t, t); });
+    $('#players').addEventListener('click', e => { const p = e.target.closest('[data-pl]'); if (p) playerMenu(p.dataset.pl, p); });
     $('#leaveGameBtn').onclick = leaveGame;
     $('#muteBtn').onclick = (e) => {
         const m = localStorage.getItem('diceup.mute') === '1';
@@ -560,15 +643,12 @@ function renderPlayers() {
     const turnUid = s.status === 'playing' ? s.order[s.turn.idx] : null;
     host.innerHTML = s.order.map(u => {
         const p = s.players[u];
-        const chips = Object.entries(s.props).filter(([, pr]) => pr.owner === u).sort((a, b) => a[0] - b[0])
-            .map(([i, pr]) => `<i class="${pr.mortgaged ? 'm' : ''}" style="--c:${E.TILES[i].group ? E.GROUPS[E.TILES[i].group].color : '#9a93b8'}" title="${esc(E.TILES[i].name)}"></i>`).join('');
         const delta = prevCash[u] !== undefined ? p.cash - prevCash[u] : 0;
         const away = !presence[u] && !p.bankrupt;
         return `<button class="pl${u === turnUid ? ' turn' : ''}${p.bankrupt ? ' out' : ''}" data-pl="${u}" style="--pc:${p.color}">
             <span class="tok" style="--pc:${p.color}">${tokenHtml(p.token, 24)}</span>
             <span class="nm"><span>${esc(p.name)}${u === user.uid ? ' (you)' : ''}</span><small>${p.bankrupt ? 'Bankrupt' : `Worth ${money(E.netWorth(s, u))}`}${p.inJail ? '<span class="badge jail">Lockup</span>' : ''}${p.debt ? `<span class="badge away">Owes ${money(p.debt.amount)}</span>` : ''}${away ? '<span class="badge away">Away</span>' : ''}${p.jailFree ? `<span class="badge">${ic('key', 14)}${p.jailFree > 1 ? ' x' + p.jailFree : ''}</span>` : ''}</small></span>
             <span class="cash${delta > 0 ? ' up' : delta < 0 ? ' down' : ''}">${money(p.cash)}</span>
-            ${chips ? `<span class="chips">${chips}</span>` : ''}
         </button>`;
     }).join('');
     prevCash = Object.fromEntries(s.order.map(u => [u, s.players[u].cash]));
@@ -690,7 +770,8 @@ async function playEvent(ev, prev) {
         }
         animating = false;
         renderAll();
-        if (s.turn?.card) showCard(s.turn.card);
+        boardFx(prev, s);
+        if (s.turn?.card) showCard(s.turn.card, s.order[s.turn.idx] === user.uid);
         if (ev.kind === 'pay') sfx('pay'); else if (ev.kind === 'buy') sfx('buy');
         return;
     }
@@ -699,12 +780,54 @@ async function playEvent(ev, prev) {
     if (ev.kind === 'bankrupt') sfx('bad');
     for (const u of s.order) if (shownPos[u] !== s.players[u].pos) shownPos[u] = s.players[u].pos;
     renderAll();
+    boardFx(prev, s);
 }
 
-function showCard(card) {
-    sfx('card');
+// Small moments on the board: cash changes float up from the player's piece and their row,
+// new buildings pop onto the tile and a bought tile flashes in its owner's colour.
+function boardFx(prev, s) {
+    if (!prev?.players || !s?.players || reducedMotion()) return;
+    for (const u of s.order) {
+        const a = prev.players[u], b = s.players[u];
+        if (!a || !b) continue;
+        const d = Math.round(b.cash - a.cash);
+        if (!d) continue;
+        const tok = document.querySelector(`#tokens .token[data-u="${u}"]`);
+        if (tok) floatCash(tok.parentElement, d, tok.style.left, tok.style.top);
+        const row = document.querySelector(`#players [data-pl="${u}"]`);
+        if (row) { row.classList.remove('cash-up', 'cash-down'); void row.offsetWidth; row.classList.add(d > 0 ? 'cash-up' : 'cash-down'); }
+    }
+    for (const [i, p] of Object.entries(s.props || {})) {
+        const was = prev.props?.[i];
+        const el = document.querySelector(`#board .tile[data-t="${i}"]`);
+        if (!el) continue;
+        const pop = (cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 1200); };
+        if (!was || was.owner !== p.owner) pop('claimed');
+        else if ((p.houses || 0) > (was.houses || 0)) pop('build-up');
+        else if ((p.houses || 0) < (was.houses || 0)) pop('build-down');
+    }
+}
+function floatCash(layer, d, left, top) {
+    const n = document.createElement('div');
+    n.className = `cash-fx ${d > 0 ? 'up' : 'down'}`;
+    n.textContent = `${d > 0 ? '+' : '-'}${money(Math.abs(d))}`;
+    n.style.left = left; n.style.top = top;
+    layer.appendChild(n);
+    setTimeout(() => n.remove(), 1600);
+}
+
+function showCard(card, mine = true) {
     const c = $('#center');
     if (!c) return;
+    if (!mine) {
+        const slip = document.createElement('div');
+        slip.className = 'card-slip';
+        slip.innerHTML = `${ic(card.deck === 'lucky' ? 'question' : 'chest', 16)}<span>${esc(card.text)}</span>`;
+        c.appendChild(slip);
+        setTimeout(() => slip.remove(), 3200);
+        return;
+    }
+    sfx('card');
     const pop = document.createElement('div');
     pop.className = 'card-pop';
     pop.innerHTML = `<div class="cp ${card.deck}"><h4>${card.deck === 'lucky' ? `${ic('question')} Lucky draw` : `${ic('chest')} Treasury`}</h4><p>${esc(card.text)}</p><button class="btn btn-ghost btn-sm">OK</button></div>`;
@@ -717,8 +840,9 @@ function renderCenter(rolling) {
     const c = $('#centerPlay');
     if (!c || !room) return;
     const keepCard = c.querySelector('.card-pop');
-    // A snapshot can land mid-throw; keep the tumbling dice instead of snapping to the result.
-    const keepDice = animating && !rolling ? c.querySelector('.dice') : null;
+    // A snapshot can land mid-throw or mid-walk. Leave the centre alone until the move finishes
+    // (playEvent redraws everything then): moving the dice out of the page would stop their spin.
+    if (animating && !rolling && c.querySelector('.dice')) return;
     const s = room;
     if (s.status === 'finished') { c.innerHTML = `<div class="turn-line">Game over. <b>${esc(s.players[s.winner]?.name || 'Nobody')}</b> wins.</div><div class="actions"><button class="btn btn-gold act-btn" id="showWin">See results</button></div>`; $('#showWin').onclick = () => showWinner(true); return; }
     const uid = s.order[s.turn.idx];
@@ -756,31 +880,28 @@ function renderCenter(rolling) {
         body = `${offerCard(i)}<div class="actions">
             <button class="btn btn-gold act-btn" id="buyBtn" ${pl.cash < E.TILES[i].price ? 'disabled' : ''}>Buy for ${money(E.TILES[i].price)}</button>
             <button class="btn btn-ghost act-btn" id="passBtn">${s.settings.auctions ? 'Auction it' : 'Pass'}</button>
-            ${pl.cash < E.TILES[i].price ? `<p class="hint">You need ${money(E.TILES[i].price - pl.cash)} more. Mortgage something in My property, or auction it.</p>` : ''}
+            ${pl.cash < E.TILES[i].price ? `<p class="hint">You need ${money(E.TILES[i].price - pl.cash)} more. Mortgage something in Your property on the right, or auction it.</p>` : ''}
         </div>`;
     } else if (mine && (ph === 'debt' || pl.debt)) {
         const need = pl.debt.amount - pl.cash;
         body = `<div class="actions">
             <p class="hint" style="font-size:15px;color:var(--text)">You owe <b>${money(pl.debt.amount)}</b>${pl.debt.reason ? ` (${esc(pl.debt.reason)})` : ''}.</p>
-            <p class="hint">${need > 0 ? `Raise ${money(need)} more by selling buildings or mortgaging in My property. You could raise up to ${money(E.liquidValue(s, uid) - pl.cash)}.` : 'You have enough cash now.'}</p>
+            <p class="hint">${need > 0 ? `Raise ${money(need)} more by selling buildings or mortgaging in Your property on the right. You could raise up to ${money(E.liquidValue(s, uid) - pl.cash)}.` : 'You have enough cash now.'}</p>
             <button class="btn btn-gold act-btn" id="payDebt" ${need > 0 ? 'disabled' : ''}>Pay ${money(pl.debt.amount)}</button>
-            <button class="btn btn-ghost act-btn" id="openMine">My property</button>
             <button class="btn btn-danger act-btn" id="bankrupt">Declare bankruptcy</button>
         </div>`;
     } else if (mine && ph === 'end') {
-        body = `<div class="actions"><button class="btn btn-gold btn-lg act-btn" id="endBtn">End turn</button><button class="btn btn-ghost act-btn" id="openMine">My property</button><button class="btn btn-ghost act-btn" id="openTrade">Trade</button></div>`;
+        body = `<div class="actions"><button class="btn btn-gold btn-lg act-btn" id="endBtn">End turn</button></div>`;
     } else {
         const away = absentSince[uid] && now() - absentSince[uid] > 45000;
         body = `<div class="actions"><p class="hint">Waiting for ${esc(pl.name)}${ph === 'buy' ? ' to decide on ' + esc(E.TILES[s.turn.offer].name) : ph === 'debt' ? ' to pay their debt' : ''}…</p>
             ${away && me && !me.bankrupt ? `<button class="btn btn-ghost btn-sm act-btn" id="skipBtn">${esc(pl.name)} is away. Skip their turn</button>` : ''}
-            ${me && !me.bankrupt ? '<button class="btn btn-ghost btn-sm act-btn" id="openTrade">Trade</button><button class="btn btn-ghost btn-sm act-btn" id="openMine">My property</button>' : ''}
             ${me?.debt && !mine ? `<p class="hint" style="color:var(--danger)">You owe ${money(me.debt.amount)}. <button class="link" id="payDebt2">Pay now</button></p>` : ''}</div>`;
     }
     c.innerHTML = `<div class="turn-line">${mine ? '<b>Your turn</b>' : `<b style="color:${pl.color}">${esc(pl.name)}</b>'s turn`}${s.settings.turnLimit ? `, Round ${Math.ceil(s.turn.n / s.order.filter(u => !s.players[u].bankrupt).length)} of ${s.settings.turnLimit}` : ''}</div>
-        <div class="dice">${rolling ? dieHtml(randDie(), true) + dieHtml(randDie(), true) : dieHtml(dice[0]) + dieHtml(dice[1])}</div>
+        <div class="dice${use3d ? ' is-3d' : ''}">${use3d ? '' : rolling ? dieHtml(randDie(), true, pl?.diceSkin) + dieHtml(randDie(), true, pl?.diceSkin) : dieHtml(dice[0], false, pl?.diceSkin) + dieHtml(dice[1], false, pl?.diceSkin)}</div>
         ${animating && !rolling ? '' : body}`;
     if (keepCard) c.appendChild(keepCard);
-    if (keepDice) c.querySelector('.dice')?.replaceWith(keepDice);
     const on = (id, f) => { const b = $(`#${id}`); if (b) b.onclick = f; };
     on('rollBtn', () => act(E.roll, user.uid, [randDie(), randDie()], now()));
     on('payJail', () => act(E.payJail, user.uid, now()));
@@ -795,8 +916,9 @@ function renderCenter(rolling) {
     on('openTrade', () => tradeDialog());
     on('skipBtn', () => act(E.skipAbsent, user.uid, now()));
     on('dropOut', () => act(E.dropOut, user.uid, now()));
-    on('bidCustom', async () => {
-        const d = dialog(`<h2>Place a bid</h2><p>Current bid ${money(s.auction.bid)}. You have ${money(me.cash)}.</p><input class="input" type="number" id="bidIn" min="${s.auction.bid + 1}" max="${me.cash}" value="${s.auction.bid + 1}"><div class="dlg-foot"><button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-gold" data-y>Bid</button></div>`);
+    on('bidCustom', async (ev) => {
+        const d = popout(`<h2>Place a bid</h2><p>Current bid ${money(s.auction.bid)}. You have ${money(me.cash)}.</p><input class="input" type="number" id="bidIn" min="${s.auction.bid + 1}" max="${me.cash}" value="${s.auction.bid + 1}"><div class="dlg-foot"><button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-gold" data-y>Bid</button></div>`, ev.currentTarget, { key: 'bid', cls: 'pop-confirm' });
+        if (!d) return;
         d.node.querySelector('[data-x]').onclick = d.close;
         const go = () => { const v = +d.node.querySelector('#bidIn').value; d.close(); act(E.bid, user.uid, v, now()); };
         d.node.querySelector('[data-y]').onclick = go;
@@ -804,6 +926,8 @@ function renderCenter(rolling) {
     });
     $$('[data-bid]').forEach(b => b.onclick = () => act(E.bid, user.uid, +b.dataset.bid, now()));
     if (busy) $$('.act-btn').forEach(b => b.disabled = true);
+    const box = c.querySelector('.dice.is-3d');
+    if (box) Dice3D.show(box, rolling ? null : dice, pl?.diceSkin);
 }
 
 function offerCard(i, { owner } = {}) {
@@ -828,7 +952,7 @@ function offerCard(i, { owner } = {}) {
     </div></div>`;
 }
 
-function tileInfo(i) {
+function tileInfo(i, anchor) {
     const t = E.TILES[i];
     const s = room;
     const p = s.props[i];
@@ -839,8 +963,8 @@ function tileInfo(i) {
         html = `<h2>${esc(t.name)}</h2><p>${what[t.type] || ''}</p>`;
     }
     const mineP = p?.owner === user.uid && s.status === 'playing';
-    const d = dialog(`${html}<div class="dlg-foot">${mineP ? propButtons(i) : ''}<button class="btn btn-ghost" data-x>Close</button></div>`);
-    d.node.querySelector('[data-x]').onclick = d.close;
+    const d = popout(`${html}${mineP ? `<div class="dlg-foot pop-acts">${propButtons(i)}</div>` : ''}`, anchor, { key: `t:${i}`, cls: 'pop-tile' });
+    if (!d) return;
     wirePropButtons(d.node, d.close);
 }
 
@@ -861,20 +985,67 @@ function wirePropButtons(root, after) {
     });
 }
 
-function confirmBankrupt() {
-    const d = dialog(`<h2>Declare bankruptcy?</h2><p>You leave the game. ${room.players[user.uid].debt?.to ? 'Everything you own goes to the player you owe.' : 'Your property goes back to the bank.'}</p><div class="dlg-foot"><button class="btn btn-ghost" data-x>Keep trying</button><button class="btn btn-danger" data-y>Go bankrupt</button></div>`);
+function confirmBankrupt(e) {
+    const d = popout(`<h2>Declare bankruptcy?</h2><p>You leave the game. ${room.players[user.uid].debt?.to ? 'Everything you own goes to the player you owe.' : 'Your property goes back to the bank.'}</p><div class="dlg-foot"><button class="btn btn-ghost" data-x>Keep trying</button><button class="btn btn-danger" data-y>Go bankrupt</button></div>`, e?.currentTarget, { key: 'bankrupt', cls: 'pop-confirm' });
+    if (!d) return;
     d.node.querySelector('[data-x]').onclick = d.close;
     d.node.querySelector('[data-y]').onclick = () => { d.close(); act(E.declareBankrupt, user.uid, now()); };
 }
 
-function playerMenu(uid) {
+function playerMenu(uid, anchor) {
     const s = room;
     const p = s.players[uid];
     const owned = Object.keys(s.props).filter(i => s.props[i].owner === uid).map(Number).sort((a, b) => a - b);
-    const d = dialog(`<h2 style="display:flex;align-items:center;gap:10px"><span class="token-disc" style="--pc:${p.color}">${tokenHtml(p.token, 24)}</span>${esc(p.name)}</h2>
-        <p>${money(p.cash)} cash, worth ${money(E.netWorth(s, uid))}${p.inJail ? ', in lockup' : ''}</p>
-        ${owned.length ? `<div class="mine-list">${owned.map(i => `<div class="prow"><i style="width:10px;height:14px;border-radius:2px;background:${E.TILES[i].group ? E.GROUPS[E.TILES[i].group].color : '#9a93b8'}"></i><span class="pn">${esc(E.TILES[i].name)}<small>${s.props[i].mortgaged ? 'Mortgaged' : s.props[i].houses === 5 ? 'Hotel' : s.props[i].houses ? `${s.props[i].houses} house${s.props[i].houses > 1 ? 's' : ''}` : ''}</small></span></div>`).join('')}</div>` : '<p class="empty">No property yet.</p>'}
-        <div class="dlg-foot">${uid !== user.uid && !p.bankrupt && s.players[user.uid] && !s.players[user.uid].bankrupt && s.status === 'playing' ? '<button class="btn btn-gold" data-tr>Trade with them</button>' : ''}${s.hostId === user.uid && uid !== user.uid && !p.bankrupt && s.status === 'playing' ? '<button class="btn btn-danger btn-sm" data-kick>Remove from game</button>' : ''}<button class="btn btn-ghost" data-x>Close</button></div>`);
+    const props = owned.map(i => s.props[i]);
+    const houses = props.reduce((n, pr) => n + (pr.houses > 0 && pr.houses < 5 ? pr.houses : 0), 0);
+    const hotels = props.filter(pr => pr.houses === 5).length;
+    const mortgaged = props.filter(pr => pr.mortgaged).length;
+    const turnUid = s.status === 'playing' ? s.order[s.turn.idx] : null;
+    const status = p.bankrupt ? 'Bankrupt' : p.debt ? `Owes ${money(p.debt.amount)}` : p.inJail ? 'In lockup' : uid === turnUid ? 'Playing their turn' : 'Waiting';
+    const where = E.TILES[p.pos]?.name || '';
+    // Group the property by country (then airports and utilities), like a hand of cards.
+    const groups = [];
+    for (const i of owned) {
+        const t = E.TILES[i];
+        const key = t.group || t.type;
+        let g = groups.find(x => x.key === key);
+        if (!g) groups.push(g = { key, t, tiles: [] });
+        g.tiles.push(i);
+    }
+    const groupHead = (g) => {
+        if (g.t.group) {
+            const G = E.GROUPS[g.t.group], all = E.groupTiles(g.t.group).length;
+            return `<div class="pm-ghead" style="--gc:${G.color}">${flag(G.flag)}<b>${esc(G.name)}</b><span>${g.tiles.length === all ? 'Full set' : `${g.tiles.length} of ${all}`}</span></div>`;
+        }
+        const all = E.TILES.filter(t => t.type === g.key).length;
+        return `<div class="pm-ghead" style="--gc:#9a93b8">${ic(g.key === 'station' ? 'plane' : 'bolt', 16)}<b>${g.key === 'station' ? 'Airports' : 'Utilities'}</b><span>${g.tiles.length} of ${all}</span></div>`;
+    };
+    const rowFor = (i) => {
+        const t = E.TILES[i], pr = s.props[i];
+        const build = pr.mortgaged ? 'Mortgaged' : pr.houses === 5 ? 'Hotel' : pr.houses ? `${pr.houses} house${pr.houses > 1 ? 's' : ''}` : t.type === 'prop' ? 'No buildings' : '';
+        const rent = pr.mortgaged ? 'No rent' : t.type === 'utility' ? `Rent ${E.countOwned(s, uid, 'utility') === 2 ? '10' : '4'}x dice` : `Rent ${money(E.rentFor(s, i, 7))}`;
+        return `<div class="pm-prop${pr.mortgaged ? ' m' : ''}"><span class="pm-name">${esc(t.name)}</span><span class="pm-build">${build}</span><span class="pm-rent">${rent}</span></div>`;
+    };
+    const canTrade = uid !== user.uid && !p.bankrupt && s.players[user.uid] && !s.players[user.uid].bankrupt && s.status === 'playing';
+    const canKick = s.hostId === user.uid && uid !== user.uid && !p.bankrupt && s.status === 'playing';
+    const d = popout(`<div class="pm">
+        <header class="pm-head" style="--pc:${p.color}">
+            <span class="pm-tok">${tokenHtml(p.token, 26)}</span>
+            <div class="pm-id"><h2>${esc(p.name)}${uid === user.uid ? ' <small>(you)</small>' : ''}</h2><p>${esc(status)}${!p.bankrupt && where ? `, on ${esc(where)}` : ''}</p></div>
+        </header>
+        <div class="pm-stats">
+            <div><small>Cash</small><b>${money(p.cash)}</b></div>
+            <div><small>Worth</small><b>${money(E.netWorth(s, uid))}</b></div>
+            <div><small>Property</small><b>${owned.length}</b></div>
+            <div><small>Houses</small><b>${houses}</b></div>
+            <div><small>Hotels</small><b>${hotels}</b></div>
+            ${mortgaged ? `<div><small>Mortgaged</small><b>${mortgaged}</b></div>` : ''}
+            ${p.jailFree ? `<div><small>Lockup passes</small><b>${p.jailFree}</b></div>` : ''}
+        </div>
+        ${owned.length ? `<div class="pm-props">${groups.map(g => `<section>${groupHead(g)}${g.tiles.map(rowFor).join('')}</section>`).join('')}</div>` : '<p class="pm-empty">No property yet.</p>'}
+        <div class="pm-foot">${canKick ? '<button class="btn btn-ghost btn-sm pm-kick" data-kick>Remove from game</button>' : ''}<span class="grow"></span>${canTrade ? '<button class="btn btn-gold" data-tr>Trade with them</button>' : ''}<button class="btn btn-ghost" data-x>Close</button></div>
+    </div>`, anchor, { key: `pl:${uid}`, cls: 'dlg-player' });
+    if (!d) return;
     d.node.querySelector('[data-x]').onclick = d.close;
     const tr = d.node.querySelector('[data-tr]'); if (tr) tr.onclick = () => { d.close(); tradeDialog(uid); };
     const k = d.node.querySelector('[data-kick]'); if (k) k.onclick = () => { d.close(); act(E.kick, user.uid, uid, now()); };
@@ -890,7 +1061,7 @@ function tradeDialog(withUid, opts = {}) {
     let target = counter ? counter.from : withUid && others.includes(withUid) ? withUid : others[0];
     // From my side: what I give and what I get. A counter starts from the offer reversed.
     const pre = counter ? { give: counter.get, get: counter.give } : { give: {}, get: {} };
-    const d = dialog('<div id="trBody"></div>');
+    const d = popout('<div id="trBody"></div>', $('#tradeSec') || $('#players'), { cls: 'pop-trade', side: 'left' });
     const draw = () => {
         const col = (uid, key) => {
             const p = s.players[uid];
@@ -943,12 +1114,13 @@ function reviewTrade(id) {
     document.querySelectorAll('.trade-notice').forEach(n => n.remove());
     const problem = E.tradeProblem(s, tr);
     const other = s.players[mineIn ? tr.from : tr.to];
-    const d = dialog(`<h2>${mineIn ? `Offer from ${esc(other.name)}` : `Your offer to ${esc(other.name)}`}</h2>
+    const d = popout(`<h2>${mineIn ? `Offer from ${esc(other.name)}` : `Your offer to ${esc(other.name)}`}</h2>
         ${tradeSummary(tr)}
         ${problem ? `<p class="trade-problem">This can't go through right now: ${esc(problem)}</p>` : mineIn ? '<p class="hint">You can close this and decide later. It stays under Trades.</p>' : '<p class="hint">Waiting for their answer.</p>'}
         <div class="dlg-foot">${mineIn
             ? `<button class="btn btn-ghost" data-x>Decide later</button><span class="grow"></span><button class="btn btn-ghost" data-n>Decline</button><button class="btn btn-ghost" data-c>Counter-offer</button><button class="btn btn-ok" data-y ${problem ? 'disabled' : ''}>Accept</button>`
-            : '<button class="btn btn-danger" data-w>Withdraw</button><button class="btn btn-ghost" data-x>Close</button>'}</div>`);
+            : '<button class="btn btn-danger" data-w>Withdraw</button><button class="btn btn-ghost" data-x>Close</button>'}</div>`, $('#tradeSec'), { key: `tr:${tr.id}`, cls: 'pop-trade', side: 'left' });
+    if (!d) return;
     const on = (k, fn) => { const b = d.node.querySelector(k); if (b) b.onclick = fn; };
     on('[data-x]', d.close);
     on('[data-n]', () => { d.close(); act(E.answerTrade, user.uid, tr.id, false, now()); });
@@ -1006,7 +1178,7 @@ function renderMine() {
         return `<div class="mgrp"><p class="mg-name"><i style="--c:${g?.color || '#9a93b8'}"></i>${g ? esc(g.name) : k === 'station' ? 'Airports' : 'Utilities'}<small>${g ? (full ? 'Full set, you can build' : `${list.length} of ${E.groupTiles(k).length}`) : list.length}</small></p>
             ${list.map(i => { const p = room.props[i]; return `<button class="mrow${p.mortgaged ? ' m' : ''}" data-mine="${i}"><span>${esc(E.TILES[i].name)}</span><small>${p.mortgaged ? 'Mortgaged' : p.houses === 5 ? 'Hotel' : p.houses ? `${p.houses} house${p.houses > 1 ? 's' : ''}` : `Rent ${money(E.rentFor(room, i, 7))}`}</small></button>`; }).join('')}</div>`;
     }).join('')}</div>` : '<p class="empty">Land on a street and buy it. It shows up here.</p>'}`;
-    host.querySelectorAll('[data-mine]').forEach(b => b.onclick = () => tileInfo(+b.dataset.mine));
+    host.querySelectorAll('[data-mine]').forEach(b => b.onclick = () => tileInfo(+b.dataset.mine, b));
 }
 
 // Game log and chat as one feed, oldest first.

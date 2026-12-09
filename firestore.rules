@@ -33,28 +33,37 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.channelId)).data.type == 'voice');
     }
     function inDm(dmId) { return signedIn() && me() in get(/databases/$(database)/documents/dms/$(dmId)).data.participants; }
-    function cosmeticPrice(itemId) {
-      return itemId == 'moonlit-surge' ? 60
-        : itemId == 'starfall' ? 90
-        : itemId == 'prism-bloom' ? 130
-        : itemId == 'aurora-veil' ? 110
-        : itemId == 'ember-drift' ? 75
-        : itemId == 'card-storm' ? 95
-        : itemId == 'dice-rain' ? 95
-        : itemId == 'orbiting-comets' ? 55
-        : itemId == 'starlight-crown' ? 85
-        : itemId == 'pixel-spark' ? 110
-        : itemId == 'golden-laurel' ? 70
-        : itemId == 'ember-ring' ? 80
-        : itemId == 'dice-orbit' ? 65
-        : itemId == 'card-fan' ? 65
-        : 0;
-    }
-    function isProfileEffect(itemId) {
-      return itemId in ['moonlit-surge', 'starfall', 'prism-bloom', 'aurora-veil', 'ember-drift', 'card-storm', 'dice-rain'];
-    }
+    // Shop items. Every item in a category has the same price (assets/js/cosmetic-art.js PRICES).
     function isAvatarDecoration(itemId) {
       return itemId in ['orbiting-comets', 'starlight-crown', 'pixel-spark', 'golden-laurel', 'ember-ring', 'dice-orbit', 'card-fan'];
+    }
+    function isNameStyle(itemId) {
+      return itemId in ['sunset-fade', 'neon-sign', 'royal-seal', 'arcade-cabinet', 'frostbite', 'firebrand', 'aurora-drift', 'ink-script'];
+    }
+    function isCardBack(itemId) {
+      return itemId in ['cardback-emerald', 'cardback-azure', 'cardback-crimson', 'cardback-jade', 'cardback-violet',
+        'cardback-rosegold', 'cardback-onyx', 'cardback-inferno', 'cardback-gold', 'cardback-cosmic'];
+    }
+    function isDiceSkin(itemId) {
+      return itemId in ['dice-obsidian', 'dice-ruby', 'dice-jade-stone', 'dice-glacier', 'dice-bullion', 'dice-starlit'];
+    }
+    function cosmeticType(itemId) {
+      return isAvatarDecoration(itemId) ? 'decoration'
+        : isNameStyle(itemId) ? 'name'
+        : isCardBack(itemId) ? 'cardback'
+        : isDiceSkin(itemId) ? 'dice'
+        : '';
+    }
+    function cosmeticPrice(itemId) {
+      return isAvatarDecoration(itemId) ? 80
+        : isNameStyle(itemId) ? 50
+        : isCardBack(itemId) ? 60
+        : isDiceSkin(itemId) ? 40
+        : 0;
+    }
+    // Owner mode: admins/{uid} is made by hand in the Firebase console. Nobody can write it from the site.
+    function isSiteOwner() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
     }
     function cosmeticWalletRef(uid) {
       return /databases/$(database)/documents/users/$(uid)/cosmetics/wallet;
@@ -64,14 +73,26 @@ service cloud.firestore {
     }
     function cosmeticPrefsUnchanged() {
       return request.resource.data.get('avatarDecoration', null) == resource.data.get('avatarDecoration', null)
-        && request.resource.data.get('profileEffect', null) == resource.data.get('profileEffect', null);
+        && request.resource.data.get('profileEffect', null) == resource.data.get('profileEffect', null)
+        && request.resource.data.get('nameStyle', null) == resource.data.get('nameStyle', null)
+        && request.resource.data.get('diceSkin', null) == resource.data.get('diceSkin', null);
     }
+    function ownsCosmetic(uid, itemId) {
+      return isSiteOwner() || exists(cosmeticItemRef(uid, itemId));
+    }
+    // Put on or take off a decoration, name style or dice. Profile effects were retired: the
+    // old field can only stay as it is or be cleared. Dutch card backs (equippedSkin) also
+    // unlock by level, which the site tracks itself, so they are not checked here.
     function validCosmeticEquip(uid) {
       let deco = request.resource.data.get('avatarDecoration', null);
       let effect = request.resource.data.get('profileEffect', null);
-      return changedOnly(['avatarDecoration', 'profileEffect'])
-        && (deco == null || (isAvatarDecoration(deco) && exists(cosmeticItemRef(uid, deco))))
-        && (effect == null || (isProfileEffect(effect) && exists(cosmeticItemRef(uid, effect))));
+      let name = request.resource.data.get('nameStyle', null);
+      let dice = request.resource.data.get('diceSkin', null);
+      return changedOnly(['avatarDecoration', 'profileEffect', 'nameStyle', 'diceSkin'])
+        && (deco == null || deco == resource.data.get('avatarDecoration', null) || (isAvatarDecoration(deco) && ownsCosmetic(uid, deco)))
+        && (effect == null || effect == resource.data.get('profileEffect', null))
+        && (name == null || name == resource.data.get('nameStyle', null) || (isNameStyle(name) && ownsCosmetic(uid, name)))
+        && (dice == null || dice == resource.data.get('diceSkin', null) || (isDiceSkin('dice-' + dice) && ownsCosmetic(uid, 'dice-' + dice)));
     }
 
     function validNewMessage(maxLen) {
@@ -113,6 +134,12 @@ service cloud.firestore {
       }
     }
 
+    // ── Site owner flag. Read your own; only the Firebase console can write.
+    match /admins/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow write: if false;
+    }
+
     // ── Profiles
     match /users/{uid} {
       allow read: if signedIn();
@@ -123,7 +150,9 @@ service cloud.firestore {
         && request.resource.data.get('bypassTokens', false) == false
         && request.resource.data.get('lastAdGrant', null) == null
         && request.resource.data.get('avatarDecoration', null) == null
-        && request.resource.data.get('profileEffect', null) == null;
+        && request.resource.data.get('profileEffect', null) == null
+        && request.resource.data.get('nameStyle', null) == null
+        && request.resource.data.get('diceSkin', null) == null;
 
       allow update: if signedIn() && me() == uid && (
         (
@@ -183,7 +212,7 @@ service cloud.firestore {
             && cosmeticPrice(cosmeticId) > 0
             && request.resource.data.keys().hasOnly(['ownedAt', 'type'])
             && request.resource.data.ownedAt == request.time
-            && request.resource.data.type == (isProfileEffect(cosmeticId) ? 'effect' : 'decoration')
+            && request.resource.data.type == cosmeticType(cosmeticId)
             && exists(cosmeticWalletRef(uid))
             && existsAfter(cosmeticWalletRef(uid))
             && getAfter(cosmeticWalletRef(uid)).data.lastPurchase == cosmeticId

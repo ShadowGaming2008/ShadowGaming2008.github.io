@@ -9,13 +9,12 @@ import {
 } from './firebase.js';
 import {
     esc, $, $$, el, avatar, toast, genCode, dmIdFor, colorCss, hashColor, fmtSince, fmtAgo,
-    levelFromXP, AVATARS, ACCENTS, blip, debounce, copyText, toMs
+    levelFromXP, AVATARS, ACCENTS, blip, debounce, copyText, toMs, nameHtml
 } from './util.js';
 import { S, on, emit, ctxKey, loadPrefs, savePrefs, markRead, isUnread, who, statusOf } from './state.js';
 import { modal, menu, popover, closePopover, togglePopover, confirmBox, promptBox, closeTopModal } from './ui.js';
 import { GAMES } from './activities.js';
-import { COSMETICS, renderCosmetics } from './cosmetics.js';
-import { effectLayer } from './cosmetic-art.js';
+import { renderCosmetics } from './cosmetics.js';
 import * as Chat from './chat.js';
 import * as Dock from './dock.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
@@ -167,7 +166,7 @@ async function ensureProfile(attempt = 0) {
             photoURL: S.user.photoURL || '', avatarEmoji: null,
             stats: { gamesPlayed: 0, gamesWon: 0, totalScore: 0, bestScore: null, totalRounds: 0, xp: 0 },
             tokens: 3, bypassTokens: false, lastAdGrant: null,
-            avatarDecoration: null, profileEffect: null,
+            avatarDecoration: null, nameStyle: null, diceSkin: null,
             createdAt: serverTimestamp()
         };
         await setDoc(r, data);
@@ -190,7 +189,7 @@ async function ensureProfile(attempt = 0) {
         renderMe();
         applyLook();
         if (prev && (prev.username !== S.me.username || prev.avatarEmoji !== S.me.avatarEmoji || prev.photoURL !== S.me.photoURL
-            || prev.avatarDecoration !== S.me.avatarDecoration || prev.profileEffect !== S.me.profileEffect
+            || prev.avatarDecoration !== S.me.avatarDecoration || prev.nameStyle !== S.me.nameStyle
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(S.me.profileColor || null)
             || JSON.stringify(prev.profileBodyColor || null) !== JSON.stringify(S.me.profileBodyColor || null))) {
             propagateMyProfile();
@@ -210,14 +209,14 @@ async function propagateMyProfile() {
         [`members.${uid}.profileColor`]: me.profileColor || null,
         [`members.${uid}.profileBodyColor`]: me.profileBodyColor || null,
         [`members.${uid}.avatarDecoration`]: me.avatarDecoration || null,
-        [`members.${uid}.profileEffect`]: me.profileEffect || null
+        [`members.${uid}.nameStyle`]: me.nameStyle || null
     };
     await Promise.all(Object.keys(S.servers).map(id => updateDoc(doc(db, 'servers', id), entry).catch(() => {})));
     await Promise.all(Object.values(S.dms).map(d => d.otherUid && setDoc(doc(db, 'users', d.otherUid, 'dms', dmIdFor(uid, d.otherUid)), {
         otherUid: uid, otherName: me.username || 'Player', otherAvatarEmoji: me.avatarEmoji || null,
         otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null,
         otherProfileBodyColor: me.profileBodyColor || null,
-        otherAvatarDecoration: me.avatarDecoration || null, otherProfileEffect: me.profileEffect || null
+        otherAvatarDecoration: me.avatarDecoration || null, otherNameStyle: me.nameStyle || null
     }, { merge: true }).catch(() => {})));
 }
 
@@ -234,12 +233,12 @@ export function watchProfile(uid) {
         S.profiles[uid] = {
             username: d.username, avatarEmoji: d.avatarEmoji, photoURL: d.photoURL,
             profileColor: d.profileColor, bio: d.bio, customStatus: d.customStatus,
-            avatarDecoration: d.avatarDecoration || null, profileEffect: d.profileEffect || null,
+            avatarDecoration: d.avatarDecoration || null, nameStyle: d.nameStyle || null,
             createdAt: d.createdAt, stats: d.stats, monopolyStats: d.monopolyStats, bannerColor: d.bannerColor,
             profileBodyColor: d.profileBodyColor || null
         };
         if (!prev || prev.username !== d.username || prev.avatarEmoji !== d.avatarEmoji
-            || prev.avatarDecoration !== d.avatarDecoration || prev.profileEffect !== d.profileEffect
+            || prev.avatarDecoration !== d.avatarDecoration || prev.nameStyle !== d.nameStyle
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(d.profileColor || null)
             || JSON.stringify(prev.profileBodyColor || null) !== JSON.stringify(d.profileBodyColor || null)
             || JSON.stringify(prev.bannerColor || null) !== JSON.stringify(d.bannerColor || null)
@@ -514,14 +513,14 @@ export async function openDmWith(otherUid) {
             otherUid, otherName: other.username || 'Player', otherAvatarEmoji: other.avatarEmoji || null,
             otherPhotoURL: other.photoURL || null, otherProfileColor: other.profileColor || null,
             otherProfileBodyColor: other.profileBodyColor || null,
-            otherAvatarDecoration: other.avatarDecoration || null, otherProfileEffect: other.profileEffect || null,
+            otherAvatarDecoration: other.avatarDecoration || null, otherNameStyle: other.nameStyle || null,
             lastActive: serverTimestamp(), hidden: false
         }, { merge: true });
         await setDoc(doc(db, 'users', otherUid, 'dms', dmId), {
             otherUid: S.user.uid, otherName: me.username || 'Player', otherAvatarEmoji: me.avatarEmoji || null,
             otherPhotoURL: me.photoURL || null, otherProfileColor: me.profileColor || null,
             otherProfileBodyColor: me.profileBodyColor || null,
-            otherAvatarDecoration: me.avatarDecoration || null, otherProfileEffect: me.profileEffect || null,
+            otherAvatarDecoration: me.avatarDecoration || null, otherNameStyle: me.nameStyle || null,
             lastActive: serverTimestamp()
         }, { merge: true });
         go({ type: 'dm', id: dmId });
@@ -835,7 +834,7 @@ function renderHomeSide() {
             const unread = isUnread(`d_${id}`);
             return `<button class="nav-row dm-row${c.type === 'dm' && c.id === id ? ' is-active' : ''}${unread ? ' unread' : ''}" data-dm="${id}">
                 <span class="av-wrap">${avatar(p, 32)}<span class="status-dot ${act ? 'playing' : st}"></span></span>
-                <span class="dm-text"><span class="dm-name">${esc(p.username)}</span>${sub ? `<span class="dm-sub${act ? ' playing' : ''}">${esc(sub)}</span>` : ''}</span>
+                <span class="dm-text"><span class="dm-name">${nameHtml(p)}</span>${sub ? `<span class="dm-sub${act ? ' playing' : ''}">${esc(sub)}</span>` : ''}</span>
                 ${unread ? '<span class="count" style="background:var(--danger)">•</span>' : ''}
                 <span class="row-x" data-close-dm="${id}" role="button" aria-label="Close conversation">${ic('x', 14)}</span>
             </button>`;
@@ -942,7 +941,7 @@ function friendRow(uid, f) {
     }
     return `<div class="f-row" data-f-open="${uid}">
         <span class="av-wrap">${avatar(p, 36)}<span class="status-dot ${act ? 'playing' : st}"></span></span>
-        <div class="f-text"><div class="f-name">${esc(p.username)}</div><div class="f-sub${act ? ' playing' : ''}">${esc(sub)}</div></div>
+        <div class="f-text"><div class="f-name">${nameHtml(p)}</div><div class="f-sub${act ? ' playing' : ''}">${esc(sub)}</div></div>
         <div class="f-acts">${acts}</div>
     </div>`;
 }
@@ -1035,7 +1034,7 @@ function renderActiveNow() {
         const act = S.presence[uid].act;
         const g = GAMES[act.g] || {};
         return `<div class="an-card">
-            <div class="an-who"><span class="av-wrap" style="position:relative">${avatar(p, 32)}<span class="status-dot playing"></span></span><div><b>${esc(p.username)}</b><small>${esc(g.name || 'Game')}</small></div></div>
+            <div class="an-who"><span class="av-wrap" style="position:relative">${avatar(p, 32)}<span class="status-dot playing"></span></span><div><b>${esc(p.username)}</b><small>In a game</small></div></div>
             <div class="an-game"><img src="${g.icon}" alt=""><div><b>${esc(g.name || 'Game')}</b><small>${act.st === 'playing' ? 'Game in progress' : 'Waiting in the lobby'}</small></div>
             ${act.st === 'lobby' ? `<button class="btn btn-brass btn-sm" data-an-join="${esc(act.c)}" data-g="${esc(act.g)}">Join</button>` : ''}</div>
         </div>`;
@@ -1317,12 +1316,12 @@ function renderMembers() {
     const sd = S.serverDocs[S.ctx.id];
     if (!sd) return;
     const members = sd.members || {};
-    const rows = Object.entries(members).map(([uid, m]) => ({ uid, p: who(uid, { name: m.name, avatarEmoji: m.avatarEmoji, photoURL: m.photoURL, profileColor: m.profileColor, avatarDecoration: m.avatarDecoration, profileEffect: m.profileEffect }), st: statusOf(uid), act: S.presence[uid]?.act }));
+    const rows = Object.entries(members).map(([uid, m]) => ({ uid, p: who(uid, { name: m.name, avatarEmoji: m.avatarEmoji, photoURL: m.photoURL, profileColor: m.profileColor, avatarDecoration: m.avatarDecoration, nameStyle: m.nameStyle }), st: statusOf(uid), act: S.presence[uid]?.act }));
     const online = rows.filter(r => r.st !== 'offline').sort((a, b) => a.p.username.localeCompare(b.p.username));
     const offline = rows.filter(r => r.st === 'offline').sort((a, b) => a.p.username.localeCompare(b.p.username));
     const row = (r) => `<button class="mem-row${r.st === 'offline' ? ' offline' : ''}" data-mem="${r.uid}">
         <span class="av-wrap">${avatar(r.p, 32)}${r.st !== 'offline' ? `<span class="status-dot ${r.act ? 'playing' : r.st}"></span>` : ''}</span>
-        <span class="mem-text"><span class="mem-name">${esc(r.p.username)}${r.uid === sd.ownerId ? ` <span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}</span>
+        <span class="mem-text"><span class="mem-name">${nameHtml(r.p)}${r.uid === sd.ownerId ? ` <span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}</span>
         ${r.act ? `<span class="mem-sub playing">Playing ${esc(GAMES[r.act.g]?.name || 'a game')}</span>` : r.p.customStatus && r.st !== 'offline' ? `<span class="mem-sub">${esc(r.p.customStatus)}</span>` : ''}</span>
     </button>`;
     $('#members').innerHTML = `
@@ -1433,7 +1432,7 @@ async function createServer(name, icon, color) {
     try {
         await setDoc(sref, {
             name, icon, color, inviteCode: code, ownerId: S.user.uid,
-            members: { [S.user.uid]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, avatarDecoration: me.avatarDecoration || null, profileEffect: me.profileEffect || null, joinedAt: serverTimestamp() } },
+            members: { [S.user.uid]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, avatarDecoration: me.avatarDecoration || null, nameStyle: me.nameStyle || null, joinedAt: serverTimestamp() } },
             createdAt: serverTimestamp()
         });
         await setDoc(doc(db, 'serverInvites', code), { serverId: sref.id });
@@ -1462,7 +1461,7 @@ async function joinServer(code) {
         }
         const me = S.me;
         await updateDoc(doc(db, 'servers', sid), {
-            [`members.${S.user.uid}`]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, avatarDecoration: me.avatarDecoration || null, profileEffect: me.profileEffect || null, joinedAt: serverTimestamp() }
+            [`members.${S.user.uid}`]: { name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null, photoURL: me.photoURL || null, profileColor: me.profileColor || null, avatarDecoration: me.avatarDecoration || null, nameStyle: me.nameStyle || null, joinedAt: serverTimestamp() }
         });
         await setDoc(doc(db, 'users', S.user.uid, 'servers', sid), { name: sd.name, icon: sd.icon || null, color: sd.color || null, joinedAt: serverTimestamp() });
         go({ type: 'server', id: sid });
@@ -1504,7 +1503,7 @@ function inviteModal(sid) {
         title: `Invite friends to ${sd.name}`, left: true,
         body: `${friends.length ? `<div style="max-height:220px;overflow:auto;margin-bottom:14px">${friends.map(([uid, f]) => {
             const p = who(uid, { name: f.name });
-            return `<div class="f-row" style="cursor:default"><span class="av-wrap">${avatar(p, 32)}</span><div class="f-text"><div class="f-name">${esc(p.username)}</div></div><button class="btn btn-sm btn-ghost" data-inv="${uid}">Send invite</button></div>`;
+            return `<div class="f-row" style="cursor:default"><span class="av-wrap">${avatar(p, 32)}</span><div class="f-text"><div class="f-name">${nameHtml(p)}</div></div><button class="btn btn-sm btn-ghost" data-inv="${uid}">Send invite</button></div>`;
         }).join('')}</div>` : ''}
         <div class="field"><span>Or send this invite link</span>
             <div class="af-box" style="display:flex;gap:8px;background:var(--rail);border-radius:8px;padding:6px 6px 6px 12px;align-items:center"><input readonly value="${esc(link)}" style="flex:1;background:transparent;border:0;outline:none;font-size:14px" aria-label="Invite link"><button class="btn btn-primary btn-sm" id="cpInv">Copy</button></div>
@@ -1704,7 +1703,7 @@ function renderMe() {
     const st = S.me.status || 'online';
     const shown = st === 'invisible' ? 'offline' : st === 'online' && idle ? 'idle' : st;
     $('#meAv').innerHTML = `${avatar(S.me, 32)}<span class="status-dot ${S.activity?.code ? 'playing' : shown}"></span>`;
-    $('#meName').textContent = S.me.username || 'Player';
+    $('#meName').innerHTML = nameHtml(S.me);
     $('#meStatus').textContent = S.activity?.code ? `Playing ${GAMES[S.activity.game]?.name}` : (S.me.customStatus || STATUS[st].label);
     const snd = $('#meSound');
     snd.classList.toggle('is-muted', !S.prefs.sound);
@@ -1749,19 +1748,17 @@ export function profileCard(uid, anchor, side = 'right') {
         name: member.name, avatarEmoji: member.avatarEmoji, photoURL: member.photoURL,
         profileColor: member.profileColor, profileBodyColor: member.profileBodyColor,
         avatarDecoration: member.avatarDecoration,
-        profileEffect: member.profileEffect
+        nameStyle: member.nameStyle
     });
     const banner = colorCss(p.bannerColor) || colorCss(p.profileColor) || hashColor(p.username);
     const stats = p.stats;
     const xp = stats?.xp || 0;
     const dice = p.monopolyStats;
-    const profileEffect = COSMETICS.some(item => item.type === 'effect' && item.id === p.profileEffect) ? p.profileEffect : '';
-    const node = el(`<div class="pcard"${profileEffect ? ` data-fx-on="${esc(profileEffect)}"` : ''}>
-        ${profileEffect ? effectLayer(profileEffect) : ''}
+    const node = el(`<div class="pcard">
         <div class="pc-banner" style="background:${banner}"></div>
         <div class="pc-av">${avatar(p, 80)}<span class="status-dot ${act ? 'playing' : st}"></span></div>
             <div class="pc-body" style="--profile-panel-fill:${colorCss(p.profileBodyColor) || 'var(--rail)'}">
-            <div class="pc-name">${esc(p.username)}</div>
+            <div class="pc-name">${nameHtml(p)}</div>
             ${p.customStatus ? `<div class="pc-custom">${esc(p.customStatus)}</div>` : ''}
             ${act ? `<div class="pc-sec"><h5>Playing now</h5><div class="pc-playing"><img src="${GAMES[act.g]?.icon}" alt=""><div><b>${esc(GAMES[act.g]?.name || 'Game')}</b><small style="display:block;color:var(--muted)">${act.st === 'playing' ? 'Game in progress' : 'Lobby open'}</small></div>${act.st === 'lobby' && !me ? `<button class="btn btn-brass btn-sm" data-join-act style="margin-left:auto">Join</button>` : ''}</div></div>` : ''}
             ${p.bio ? `<div class="pc-sec"><h5>About me</h5><p>${esc(p.bio)}</p></div>` : ''}

@@ -1,7 +1,7 @@
 // Activities: the game panel docked beside the chat, game lounges and
 // the game library.
 import { rtdb, ref, set, update, remove, onValue, onDisconnect } from './firebase.js';
-import { esc, $, avatar, toast, blip, copyText } from './util.js';
+import { esc, $, avatar, toast, blip, copyText, nameHtml } from './util.js';
 import { S, on, emit, who } from './state.js';
 import { promptBox } from './ui.js';
 import { GAMES, gameUrl, standaloneUrl, STATUS_LABEL } from './activities.js';
@@ -292,7 +292,7 @@ export function renderLoungeView(host, sid, cid) {
         <div class="lounge-acts">
             ${inside ? `<button class="btn btn-ghost" data-l-leave>Leave lounge</button>` : `<button class="btn btn-primary" data-l-enter>Join lounge</button>`}
         </div>
-        ${!act ? `<div class="lounge-games">${Object.values(GAMES).map(gg => `<button class="game-mini" data-l-start="${gg.id}" style="width:250px"><img src="${gg.icon}" alt=""><span><b>Start ${esc(gg.name)}</b><small>${gg.players}</small></span></button>`).join('')}</div>` : ''}
+        ${!act ? `<div class="lounge-games">${Object.values(GAMES).map(gg => `<button class="game-mini" data-l-start="${gg.id}"><img src="${gg.icon}" alt=""><span><b>Start ${esc(gg.name)}</b><small>${gg.players}</small></span></button>`).join('')}</div>` : ''}
     </div>`;
     host.onclick = (e) => {
         if (e.target.closest('[data-l-enter]')) { enterLounge(sid, cid); emit('lounges'); return; }
@@ -311,25 +311,27 @@ export function renderLoungeView(host, sid, cid) {
 // ─────────────────────────────────────────────────────────────────
 export function renderLibrary(host) {
     const friendsPlaying = Object.entries(S.friends).filter(([uid, f]) => f.state === 'friends' && S.presence[uid]?.act);
-    host.innerHTML = `<div class="lib">
-        <h2>Game library</h2>
-        <p>Every game runs right here next to your chat. Host one and friends get a Join card, or join a room with its code.</p>
-        <div class="lib-grid">${Object.values(GAMES).map(g => {
-            const n = friendsPlaying.filter(([uid]) => S.presence[uid].act.g === g.id).length;
-            return `<div class="game-tile">
-                <div class="gt-art" style="background-image:url('${g.art}')"></div>
-                <div class="gt-body">
-                    <h3>${esc(g.name)}</h3>
+    const SHOP_LINK = { dutch: 'Card backs for Dutch', diceup: 'Dice for DiceUp' };
+    host.innerHTML = `<div class="lib gl">
+        <header class="gl-head"><h2>Game library</h2><p>Games open next to your chat. Host one and your friends get a join card, or type a room code to join.</p></header>
+        <div class="gl-list">${Object.values(GAMES).map(g => {
+            const here = friendsPlaying.filter(([uid]) => S.presence[uid].act.g === g.id);
+            const faces = here.slice(0, 4).map(([uid, f]) => avatar(who(uid, { name: f.name }), 24)).join('');
+            return `<article class="gl-game">
+                <div class="gl-art" style="background-image:url('${g.art}')"></div>
+                <div class="gl-body">
+                    <div class="gl-title"><img src="${g.icon}" alt=""><h3>${esc(g.name)}</h3></div>
                     <p>${esc(g.blurb)}</p>
-                    <div class="gt-meta"><span class="chip">${g.players}</span><span class="chip">${g.length}</span>${n ? `<span class="chip brass">${n} friend${n > 1 ? 's' : ''} playing</span>` : ''}</div>
-                    <div class="gt-acts"><button class="btn btn-brass" data-lib-host="${g.id}">Host a game</button><button class="btn btn-ghost" data-lib-join="${g.id}">Join with code</button></div>
+                    <dl class="gl-facts"><div><dt>Players</dt><dd>${esc(g.players.replace(' players', ''))}</dd></div><div><dt>Game length</dt><dd>${esc(g.length)}</dd></div></dl>
+                    ${here.length ? `<div class="gl-live"><span class="gl-faces">${faces}</span>${here.length === 1 ? `${esc(who(here[0][0], { name: here[0][1].name }).username)} is playing` : `${here.length} friends are playing`}</div>` : ''}
+                    <div class="gl-acts"><button class="btn btn-primary" data-lib-host="${g.id}">Host a game</button><button class="btn btn-ghost" data-lib-join="${g.id}">Join with code</button><a class="gl-shop" href="#/shop">${SHOP_LINK[g.id] || 'Shop'}</a></div>
                 </div>
-            </div>`;
+            </article>`;
         }).join('')}</div>
-        ${friendsPlaying.length ? `<h3 style="font-family:var(--display);margin:32px 0 12px">Friends playing now</h3><div class="lib-grid">${friendsPlaying.map(([uid, f]) => {
+        ${friendsPlaying.length ? `<section class="gl-friends"><h3>Friends playing now</h3>${friendsPlaying.map(([uid, f]) => {
             const p = who(uid, { name: f.name }); const a = S.presence[uid].act;
-            return `<div class="an-card" style="margin:0"><div class="an-who">${avatar(p, 32)}<div><b>${esc(p.username)}</b><small>${esc(GAMES[a.g]?.name || '')}, ${esc(STATUS_LABEL[a.st] || '')}</small></div>${a.st === 'lobby' ? `<button class="btn btn-brass btn-sm" style="margin-left:auto" data-lib-joinf="${esc(a.c)}" data-g="${esc(a.g)}">Join</button>` : ''}</div></div>`;
-        }).join('')}</div>` : ''}
+            return `<div class="gl-friend"><span class="av-wrap">${avatar(p, 32)}</span><div class="gl-friend-text"><b>${nameHtml(p)}</b><small>${esc(GAMES[a.g]?.name || 'Game')}, ${esc((STATUS_LABEL[a.st] || '').toLowerCase())}</small></div>${a.st === 'lobby' ? `<button class="btn btn-primary btn-sm" data-lib-joinf="${esc(a.c)}" data-g="${esc(a.g)}">Join</button>` : ''}</div>`;
+        }).join('')}</section>` : ''}
     </div>`;
     host.onclick = async (e) => {
         const h = e.target.closest('[data-lib-host]');

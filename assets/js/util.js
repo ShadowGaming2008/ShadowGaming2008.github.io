@@ -1,6 +1,6 @@
 // Small helpers shared by the app shell.
 import { glyph, glyphKey, AVATAR_GLYPHS } from './icons.js';
-import { DECORATION_IDS, decorationArt } from './cosmetic-art.js';
+import { DECORATION_IDS, NAME_STYLE_IDS, decorationArt } from './cosmetic-art.js';
 
 export function esc(s) {
     return String(s == null ? '' : s)
@@ -111,6 +111,13 @@ export function avatar(p = {}, size = 40) {
     if (!decoration) return face;
     // Small avatars (chat rows, member list) get the still art; animation starts at 40px.
     return `<span class="av-cosmetic${size < 40 ? ' still' : ''}" data-decoration="${decoration}" style="width:${size}px;height:${size}px">${face}<span class="av-decoration" aria-hidden="true">${decorationArt(decoration)}</span></span>`;
+}
+
+// A display name with its name style (font, colour, effect) from the shop.
+export function nameHtml(p) {
+    const name = esc(p?.username || p?.name || 'Player');
+    const ns = NAME_STYLE_IDS.includes(p?.nameStyle) ? p.nameStyle : '';
+    return ns ? `<span class="nm" data-ns="${ns}">${name}</span>` : name;
 }
 
 let toastHost = null;

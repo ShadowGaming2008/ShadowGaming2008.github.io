@@ -98,7 +98,7 @@ export function menu(anchor, items, opts = {}) {
     items.filter(Boolean).forEach(it => {
         if (it === 'sep') { node.appendChild(el('<hr>')); return; }
         const label = String(it.label || '').toLowerCase();
-        const iconName = it.icon || (label.includes('move server up') || label.includes('move server down') ? 'chevron-down' : label.includes('mark as read') ? 'check' : label.includes('profile') || label.includes('friend') ? 'user' : label.includes('invite') ? 'user-plus' : label.includes('copy') ? 'copy' : label.includes('pin') ? 'pin' : label.includes('mute') ? 'sound-off' : label.includes('leave') || label.includes('sign out') ? 'leave' : label.includes('delete') || label.includes('remove') || it.danger ? 'trash' : label.includes('setting') || label.includes('edit') ? 'gear' : label.includes('search') ? 'search' : label.includes('reply') || label.includes('message') ? 'chat' : 'dots');
+        const iconName = it.icon || (label.includes('move server up') || label.includes('move server down') ? 'chevron-down' : label.includes('mark as read') ? 'check' : label.includes('mark unread') ? 'eye' : label.includes('edit') ? 'edit' : label.includes('profile') || label.includes('friend') ? 'user' : label.includes('invite') ? 'user-plus' : label.includes('copy') ? 'copy' : label.includes('pin') ? 'pin' : label.includes('mute') ? 'sound-off' : label.includes('leave') || label.includes('sign out') ? 'leave' : label.includes('delete') || label.includes('remove') || it.danger ? 'trash' : label.includes('setting') ? 'gear' : label.includes('search') ? 'search' : label.includes('reply') || label.includes('message') ? 'chat' : 'dots');
         const itemIcon = glyphKey(iconName) ? glyph(iconName, 16) : ic(/^[a-z-]+$/.test(iconName) ? iconName : 'dots', 16);
         const b = el(`<button role="menuitem" class="menu-action${it.danger ? ' danger' : ''}${label.includes('move server up') ? ' menu-action--up' : ''}"${it.disabled ? ' disabled aria-disabled="true"' : ''}><span class="menu-icon" aria-hidden="true">${itemIcon}</span><span class="menu-copy"><span class="menu-label">${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></button>`);
         if (it.disabled) { node.appendChild(b); return; }
@@ -262,3 +262,4 @@ document.addEventListener('mouseover', (e) => {
     }, 350);
 });
 document.addEventListener('mousedown', () => { clearTimeout(tipTimer); const tp = tip(); if (tp) tp.hidden = true; tipTarget = null; });
+document.addEventListener('click', () => { clearTimeout(tipTimer); const tp = tip(); if (tp) tp.hidden = true; tipTarget = null; }, true);

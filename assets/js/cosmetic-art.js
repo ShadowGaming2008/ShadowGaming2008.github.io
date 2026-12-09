@@ -1,119 +1,67 @@
-// Art for shop cosmetics: profile effects (a layer over the profile card) and avatar
-// decorations (a ring around the avatar). Both use painted art from assets/img/cosmetics.
-// The ids, names and prices must match firestore.rules (cosmeticPrice, isProfileEffect, isAvatarDecoration).
+// Shop catalog. Every item in a category costs the same (PRICES).
+// Ids and prices must match firestore.rules (cosmeticType, cosmeticPrice).
+//  - decoration: a painted ring around your avatar, shown everywhere your avatar is.
+//  - name: a style for how your name is written (font, colour, effect).
+//  - cardback: the back of your cards in Dutch. Other players see it too.
+//  - dice: the dice you throw in DiceUp. Other players see them too.
 
-export const EFFECTS = [
-    { id: 'moonlit-surge', colour: 'purple', theme: 'space', name: 'Moonlit Surge', price: 60, blurb: 'A crescent moon rises over your banner while violet light rolls past.' },
-    { id: 'starfall', colour: 'gold', theme: 'space', name: 'Starfall', price: 90, blurb: 'Shooting stars streak across your banner and leave gold sparks behind.' },
-    { id: 'prism-bloom', colour: 'pink', theme: 'magic', name: 'Prism Bloom', price: 130, blurb: 'A turning ring of prism light behind your avatar, with rainbow edges.' },
-    { id: 'aurora-veil', colour: 'green', theme: 'nature', name: 'Aurora Veil', price: 110, blurb: 'Green and violet aurora ribbons drift slowly through your banner.' },
-    { id: 'ember-drift', colour: 'orange', theme: 'fire', name: 'Ember Drift', price: 75, blurb: 'Warm embers float up the sides of your card like a campfire.' },
-    { id: 'card-storm', colour: 'red', theme: 'games', name: 'Card Storm', price: 95, blurb: 'Playing cards flutter down around your profile. For Dutch players.' },
-    { id: 'dice-rain', colour: 'white', theme: 'games', name: 'Dice Rain', price: 95, blurb: 'A handful of dice tumble in and bounce on your banner. For DiceUp players.' }
-];
+export const PRICES = { decoration: 80, name: 50, cardback: 60, dice: 40 };
+export const TYPE_LABEL = { decoration: 'Avatar decoration', name: 'Name style', cardback: 'Dutch card back', dice: 'DiceUp dice' };
+export const TYPE_PLURAL = { decoration: 'Avatar decorations', name: 'Name styles', cardback: 'Dutch card backs', dice: 'DiceUp dice' };
 
 export const DECORATIONS = [
-    { id: 'orbiting-comets', colour: 'blue', theme: 'space', name: 'Orbiting Comets', price: 55, blurb: 'Two teal comets circle your avatar with long glowing tails.' },
-    { id: 'starlight-crown', colour: 'gold', theme: 'royal', name: 'Starlight Crown', price: 85, blurb: 'A gold crown set with violet gems, with stars twinkling around it.' },
-    { id: 'pixel-spark', colour: 'pink', theme: 'arcade', name: 'Pixel Spark', price: 110, blurb: 'Crisp pixel sparks hop around your avatar in bright arcade colours.' },
-    { id: 'golden-laurel', colour: 'gold', theme: 'royal', name: 'Golden Laurel', price: 70, blurb: 'A winner\'s laurel wreath in gold leaf, with a light that runs along it.' },
-    { id: 'ember-ring', colour: 'orange', theme: 'fire', name: 'Ember Ring', price: 80, blurb: 'Flames lick around the bottom of your avatar and sparks float up.' },
-    { id: 'dice-orbit', colour: 'white', theme: 'games', name: 'Dice Orbit', price: 65, blurb: 'Two dice roll around your avatar, turning as they go.' },
-    { id: 'card-fan', colour: 'red', theme: 'games', name: 'Card Fan', price: 65, blurb: 'A fanned hand of cards tucked behind your avatar\'s shoulder.' }
+    { id: 'orbiting-comets', colour: 'blue', theme: 'space', name: 'Orbiting Comets', blurb: 'Two teal comets circle your avatar with long glowing tails.' },
+    { id: 'starlight-crown', colour: 'gold', theme: 'royal', name: 'Starlight Crown', blurb: 'A gold crown set with violet gems, with stars twinkling around it.' },
+    { id: 'pixel-spark', colour: 'pink', theme: 'arcade', name: 'Pixel Spark', blurb: 'Crisp pixel sparks hop around your avatar in bright arcade colours.' },
+    { id: 'golden-laurel', colour: 'gold', theme: 'royal', name: 'Golden Laurel', blurb: 'A winner\'s laurel wreath in gold leaf, with a light that runs along it.' },
+    { id: 'ember-ring', colour: 'orange', theme: 'fire', name: 'Ember Ring', blurb: 'Flames lick around the bottom of your avatar and sparks float up.' },
+    { id: 'dice-orbit', colour: 'white', theme: 'games', name: 'Dice Orbit', blurb: 'Two dice roll around your avatar, turning as they go.' },
+    { id: 'card-fan', colour: 'red', theme: 'games', name: 'Card Fan', blurb: 'A fanned hand of cards tucked behind your avatar\'s shoulder.' }
 ];
 
-export const EFFECT_IDS = EFFECTS.map(e => e.id);
+// The look of each name style lives in cosmetics.css under [data-ns="<id>"].
+export const NAME_STYLES = [
+    { id: 'sunset-fade', colour: 'orange', theme: 'nature', name: 'Sunset Fade', blurb: 'Your name fades from rose pink into warm orange.' },
+    { id: 'neon-sign', colour: 'blue', theme: 'arcade', name: 'Neon Sign', blurb: 'Bright cyan tubing with a soft glow, like a sign over a bar.' },
+    { id: 'royal-seal', colour: 'gold', theme: 'royal', name: 'Royal Seal', blurb: 'Carved serif capitals in gold, with a light that passes over them.' },
+    { id: 'arcade-cabinet', colour: 'pink', theme: 'arcade', name: 'Arcade Cabinet', blurb: 'Chunky arcade letters in hot pink with a yellow drop shadow.' },
+    { id: 'frostbite', colour: 'white', theme: 'nature', name: 'Frostbite', blurb: 'Pale ice blue with a cold white edge.' },
+    { id: 'firebrand', colour: 'red', theme: 'fire', name: 'Firebrand', blurb: 'Red-hot letters that flicker like a fire.' },
+    { id: 'aurora-drift', colour: 'green', theme: 'space', name: 'Aurora Drift', blurb: 'Green and violet light slowly sliding through your name.' },
+    { id: 'ink-script', colour: 'purple', theme: 'magic', name: 'Ink Script', blurb: 'Your name in a looping handwritten script, lilac ink.' }
+];
+
+// Dutch card backs: the same art Dutch unlocks by level, for sale here so you can have it early.
+export const CARD_BACKS = [
+    { id: 'emerald', colour: 'green', theme: 'games', name: 'Emerald Felt', level: 4, blurb: 'Deep green felt with a gold border.' },
+    { id: 'azure', colour: 'blue', theme: 'games', name: 'Azure Frost', level: 7, blurb: 'Frosted blue with a snowflake rose.' },
+    { id: 'crimson', colour: 'red', theme: 'games', name: 'Crimson Edge', level: 10, blurb: 'Dark red with sharp diamond lines.' },
+    { id: 'jade', colour: 'green', theme: 'games', name: 'Jade Table', level: 14, blurb: 'Carved jade green with a spade crest.' },
+    { id: 'violet', colour: 'purple', theme: 'games', name: 'Violet Dusk', level: 18, blurb: 'Delft tile pattern in violet.' },
+    { id: 'rosegold', colour: 'pink', theme: 'royal', name: 'Rose Gold', level: 22, blurb: 'Blush and rose gold filigree.' },
+    { id: 'onyx', colour: 'white', theme: 'royal', name: 'Onyx Black', level: 27, blurb: 'Black lacquer with a thin silver line.' },
+    { id: 'inferno', colour: 'orange', theme: 'fire', name: 'Inferno', level: 32, blurb: 'Flames climbing up a black card.' },
+    { id: 'gold', colour: 'gold', theme: 'royal', name: 'Royal Gold', level: 38, blurb: 'Gold leaf with a crown crest.' },
+    { id: 'cosmic', colour: 'purple', theme: 'space', name: 'Cosmic Drift', level: 45, blurb: 'A nebula in violet and teal.' }
+];
+
+// DiceUp dice. The look lives in cosmetics.css and diceup.css under [data-dice="<id>"].
+export const DICE_SKINS = [
+    { id: 'obsidian', colour: 'gold', theme: 'royal', name: 'Obsidian', blurb: 'Polished black dice with gold pips.' },
+    { id: 'ruby', colour: 'red', theme: 'games', name: 'Ruby', blurb: 'See-through red resin with white pips.' },
+    { id: 'jade-stone', colour: 'green', theme: 'nature', name: 'Jade Stone', blurb: 'Green marbled stone with cream pips.' },
+    { id: 'glacier', colour: 'blue', theme: 'nature', name: 'Glacier', blurb: 'Frosted ice blue with navy pips.' },
+    { id: 'bullion', colour: 'orange', theme: 'royal', name: 'Bullion', blurb: 'Heavy gold dice with dark pips.' },
+    { id: 'starlit', colour: 'purple', theme: 'space', name: 'Starlit', blurb: 'Midnight blue with a sprinkle of stars and silver pips.' }
+];
+
 export const DECORATION_IDS = DECORATIONS.map(d => d.id);
+export const NAME_STYLE_IDS = NAME_STYLES.map(n => n.id);
+export const CARD_BACK_IDS = CARD_BACKS.map(c => c.id);
+export const DICE_SKIN_IDS = DICE_SKINS.map(d => d.id);
 
-// ── Profile effects ───────────────────────────────────────────────
-// Painted art cut from the sheets in assets/img/cosmetics/src by tools/fx-cut.py.
-// Units: cqw is 1% of the card's width, so the art keeps its place at every card size;
-// --avx/--avy are the avatar centre and --ring its radius (set in cosmetics.css).
-const ART = new URL('../img/cosmetics/fx/', import.meta.url).href;
-const art = (fx, file, cls, style) => `<img class="fxa ${cls}" src="${ART}${fx}/${file}.webp" alt="" draggable="false" decoding="async" style="${style}">`;
-// A piece that flies out from the avatar centre to (tx, ty).
-const fly = (fx, file, w, tx, ty, rot, d) => art(fx, file, 'fx-fly', `left:calc(var(--avx) - ${w / 2}cqw);top:calc(var(--avy) - ${w / 2}cqw);width:${w}cqw;--tx:${tx}cqw;--ty:${ty}cqw;--rot:${rot}deg;--d:${d}s`);
-const at = (x, y, w, extra = '') => `left:${x}cqw;top:${y}cqw;width:${w}cqw;${extra}`;
-
-// Intro: one big moment across the whole card. It fades out fully, then the loop fades in.
-const INTRO = {
-    'moonlit-surge': (m) => art(m, 'hero', 'fx-surge', 'left:-4cqw;bottom:-2cqw;width:114cqw')
-        + art(m, 'p8', 'fx-puff', 'right:-8cqw;bottom:6cqw;width:52cqw;--o:.7;--d:.5s')
-        + art(m, 'p9', 'fx-beam', 'right:-4cqw;top:-4cqw;width:58cqw;--d:.6s')
-        + art(m, 'p5', 'fx-tw', at(70, 6, 16, '--d:.7s')) + art(m, 'p6', 'fx-tw', at(36, 3, 10, '--d:1.1s'))
-        + art(m, 'p6', 'fx-tw', at(84, 44, 9, '--d:1.5s')) + art(m, 'p5', 'fx-tw', at(6, 34, 12, '--d:1.9s')),
-    starfall: (s) => art(s, 'p8', 'fx-pop', 'left:calc(var(--avx) - 22cqw);top:calc(var(--avy) - 18cqw);width:44cqw;--d:.2s')
-        + art(s, 'hero', 'fx-streak', 'left:5cqw;top:7cqw;width:95cqw')
-        + art(s, 'p6', 'fx-puff', at(46, 64, 44, '--d:.9s'))
-        + art(s, 'p3', 'fx-tw', at(70, 48, 18, '--d:.7s')) + art(s, 'p4', 'fx-tw', at(18, 60, 14, '--d:1.1s'))
-        + art(s, 'p5', 'fx-tw', at(80, 16, 9, '--d:.9s')) + art(s, 'p5', 'fx-tw', at(40, 92, 10, '--d:1.5s'))
-        + art(s, 'p3', 'fx-tw', at(8, 108, 12, '--d:1.9s')),
-    // The burst point of the painting (17.1%, 17.2% of the crop) sits on the avatar.
-    'prism-bloom': (p) => art(p, 'hero', 'fx-bloom', 'left:calc(var(--avx) - 16.2cqw);top:calc(var(--avy) - 25.6cqw);width:95cqw;transform-origin:17.1% 17.2%')
-        + art(p, 'p8', 'fx-pop', 'left:calc(var(--avx) - 15cqw);top:calc(var(--avy) - 16cqw);width:30cqw;--d:.05s')
-        + fly(p, 'p1', 14, 60, 70, 220, .15) + fly(p, 'p2', 16, 75, 8, -160, .2) + fly(p, 'p4', 18, 55, 40, 120, .25)
-        + fly(p, 'p3', 12, 18, 110, 300, .3) + fly(p, 'p5', 10, 85, 95, -260, .35),
-    'aurora-veil': (a) => art(a, 'hero', 'fx-drape', 'left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%')
-        + art(a, 'p5', 'fx-tw', at(36, 18, 30, '--d:.6s')) + art(a, 'p6', 'fx-tw', at(68, 12, 14, '--d:.9s'))
-        + art(a, 'p6', 'fx-tw', at(14, 44, 10, '--d:1.4s')) + art(a, 'p6', 'fx-tw', at(76, 70, 11, '--d:1.8s')),
-    'ember-drift': (e) => art(e, 'hero', 'fx-rise', 'left:-1cqw;bottom:-2cqw;width:102cqw')
-        + art(e, 'p7', 'fx-pop', 'left:calc(var(--avx) - 18cqw);top:calc(var(--avy) - 18cqw);width:36cqw;--d:.5s')
-        + art(e, 'p4', 'fx-up', 'left:8cqw;bottom:30cqw;width:30cqw;--d:.6s;--x:-6cqw')
-        + art(e, 'p4', 'fx-up', 'left:58cqw;bottom:42cqw;width:34cqw;--d:1s;--x:8cqw')
-        + art(e, 'p6', 'fx-up', 'left:64cqw;bottom:70cqw;width:26cqw;--d:1.2s;--o:.6'),
-    'card-storm': (c) => art(c, 'hero', 'fx-twister', 'left:5cqw;top:4cqw;width:92cqw')
-        + art(c, 'p7', 'fx-puff', at(22, 40, 52, '--d:.3s'))
-        + fly(c, 'p1', 16, 70, 30, 200, .2) + fly(c, 'p4', 15, 40, 90, -180, .35) + fly(c, 'p3', 14, 80, 70, 300, .5)
-        + fly(c, 'p5', 15, 20, 115, 160, .6) + fly(c, 'p2', 13, 60, 120, -240, .75)
-        + art(c, 'p8', 'fx-tw', at(74, 14, 10, '--d:1s')) + art(c, 'p8', 'fx-tw', at(12, 70, 8, '--d:1.5s')),
-    'dice-rain': (d) => art(d, 'hero', 'fx-fall', 'left:-2cqw;top:0;width:48cqw')
-        + art(d, 'p1', 'fx-drop', 'left:52cqw;bottom:3cqw;width:20cqw;--d:.3s;--r0:-240deg')
-        + art(d, 'p2', 'fx-drop', 'left:76cqw;bottom:2cqw;width:18cqw;--d:.55s;--r0:200deg')
-        + art(d, 'p3', 'fx-drop', 'left:62cqw;bottom:20cqw;width:15cqw;--d:.85s;--r0:-160deg')
-        + art(d, 'p6', 'fx-puff', 'left:50cqw;bottom:-2cqw;width:26cqw;--d:1.05s')
-        + art(d, 'p6', 'fx-puff', 'left:73cqw;bottom:-2cqw;width:24cqw;--d:1.3s')
-        + art(d, 'p8', 'fx-tw', 'left:88cqw;bottom:24cqw;width:9cqw;--d:1.4s'),
-};
-
-// Loop: small pieces in the banner (or along an edge) that keep moving until the card is reopened.
-const LOOP = {
-    // The moon hangs over the banner while a wave crest swells on the banner's lower edge and throws spray.
-    'moonlit-surge': (m) => art(m, 'moon', 'fx-moon', at(48, 1.5, 17))
-        + art(m, 'p2', 'fx-swell', 'left:70cqw;top:calc(var(--bnr) - 18.4cqw);width:34cqw')
-        + art(m, 'p3', 'fx-spray', 'left:84cqw;top:calc(var(--bnr) - 27cqw);width:15cqw')
-        + art(m, 'p6', 'fx-glow', at(38, 4, 5, '--d:-.5s')) + art(m, 'p6', 'fx-glow', at(66, 13, 4, '--d:-1.8s;--t:2.6s'))
-        + art(m, 'p6', 'fx-glow', at(92, 2, 4, '--d:-1s;--t:3.4s')),
-    starfall: (s) => art(s, 'p9', 'fx-glow', at(72, 2, 26, '--t:3.4s'))
-        + art(s, 'p2', 'fx-shoot', at(44, 4, 28, '--d:1s'))
-        + art(s, 'p5', 'fx-glow', at(46, 12, 6, '--d:-.5s')) + art(s, 'p5', 'fx-glow', at(62, 15, 5, '--d:-1.6s')),
-    'prism-bloom': (p) => art(p, 'p7', 'fx-spin', 'left:calc(var(--avx) - var(--ring) * 1.1);top:calc(var(--avy) - var(--ring) * 1.1);width:calc(var(--ring) * 2.2);height:calc(var(--ring) * 2.2)')
-        + art(p, 'p9', 'fx-glow', 'left:calc(var(--avx) + var(--ring) * .45);top:calc(var(--avy) - var(--ring) * 1.2);width:9cqw;--t:2.6s')
-        + art(p, 'p8', 'fx-glow', 'left:calc(var(--avx) - var(--ring) * 1.3);top:calc(var(--avy) + var(--ring) * .2);width:7cqw;--t:3.1s;--d:-1.2s')
-        + art(p, 'p5', 'fx-bob', at(86, 4, 7, '--t:5s')) + art(p, 'p2', 'fx-bob', at(70, 8, 6, '--t:6s;--d:-2s')),
-    'aurora-veil': (a) => art(a, 'p3', 'fx-sway', at(46, 5, 50, '--t:8s;--o:.6'))
-        + art(a, 'p9', 'fx-sway', at(34, 1, 62, '--t:6s'))
-        + art(a, 'p6', 'fx-glow', at(40, 13, 5, '--t:2.8s')) + art(a, 'p6', 'fx-glow', at(88, 15, 4, '--t:3.3s;--d:-1s')),
-    'ember-drift': (e) => art(e, 'p9', 'fx-flick', 'left:-4cqw;bottom:-3cqw;width:40cqw;--t:.8s')
-        + art(e, 'p9', 'fx-flick', 'left:30cqw;bottom:-4cqw;width:40cqw;--t:.65s;--d:-.3s')
-        + art(e, 'p9', 'fx-flick', 'left:64cqw;bottom:-3cqw;width:40cqw;--t:.75s;--d:-.5s')
-        + art(e, 'p4', 'fx-drift', 'left:2cqw;bottom:8cqw;width:18cqw')
-        + art(e, 'p4', 'fx-drift', 'right:2cqw;bottom:12cqw;width:16cqw;--d:-2.5s;--x:-4cqw'),
-    'card-storm': (c) => art(c, 'p9', 'fx-fan', at(70, 2, 28)) + art(c, 'p8', 'fx-glow', at(64, 4, 6, '--t:2.6s')),
-    'dice-rain': (d) => art(d, 'p9', 'fx-hop', at(77, 3, 20)) + art(d, 'p8', 'fx-glow', at(70, 3, 6, '--d:-1s')),
-};
-
-export function effectLayer(id) {
-    if (!INTRO[id]) return '';
-    return `<div class="pfx" data-fx="${id}" aria-hidden="true"><div class="pfx-intro">${INTRO[id](id)}</div><div class="pfx-loop">${LOOP[id](id)}</div></div>`;
-}
-
-// Replays an effect from the start (shop cards on hover).
-export function replayEffect(host) {
-    const layer = host?.querySelector('.pfx');
-    if (!layer) return;
-    const fresh = layer.cloneNode(true);
-    layer.replaceWith(fresh);
-}
+// Shop item id for a card back or a die (decorations and name styles use their own id).
+export const itemIdFor = (type, id) => type === 'cardback' ? `cardback-${id}` : type === 'dice' ? `dice-${id}` : id;
 
 // ── Avatar decorations ──
 // Painted rings lined up by tools/deco-cut.py: the hole is centred and sized to the avatar.
@@ -125,4 +73,14 @@ export function decorationArt(id) {
     if (!DECORATION_IDS.includes(id)) return '';
     const src = `${DECO_ART}${id}.webp`;
     return `<span class="av-decoration-art" data-deco="${id}"><img src="${src}" alt="" draggable="false" decoding="async">${SHINE.has(id) ? `<img class="deco-shine" src="${src}" alt="" draggable="false" decoding="async">` : ''}</span>`;
+}
+
+// Card back art, the same files dutch.css uses.
+const IMG = new URL('../img/', import.meta.url).href;
+export const cardBackSrc = id => CARD_BACK_IDS.includes(id) ? `${IMG}dutch-skin-${id}.webp` : `${IMG}dutch-card-back.svg`;
+
+// A die face (1 to 6) for shop cards and previews.
+const PIPS = { 1: [[50, 50]], 2: [[27, 27], [73, 73]], 3: [[27, 27], [50, 50], [73, 73]], 4: [[27, 27], [73, 27], [27, 73], [73, 73]], 5: [[27, 27], [73, 27], [50, 50], [27, 73], [73, 73]], 6: [[27, 24], [73, 24], [27, 50], [73, 50], [27, 76], [73, 76]] };
+export function dieFace(id, n) {
+    return `<span class="shop-die" data-dice="${DICE_SKIN_IDS.includes(id) ? id : 'classic'}">${PIPS[n].map(([x, y]) => `<i style="left:${x}%;top:${y}%"></i>`).join('')}</span>`;
 }

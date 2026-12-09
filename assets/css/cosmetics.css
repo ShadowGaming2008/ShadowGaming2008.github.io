@@ -1,11 +1,12 @@
-/* Shop, quests, avatar decorations and profile effects.
-   Chrome stays quiet so the art carries the page. Art lives in assets/js/cosmetic-art.js. */
+/* Shop, quests, avatar decorations, name styles and game items.
+   Chrome stays quiet so the art carries the page. The catalog lives in assets/js/cosmetic-art.js. */
+@import url('https://fonts.googleapis.com/css2?family=Bungee&family=Cinzel:wght@700&family=Orbitron:wght@700&family=Pacifico&display=swap');
 
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* ── Store shell (shop and quests) ────────────────────── */
 .store{--store-bg:#14151c;--store-card:#1d1f2a;--store-line:#2a2d3a;height:100%;min-height:0;overflow-y:auto;width:100%;align-self:stretch;display:flex;flex-direction:column;background:radial-gradient(120% 60% at 0 0,#2a1d4a 0,transparent 60%),var(--store-bg)}
-.store-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;height:52px;padding:0 24px;background:linear-gradient(90deg,#3a1f6b,#2a1a55 55%,#1c1838);border-bottom:1px solid rgba(255,255,255,.06)}
+.store-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;height:52px;padding:0 24px;background:var(--side);border-bottom:1px solid var(--store-line)}
 .store-tabs{display:flex;gap:24px;height:100%;flex:1;min-width:0;overflow-x:auto}
 .store-tabs a,.store-tabs button{display:flex;align-items:center;height:100%;padding:0;background:none;color:#cfc8e6;font-weight:600;font-size:15px;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
 .store-tabs a:hover,.store-tabs button:hover{color:#fff}
@@ -25,7 +26,7 @@
 .store-main{min-width:0;padding:20px 28px 40px;max-width:1180px;width:100%;box-sizing:border-box;margin:0 auto}
 .store-tools{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:16px}
 .cos-sort{display:flex;align-items:center;gap:10px;color:var(--text-strong);font-weight:600}
-.cos-sort select{height:38px;min-width:180px;border:0;border-radius:8px;padding:0 10px;background:var(--store-card);color:var(--text)}
+.cos-sort select{height:38px;min-width:180px;border:0;border-radius:8px;padding:6px 10px;line-height:normal;background:var(--store-card);color:var(--text)}
 .store-tools .btn{height:38px;border-radius:8px;background:var(--store-card)}
 
 .store-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:190px;margin-bottom:20px;padding:24px 32px;border-radius:16px;overflow:hidden;background:url('../img/cosmetics/shop-banner.webp') 60% 58%/cover,#173a33}
@@ -73,15 +74,6 @@
 .sitem:hover .sitem-price,.sitem:focus-within .sitem-price{display:none}
 @media (hover:none){.sitem-acts{display:flex}.sitem-price{display:none}}
 
-/* Mini profile card inside an effect item */
-.cos-card-mini.pcard{text-align:left;width:184px;height:176px;border-radius:10px;background:var(--pop);overflow:hidden;pointer-events:none}
-.cos-card-mini .pc-banner{height:52px}
-.cos-card-mini .pc-av{margin:-30px 0 0 10px;border-width:4px}
-.cos-card-mini .pc-body{margin:4px 8px 8px;padding:8px}
-.cos-card-mini .pc-name{font-size:14px}
-.cos-line{display:block;height:6px;margin-top:8px;border-radius:3px;background:var(--active)}
-.cos-line.short{width:60%}
-
 /* ── Quests ───────────────────────────────────────────── */
 .store-head{margin-bottom:18px}
 .store-head h2{margin:0 0 4px;font-size:22px;color:#fff}
@@ -121,7 +113,6 @@
 .cpv{display:grid;grid-template-columns:300px minmax(0,1fr);width:min(860px,100%);max-height:calc(100dvh - 32px);border-radius:16px;overflow:hidden;background:#171822;outline:0;animation:cos-pop .2s ease;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 .cpv-info{display:flex;flex-direction:column;gap:12px;padding:24px;overflow-y:auto}
 .cpv-thumb{display:grid;place-items:center;height:150px;border-radius:12px;background:#1f2130;overflow:hidden}
-.cpv-thumb .cos-card-mini.pcard{transform:scale(.72)}
 .cpv-info h2{margin:4px 0 0;font-size:24px;color:#fff}
 .cpv-info p{margin:0;color:var(--muted);line-height:1.45}
 .cpv-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid #2a2d3a;color:var(--muted)}
@@ -160,106 +151,23 @@
 .av-cosmetic.still .av-decoration-art{animation:none!important}
 .av-cosmetic.still .deco-shine{display:none}
 
-/* ── Profile effects ──────────────────────────────────── */
-/* Painted art (assets/img/cosmetics/fx). Timing: a big intro across the whole card, a full
-   fade, a short gap, then a calm loop in the banner until the card is opened again.
-   Intro pieces move with the translate/rotate/scale properties so a second animation
-   on transform (flicker, sway) can run on the same image. */
-.pcard[data-fx-on]{position:relative;isolation:isolate}
-.pcard[data-fx-on] .pc-av{z-index:2}
-.pfx{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;container-type:size;--avx:60px;--avy:72px;--ring:56px;--bnr:64px}
-.cos-card-mini .pfx{--avx:42px;--avy:54px;--ring:41px;--bnr:52px}
-.pfx-intro,.pfx-loop{position:absolute;inset:0}
-.pfx-intro{animation:fx-intro-out 3.6s ease forwards}
-.pfx-loop{opacity:0;animation:fx-loop-in .8s ease 4.8s forwards}
-@keyframes fx-intro-out{0%,74%{opacity:1}100%{opacity:0;visibility:hidden}}
-@keyframes fx-loop-in{to{opacity:1}}
-.fxa{position:absolute;display:block;max-width:none;height:auto;user-select:none;-webkit-user-drag:none}
-
-/* Intro moves */
-.fx-surge{transform-origin:0 100%;animation:fx-surge 3.6s cubic-bezier(.2,.8,.25,1) both}
-@keyframes fx-surge{0%{opacity:0;translate:-30% 45%;rotate:-12deg;scale:.8}12%{opacity:1}38%{translate:0 0;rotate:0deg;scale:1}100%{opacity:1;translate:3% -3%;rotate:1.5deg;scale:1.02}}
-.fx-streak{animation:fx-streak 3.6s cubic-bezier(.15,.7,.3,1) both}
-@keyframes fx-streak{0%{opacity:0;translate:60% -55%}10%{opacity:1}32%{translate:0 0}100%{opacity:1;translate:-14% 12%}}
-.fx-bloom{animation:fx-bloom 3.6s cubic-bezier(.15,.75,.25,1) both}
-@keyframes fx-bloom{0%{opacity:0;scale:.1;rotate:-30deg}10%{opacity:1}30%{scale:1.04;rotate:2deg}100%{opacity:1;scale:1.1;rotate:5deg}}
-.fx-drape{animation:fx-drape 3.6s cubic-bezier(.3,.6,.3,1) both,fx-ripple 2.2s ease-in-out infinite alternate}
-@keyframes fx-drape{0%{opacity:.3;clip-path:inset(0 0 100% 0)}45%,100%{opacity:1;clip-path:inset(0 0 0 0)}}
-@keyframes fx-ripple{from{transform:skewX(-3deg)}to{transform:skewX(3deg) translateX(2%)}}
-.fx-rise{transform-origin:50% 100%;animation:fx-rise 3.6s cubic-bezier(.2,.8,.3,1) both,fx-flick .45s ease-in-out infinite alternate}
-@keyframes fx-rise{0%{opacity:0;translate:0 80%}10%{opacity:1}34%{translate:0 0}100%{opacity:1;translate:0 -4%}}
-.fx-twister{animation:fx-twister 3.6s cubic-bezier(.2,.8,.25,1) both}
-@keyframes fx-twister{0%{opacity:0;scale:.25;rotate:-140deg}12%{opacity:1}36%{scale:1;rotate:0deg}100%{opacity:1;scale:1.05;rotate:12deg}}
-.fx-fall{animation:fx-fall 3.6s linear both}
-@keyframes fx-fall{0%{translate:0 -105%;animation-timing-function:cubic-bezier(.5,0,1,1)}26%{translate:0 0;animation-timing-function:ease-out}32%{translate:0 -3%;animation-timing-function:ease-in}38%,100%{translate:0 0}}
-.fx-fly{opacity:0;animation:fx-fly 2.4s cubic-bezier(.15,.7,.3,1) var(--d,0s) both}
-@keyframes fx-fly{0%{opacity:0;translate:0 0;rotate:0deg;scale:.2}10%,80%{opacity:1}100%{opacity:0;translate:var(--tx) var(--ty);rotate:var(--rot);scale:1.1}}
-.fx-drop{opacity:0;filter:drop-shadow(0 6px 8px rgba(0,0,0,.35));animation:fx-drop 1.6s linear var(--d,0s) both}
-@keyframes fx-drop{
-    0%{opacity:1;translate:0 -170cqw;rotate:var(--r0,-220deg);animation-timing-function:cubic-bezier(.5,0,1,1)}
-    48%{translate:0 0;rotate:0deg;animation-timing-function:ease-out}
-    62%{translate:0 -10cqw;rotate:8deg;animation-timing-function:ease-in}
-    76%{translate:0 0;rotate:10deg;animation-timing-function:ease-out}
-    84%{translate:0 -3cqw;animation-timing-function:ease-in}
-    92%,100%{opacity:1;translate:0 0;rotate:10deg}
-}
-.fx-pop{opacity:0;animation:fx-pop 1.2s ease-out var(--d,0s) both}
-@keyframes fx-pop{0%{opacity:0;scale:.2}20%{opacity:1;scale:1.1}100%{opacity:0;scale:1.6}}
-.fx-tw{opacity:0;animation:fx-tw 1.3s ease-in-out var(--d,0s) 2 both}
-@keyframes fx-tw{0%,100%{opacity:0;scale:.3;rotate:0deg}50%{opacity:1;scale:1;rotate:30deg}}
-.fx-beam{opacity:0;animation:fx-beam 2.6s ease-in-out var(--d,0s) both}
-@keyframes fx-beam{0%{opacity:0;translate:25% -25%}40%{opacity:.9}100%{opacity:0;translate:-25% 25%}}
-.fx-puff{opacity:0;animation:fx-puff 2s ease-out var(--d,0s) both}
-@keyframes fx-puff{0%{opacity:0;scale:.5}30%{opacity:var(--o,.9)}100%{opacity:0;scale:1.3}}
-.fx-up{opacity:0;animation:fx-up 2.2s ease-out var(--d,0s) both}
-@keyframes fx-up{0%{opacity:0;translate:0 20cqw}25%{opacity:var(--o,1)}100%{opacity:0;translate:var(--x,0) -50cqw}}
-
-/* Loop moves */
-.fx-moon{animation:fx-moon 6s ease-in-out infinite}
-@keyframes fx-moon{0%,100%{transform:translateY(0);filter:drop-shadow(0 0 0 rgba(181,156,255,0))}50%{transform:translateY(-5%);filter:drop-shadow(0 0 8px rgba(181,156,255,.85))}}
-.fx-swell{transform-origin:70% 100%;-webkit-mask:linear-gradient(90deg,transparent,#000 30%);mask:linear-gradient(90deg,transparent,#000 30%);animation:fx-swell 5s ease-in-out infinite}
-@keyframes fx-swell{0%,100%{transform:translateX(0) scaleY(.9)}50%{transform:translateX(-5%) scaleY(1.06)}}
-.fx-spray{opacity:0;transform-origin:30% 100%;animation:fx-spray 5s ease-out infinite}
-@keyframes fx-spray{0%,48%{opacity:0;transform:scale(.4) translateY(25%)}62%{opacity:.95;transform:scale(1) translateY(0)}85%,100%{opacity:0;transform:scale(1.15) translateY(-18%)}}
-.fx-bob{animation:fx-bob var(--t,4s) ease-in-out var(--d,0s) infinite}
-@keyframes fx-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6%) rotate(-3deg)}}
-.fx-glow{animation:fx-glow var(--t,3s) ease-in-out var(--d,0s) infinite}
-@keyframes fx-glow{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
-.fx-shoot{opacity:0;animation:fx-shoot 6s ease-in var(--d,0s) infinite}
-@keyframes fx-shoot{0%{opacity:0;transform:translate(30cqw,-6cqw)}5%{opacity:1}20%,100%{opacity:0;transform:translate(-45cqw,12cqw)}}
-.fx-spin{animation:fx-spin 12s linear infinite}
-@keyframes fx-spin{to{transform:rotate(1turn)}}
-.fx-sway{animation:fx-sway var(--t,5s) ease-in-out var(--d,0s) infinite alternate}
-@keyframes fx-sway{from{transform:translateX(-4%) skewX(-6deg);opacity:calc(var(--o,1) * .6)}to{transform:translateX(4%) skewX(6deg);opacity:var(--o,1)}}
-.fx-flick{transform-origin:50% 100%;animation:fx-flick var(--t,.7s) ease-in-out var(--d,0s) infinite alternate}
-@keyframes fx-flick{from{transform:scaleY(.94) skewX(-2deg)}to{transform:scaleY(1.06) skewX(2deg)}}
-.fx-hop{filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));animation:fx-hop 4.5s cubic-bezier(.3,0,.4,1) var(--d,0s) infinite}
-@keyframes fx-hop{0%,62%,100%{transform:none}72%{transform:translateY(-16%) rotate(-8deg)}82%{transform:none}88%{transform:translateY(-5%) rotate(-2deg)}94%{transform:none}}
-.fx-fan{transform-origin:30% 100%;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35));animation:fx-fan 4s ease-in-out infinite alternate}
-@keyframes fx-fan{from{transform:rotate(-4deg)}to{transform:rotate(4deg) translateY(-3%)}}
-.fx-drift{opacity:0;animation:fx-drift var(--t,5s) ease-out var(--d,0s) infinite}
-@keyframes fx-drift{0%{opacity:0;transform:translateY(0)}20%{opacity:.9}100%{opacity:0;transform:translate(var(--x,0),-40cqw)}}
-
 @media (prefers-reduced-motion:reduce){
-    .pfx-intro{display:none}
-    .pfx-loop{opacity:1;animation:none}
-    .av-decoration-art,.av-decoration-art *,.pfx-loop *,.cos-skel{animation:none!important}
+    .av-decoration-art,.av-decoration-art *,.cos-skel,.nm,.nm::after{animation:none!important}
     .deco-shine{display:none}
-    .pfx-loop .fx-shoot,.pfx-loop .fx-drift{display:none}
 }
 
-@media (max-width:899px){
+@media (max-width:1050px){
     .store-body{grid-template-columns:minmax(0,1fr)}
-    .store-filters{border-left:0;border-top:1px solid var(--store-line);order:-1;display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+    .store-filters{border-left:0;border-top:0;border-bottom:1px solid var(--store-line);order:-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+    .store-filters h4{flex-basis:100%}
     .store-filters h4{margin-top:10px}
-    .store-filters .sf-chips,.store-filters .sf-swatches{grid-column:1/-1}
+    .store-filters .sf-chips,.store-filters .sf-swatches{flex-basis:100%}
 }
 @media (max-width:699px){
     .store-bar{padding:0 12px}
     .store-main{padding:14px 12px 32px}
     .store-hero{padding:18px;min-height:0}
     .sgrid{grid-template-columns:1fr 1fr;gap:10px}
-    .cos-card-mini.pcard{flex:none;transform:scale(.72)}
     .qgrid{grid-template-columns:1fr}
     .cos-sort select{min-width:0}
 }
@@ -274,3 +182,64 @@
 .af-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 12px;border-radius:15px;background:var(--accent);color:#fff;font-weight:600}
 .af-chip b{font-size:16px;line-height:1;opacity:.85}
 .af-chip:hover b{opacity:1}
+
+/* ── Name styles ──────────────────────────────────────── */
+/* .nm wraps a name. Gradients clip to the text; the plain colour stays as a fallback. */
+.nm{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-weight:700;line-height:1.25;padding:0 .08em}
+.nm[data-ns="sunset-fade"]{color:#ff8a7a;background:linear-gradient(90deg,#ff5f9e,#ff9a5a 60%,#ffc15e);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.nm[data-ns="neon-sign"]{font-family:Orbitron,var(--font);letter-spacing:.04em;color:#bff7ff;text-shadow:0 0 2px #fff,0 0 6px #3fe0ff,0 0 14px #1aa6ff;animation:ns-buzz 5s steps(1) infinite}
+@keyframes ns-buzz{0%,100%{opacity:1}91%{opacity:.55}92%{opacity:1}95%{opacity:.7}96%{opacity:1}}
+.nm[data-ns="royal-seal"]{font-family:Cinzel,Georgia,serif;letter-spacing:.03em;color:#f1c75b;background:linear-gradient(100deg,#b98a2a 0 35%,#fff3c4 45%,#e9b949 55%,#b98a2a 65%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:ns-sheen 4.5s ease-in-out infinite}
+@keyframes ns-sheen{0%,40%{background-position:100% 0}100%{background-position:0 0}}
+.nm[data-ns="arcade-cabinet"]{font-family:Bungee,var(--font);font-weight:400;letter-spacing:.02em;color:#ff4fa3;text-shadow:.09em .09em 0 #ffd23f}
+.nm[data-ns="frostbite"]{color:#dff4ff;background:linear-gradient(180deg,#fff 0 35%,#9fdcff 70%,#6cb8ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 4px rgba(150,215,255,.55))}
+.nm[data-ns="firebrand"]{color:#ff6a3d;background:linear-gradient(0deg,#ff3b1f,#ff8a2b 55%,#ffd36a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:ns-flicker 1.6s ease-in-out infinite alternate}
+@keyframes ns-flicker{from{filter:drop-shadow(0 0 2px rgba(255,90,30,.5))}to{filter:drop-shadow(0 -1px 7px rgba(255,120,40,.85))}}
+.nm[data-ns="aurora-drift"]{color:#6fe3b0;background:linear-gradient(90deg,#4cf0a8,#7a8cff,#c46bff,#4cf0a8);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:ns-slide 6s linear infinite}
+@keyframes ns-slide{to{background-position:-300% 0}}
+.nm[data-ns="ink-script"]{font-family:Pacifico,cursive;font-weight:400;color:#c9b2ff;padding:0 .2em}
+/* Small places (member list, DMs) keep the look but stop moving */
+.mem-name .nm,.dm-name .nm,.f-name .nm,.me-name .nm{animation:none}
+
+/* ── Shop art for each type ───────────────────────────── */
+.sitem[data-kind="name"] .sitem-art,.sitem[data-kind="cardback"] .sitem-art,.sitem[data-kind="dice"] .sitem-art{background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.06),transparent 62%)}
+.cos-chat{display:flex;align-items:center;gap:12px;width:88%;padding:12px 14px;border-radius:10px;background:var(--chat);text-align:left;box-shadow:0 8px 22px rgba(0,0,0,.3)}
+.cos-chat>div{min-width:0;display:flex;flex-direction:column;gap:2px}
+.cos-chat-name{font-size:24px;min-width:0;color:var(--text-strong)}
+.cos-chat span:not(.nm):not(.av):not(.av *){color:var(--text);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cos-chat.big{width:min(420px,100%);padding:16px 18px}
+.cos-chat.big .cos-chat-name{font-size:32px}
+.cos-chat.big span:not(.nm):not(.av):not(.av *){font-size:15px}
+.cos-cards{position:relative;width:132px;height:130px}
+.cos-cards img{position:absolute;left:34px;top:6px;width:72px;aspect-ratio:5/7;border-radius:6px;box-shadow:0 6px 14px rgba(0,0,0,.45);transform-origin:50% 110%;transition:transform .25s ease}
+.cos-cards img:nth-child(1){transform:rotate(-16deg) translateX(-10px)}
+.cos-cards img:nth-child(3){transform:rotate(16deg) translateX(10px)}
+.sitem:hover .cos-cards img:nth-child(1){transform:rotate(-22deg) translateX(-16px)}
+.sitem:hover .cos-cards img:nth-child(3){transform:rotate(22deg) translateX(16px)}
+.cos-cards.big{width:300px;height:290px}
+.cos-cards.big img{left:80px;top:10px;width:150px;border-radius:12px}
+.cos-dice{display:flex;align-items:center;gap:14px}
+.cos-dice .shop-die:nth-child(1){transform:rotate(-12deg)}
+.cos-dice .shop-die:nth-child(2){transform:rotate(9deg) translateY(10px)}
+.cos-dice.big{gap:26px}
+.cos-dice.big .shop-die{width:96px;border-radius:20px}
+.cos-dice.big .shop-die:nth-child(3){transform:rotate(-4deg) translateY(-12px)}
+.cpv-game{display:grid;place-items:center;min-height:300px}
+.cpv-thumb .cos-chat{width:92%}
+
+/* Dice skins. Same looks as games/diceup/diceup.css. */
+.shop-die{position:relative;display:block;width:58px;aspect-ratio:1;border-radius:13px;--pip:#302844;background:linear-gradient(145deg,#fffefa,#e5decf);box-shadow:inset 0 -5px 8px #c8c0b2,0 5px 0 #827b6d,0 9px 14px rgba(0,0,0,.45)}
+.shop-die i{position:absolute;width:19%;aspect-ratio:1;border-radius:50%;background:var(--pip);transform:translate(-50%,-50%);box-shadow:inset 0 1px 1px rgba(0,0,0,.3)}
+.shop-die[data-dice="obsidian"]{--pip:#e7c35a;background:linear-gradient(145deg,#3a3a42,#0d0d12);box-shadow:inset 0 -5px 8px #000,inset 0 2px 2px rgba(255,255,255,.14),0 5px 0 #000,0 9px 14px rgba(0,0,0,.5)}
+.shop-die[data-dice="ruby"]{--pip:#fff4f4;background:radial-gradient(circle at 30% 25%,#ff8c9a,#d1203d 55%,#7a0a1d);box-shadow:inset 0 -5px 8px #5e0716,inset 0 2px 3px rgba(255,255,255,.35),0 5px 0 #57101b,0 9px 14px rgba(0,0,0,.45)}
+.shop-die[data-dice="jade-stone"]{--pip:#f6efd6;background:radial-gradient(ellipse at 20% 30%,rgba(255,255,255,.25),transparent 40%),radial-gradient(ellipse at 75% 70%,#0e5a3e,transparent 55%),linear-gradient(145deg,#4fbf8a,#1f7c56);box-shadow:inset 0 -5px 8px #104a33,0 5px 0 #0b3a27,0 9px 14px rgba(0,0,0,.45)}
+.shop-die[data-dice="glacier"]{--pip:#1b2d5a;background:linear-gradient(145deg,#f4fbff,#a9d8f5 60%,#7fbde8);box-shadow:inset 0 -5px 8px #6aa6cf,inset 0 2px 3px #fff,0 5px 0 #4f86ad,0 9px 14px rgba(0,0,0,.4)}
+.shop-die[data-dice="bullion"]{--pip:#4a2e05;background:linear-gradient(145deg,#fff0b3,#e8b43c 45%,#a86e12);box-shadow:inset 0 -5px 8px #8a5a0c,inset 0 2px 3px #fff6d0,0 5px 0 #6e4708,0 9px 14px rgba(0,0,0,.45)}
+.shop-die[data-dice="starlit"]{--pip:#e9ecff;background:radial-gradient(1.5px 1.5px at 22% 70%,#fff,transparent),radial-gradient(1px 1px at 80% 35%,#fff,transparent),radial-gradient(1.5px 1.5px at 62% 85%,#cfd6ff,transparent),linear-gradient(145deg,#2a2f6e,#0d1033);box-shadow:inset 0 -5px 8px #070920,inset 0 2px 2px rgba(255,255,255,.15),0 5px 0 #05061a,0 9px 14px rgba(0,0,0,.5)}
+
+/* Flat prices and owner mode */
+.price-strip{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 16px;color:var(--muted);font-size:13px}
+.price-strip span{display:inline-flex;align-items:center;gap:6px}
+.price-strip b{color:var(--text);font-weight:600;margin-right:2px}
+.price-strip .shard-icon{width:14px;height:14px}
+.cos-owner{margin-left:auto;margin-right:12px;padding:3px 9px;border-radius:6px;border:1px solid #e3b341;color:#f1d27a;font-size:12px;font-weight:700}

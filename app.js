@@ -276,8 +276,21 @@ function getSkinById(id) {
     return CARD_SKINS.find(s => s.id === id) || CARD_SKINS[0];
 }
 
+// Card backs also unlock when bought in the hub shop (users/{uid}/cosmetics/cardback-<id>)
+// or for the site owner (admins/{uid}). Loaded when the picker opens.
+let shopSkins = new Set();
+let skinOwner = false;
+async function loadShopSkins() {
+    if (!currentUser) return;
+    try {
+        const snap = await getDocs(collection(db, 'users', currentUser.uid, 'cosmetics'));
+        shopSkins = new Set(snap.docs.map(d => d.id).filter(id => id.startsWith('cardback-')).map(id => id.slice(9)));
+    } catch { /* keep level unlocks only */ }
+    try { skinOwner = (await getDoc(doc(db, 'admins', currentUser.uid))).exists(); } catch { skinOwner = false; }
+}
+
 function isSkinUnlocked(skin, xp) {
-    return getLevelFromXP(xp || 0) >= skin.level;
+    return getLevelFromXP(xp || 0) >= skin.level || shopSkins.has(skin.id) || skinOwner;
 }
 
 // The skin a given player has equipped, falling back to classic. Used wherever
@@ -305,7 +318,7 @@ function renderSkinsModal() {
         <button data-skin="${skin.id}" class="skin-option-btn ${isEquipped ? 'is-equipped' : ''}" ${unlocked ? '' : 'disabled'}>
             ${swatch}${unlocked ? '' : '<span class="skin-lock"><svg><use href="#i-lock"/></svg></span>'}</div>
             <div class="skin-name">${skin.name}</div>
-            <div class="skin-state ${unlocked ? 'is-on' : ''}">${unlocked ? (isEquipped ? 'In use' : 'Unlocked') : `Level ${skin.level}`}</div>
+            <div class="skin-state ${unlocked ? 'is-on' : ''}">${unlocked ? (isEquipped ? 'In use' : 'Unlocked') : `Level ${skin.level} or shop`}</div>
         </button>`;
     }).join('');
 
@@ -339,6 +352,7 @@ document.getElementById('openSkinsBtn').addEventListener('click', () => {
     document.getElementById('accountDropdown').classList.add('hidden');
     renderSkinsModal();
     document.getElementById('skinsModal').classList.remove('hidden');
+    loadShopSkins().then(renderSkinsModal);
 });
 document.getElementById('closeSkinsBtn').addEventListener('click', () => {
     document.getElementById('skinsModal').classList.add('hidden');
@@ -487,7 +501,13 @@ async function loadOrCreateProfile(user, retryCount = 0) {
     profileUnsub = onSnapshot(ref, (s) => {
         if (!s.exists()) return;
         const data = s.data();
+        const prevSkin = currentProfile?.equippedSkin || 'classic';
         currentProfile = data;
+        // A card back put on from the hub shop shows at the table straight away.
+        const nextSkin = data.equippedSkin || 'classic';
+        if (nextSkin !== prevSkin && roomCode && gameState.players?.[localPlayerId] && gameState.players[localPlayerId].cardSkin !== nextSkin) {
+            pushState({ [`players.${localPlayerId}.cardSkin`]: nextSkin }, { system: true, anyVersion: true }).catch(() => {});
+        }
         if (!currentProfile.stats) currentProfile.stats = defaultStats();
         if (currentProfile.stats.xp === undefined) currentProfile.stats.xp = 0;
         if (currentProfile.avatarEmoji === undefined) currentProfile.avatarEmoji = null;

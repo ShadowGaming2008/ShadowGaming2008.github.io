@@ -5,7 +5,7 @@ import {
     serverTimestamp, getDocs, deleteDoc, deleteField, where, limit, limitToLast, endBefore, Timestamp,
     ref, set, push, onDisconnect, onValue, remove
 } from './firebase.js';
-import { esc, $, el, avatar, toast, fmtTime, fmtStamp, fmtDay, toMs, renderMarkdown, blip, debounce, copyText, QUICK_REACTIONS, dmIdFor, EMOJI_SET } from './util.js';
+import { esc, $, el, avatar, toast, fmtTime, fmtStamp, fmtDay, toMs, renderMarkdown, blip, debounce, copyText, QUICK_REACTIONS, dmIdFor, EMOJI_SET, nameHtml } from './util.js';
 import { S, on, emit, ctxKey, markRead, who, statusOf } from './state.js';
 import { menu, popover, closePopover, togglePopover, emojiPicker, confirmBox, modal } from './ui.js';
 import { GAMES, STATUS_LABEL } from './activities.js';
@@ -229,7 +229,8 @@ function senderOf(d) {
     return who(d.senderId, {
         name: mem?.name || d.senderName, avatarEmoji: mem?.avatarEmoji ?? d.senderAvatarEmoji,
         photoURL: mem?.photoURL ?? d.senderPhotoURL, profileColor: mem?.profileColor ?? d.senderProfileColor,
-        avatarDecoration: mem?.avatarDecoration ?? d.senderAvatarDecoration
+        avatarDecoration: mem?.avatarDecoration ?? d.senderAvatarDecoration,
+        nameStyle: mem?.nameStyle ?? d.senderNameStyle
     });
 }
 
@@ -320,7 +321,7 @@ function buildMessageHtml(msg, head) {
     const cls = ['msg', head ? 'head' : '', mentionsMe && !mine ? 'mentioned' : '', msg.local ? (msg.failed ? 'failed' : 'pending') : ''].join(' ');
     return `<div class="${cls}" data-mid="${msg.id}" ${msg.local ? 'data-local="1"' : ''}>
         ${head ? `<span class="m-av" data-user="${d.senderId}">${avatar(p, 40)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
-        ${head ? `${reply}<div class="m-top"><span class="m-name" data-user="${d.senderId}" style="color:${p.profileColor?.c1 && p.profileColor.type !== 'gradient' ? 'inherit' : 'inherit'}">${esc(p.username)}</span>${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
+        ${head ? `${reply}<div class="m-top"><span class="m-name" data-user="${d.senderId}">${nameHtml(p)}</span>${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
         ${editingId === msg.id ? editBox : body}
         ${imgs}
         ${msg.failed ? `<div class="m-edited" style="color:var(--danger)">Not sent. <button class="link-btn" data-retry="${msg.id}">Try again</button> or <button class="link-btn" data-discard="${msg.id}">delete it</button>.</div>` : ''}
@@ -643,6 +644,7 @@ async function sendRaw(text, extra = {}, target = cur) {
         senderPhotoURL: me.photoURL || null,
         senderProfileColor: me.profileColor || null,
         senderAvatarDecoration: me.avatarDecoration || null,
+        senderNameStyle: me.nameStyle || null,
         text: stored,
         ts: serverTimestamp(),
         expireAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
