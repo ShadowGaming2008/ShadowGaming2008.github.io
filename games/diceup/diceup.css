@@ -220,6 +220,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .dlg p{color:var(--muted)}
 .dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .winner{text-align:center}
+.winner .crown{display:flex;justify-content:center}
+.earned{margin:14px 0 4px;padding:12px 14px;border-radius:12px;background:rgba(0,0,0,.18);text-align:left}
+.earned-total{display:flex;align-items:center;gap:8px}
+.earned-total b{font-size:20px}
+.earned-total small{margin-left:auto;color:var(--muted)}
+.earned p{margin:6px 0 0;font-size:13px;color:var(--muted)}
 .crown{color:#ffd166}
 .ranks>div{display:flex;justify-content:space-between;padding:8px;border-bottom:1px solid var(--line)}
 .toasts{position:fixed;z-index:50;right:12px;bottom:12px;display:grid;gap:7px}
@@ -521,7 +527,7 @@ body{background-image:none}
 
 /* smaller boards: the feed moves to the sidebar */
 @media(max-width:1099px){.game.v2{grid-template-columns:minmax(0,1fr) 280px;gap:8px;padding:8px}}
-@media(max-height:620px),(max-width:860px){.game.v2 .feed-box{display:none}.game.v2 .center{grid-template-rows:auto;align-content:center}.rail-feed{display:block}}
+@media(max-height:500px),(max-width:860px){.game.v2 .feed-box{display:none}.game.v2 .center{grid-template-rows:auto;align-content:center}.rail-feed{display:block}}
 @media(max-width:699px) and (orientation:portrait){
 .game.v2{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;overflow-y:auto;height:auto;min-height:100dvh;padding:6px;gap:6px}
 html,body,.root{overflow:auto;height:auto}
@@ -531,6 +537,7 @@ html,body,.root{overflow:auto;height:auto}
 @media(max-height:520px){.game.v2{grid-template-columns:minmax(0,1fr) min(280px,44vw);padding:6px;gap:6px}}
 @media(prefers-reduced-motion:reduce){.trade-notice{animation:none}}
 .game.v2 .center{grid-template-columns:minmax(0,1fr);justify-content:stretch;align-content:stretch}
+@media(max-height:500px),(max-width:860px){.game.v2 .center{align-content:center}}
 .game.v2 .tile .nm{font-size:clamp(7px,1.4cqw,15px);line-height:1.1}
 .game.v2 .tile .pr{font-size:clamp(7px,1.2cqw,13px);font-variant-numeric:tabular-nums}
 @media(min-width:1100px){.game.v2{grid-template-columns:minmax(0,calc(100dvh - 24px)) 300px;justify-content:center}}

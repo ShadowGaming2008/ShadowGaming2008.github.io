@@ -1,6 +1,7 @@
 import { db, doc, getDoc, setDoc, collection, getDocs, runTransaction, updateDoc, serverTimestamp } from './firebase.js';
 import { avatar, colorCss, esc, hashColor, toast, toMs, nameHtml, levelFromXP } from './util.js';
 import { DECORATIONS, NAME_STYLES, CARD_BACKS, DICE_SKINS, PRICES, TYPE_LABEL, TYPE_PLURAL, itemIdFor, cardBackSrc, dieFace } from './cosmetic-art.js';
+import { PER_DAY_MAX, earnedToday } from './shards.js';
 
 // One list for the shop. `id` is the shop id (what you own); `ref` is the value saved on your profile.
 const entry = (type, x) => ({ ...x, type, ref: x.id, id: itemIdFor(type, x.id), price: PRICES[type], description: x.blurb });
@@ -282,7 +283,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             container.innerHTML = `<div class="store cosmetics-page" data-active-section="${isQuests ? 'quests' : 'shop'}">
                 <nav class="store-bar"><div class="store-tabs">${tabs}</div>${admin ? '<span class="cos-owner" title="Every item is unlocked for you. Turn this off by deleting admins/your-uid in Firebase.">Owner mode</span>' : ''}<div class="cos-balance" title="Your shards">${SHARD}<b>${wallet.tokens || 0}</b></div></nav>
                 ${isQuests ? `<section class="store-main quests-main">
-                    <div class="store-head"><h2>${view.questTab === 'claimed' ? 'Claimed today' : 'Available quests'}</h2><p>Claim one small and one big reward each day. Progress resets at midnight UTC. <span class="quest-count">${quests.messages} of 20 messages sent</span></p></div>
+                    <div class="store-head"><h2>${view.questTab === 'claimed' ? 'Claimed today' : 'Available quests'}</h2><p>Claim one small and one big reward each day. Every Dutch round and DiceUp game pays Shards too: ${earnedToday(wallet)} of ${PER_DAY_MAX} earned today. <span class="quest-count">${quests.messages} of 20 messages sent</span></p></div>
                     <div class="qgrid">${shownQuests.map(questCard).join('') || '<p class="cos-muted">Nothing claimed yet today.</p>'}</div>
                 </section>`
                 : `<div class="store-body${view.filters ? '' : ' no-filters'}"><section class="store-main">
@@ -295,7 +296,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     <div class="active-filters" hidden></div>
                     <div class="sgrid cosmetic-grid">${itemsHtml}</div>
                     <p class="cos-empty" hidden>No items match these filters. <button class="link-btn" type="button" data-clear-filters>Clear filters</button></p>
-                    <p class="cos-foot">Shards come from <a href="#/quests">daily quests</a> and are separate from DiceUp host tokens.</p>
+                    <p class="cos-foot">Earn Shards by playing Dutch and DiceUp and from <a href="#/quests">daily quests</a>. They are separate from DiceUp host tokens.</p>
                 </section>
                 <aside class="store-filters" aria-label="Filters">
                     <h4>Item type</h4>${TYPES.map(t => check('data-f-type', t, TYPE_PLURAL[t], view.types.has(t))).join('')}

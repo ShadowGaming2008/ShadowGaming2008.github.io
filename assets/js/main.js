@@ -791,7 +791,7 @@ on('lounges', () => {
 function setHead(html) { $('#mainTitle').innerHTML = html; }
 function showMembers(show) {
     const m = $('#members');
-    const mobile = matchMedia('(max-width: 1100px)').matches;
+    const mobile = matchMedia('(max-width: 980px)').matches;
     let mobileOpen = false;
     try { mobileOpen = localStorage.getItem('hub.mobileMembersOpen') === '1'; } catch {}
     const want = show && !(mobile ? !mobileOpen : S.prefs.hideMembers) && !appEl.classList.contains('dock-open');
@@ -1340,7 +1340,7 @@ $('#members').addEventListener('contextmenu', (e) => {
 });
 
 export function toggleMembers() {
-    const mobile = matchMedia('(max-width: 1100px)').matches;
+    const mobile = matchMedia('(max-width: 980px)').matches;
     if (mobile) {
         const m = $('#members');
         const open = m.hidden || !m.classList.contains('overlay-open');
@@ -2091,7 +2091,7 @@ $('#openSide').addEventListener('click', () => {
 });
 $('#scrim').addEventListener('click', () => { appEl.classList.remove('side-open', 'nav-open'); $('#scrim').hidden = true; $('#members').classList.remove('overlay-open'); $('#members').hidden = true; try { localStorage.setItem('hub.mobileMembersOpen', '0'); } catch {} });
 const closeMobileNav = () => {
-    if (!matchMedia('(max-width: 760px), (max-height: 520px) and (orientation: landscape)').matches) return;
+    if (!matchMedia('(max-width: 760px)').matches) return;
     appEl.classList.remove('side-open');
     $('#members').classList.remove('overlay-open');
     $('#members').hidden = true;

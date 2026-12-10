@@ -10,9 +10,10 @@ import {
     linkWithCredential, EmailAuthProvider
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import {
-    getDatabase, ref, set, onDisconnect, onValue, remove, serverTimestamp as rtdbServerTimestamp
+    getDatabase, ref, set, onDisconnect, onValue, remove, get as rtdbGet, serverTimestamp as rtdbServerTimestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { glyph, glyphKey, AVATAR_GLYPHS } from './assets/js/icons.js';
+import { dutchPayout, awardShards, PER_DAY_MAX } from './assets/js/shards.js';
 
 // ==========================================
 // FIREBASE CONFIGURATION
@@ -75,36 +76,6 @@ function showToast(message, type = 'info', duration = NOTIFY_MS) {
 }
 
 // ==========================================
-// Ability Flash: big announcement in the middle of the table
-// ==========================================
-function flashAbility(icon, title, desc, tone = '') {
-    const overlay = document.getElementById('abilityFlash');
-    const content = document.getElementById('abilityFlashContent');
-    const iconEl = document.getElementById('abilityFlashIcon');
-    const titleEl = document.getElementById('abilityFlashTitle');
-    const descEl = document.getElementById('abilityFlashDesc');
-
-    iconEl.textContent = icon;
-    titleEl.textContent = stripLeadingEmoji(title);
-    descEl.textContent = desc;
-    content.className = `flash-card ${tone ? `tone-${tone}` : ''}`;
-
-    overlay.classList.remove('hidden');
-    requestAnimationFrame(() => {
-        content.style.opacity = '1';
-        content.style.transform = 'scale(1)';
-    });
-
-    setTimeout(() => {
-        content.style.opacity = '0';
-        content.style.transform = 'scale(0.92)';
-        setTimeout(() => {
-            overlay.classList.add('hidden');
-        }, 300);
-    }, Math.min(NOTIFY_MS, 2600));
-}
-
-// ==========================================
 // Dialogs
 // ==========================================
 // One builder for every pop-up question, so they all look the same.
@@ -151,12 +122,26 @@ function showChoiceModal(message, subtext, confirmLabel, confirmTone = 'danger',
 // ==========================================
 // State
 // ==========================================
-let localPlayerId = Math.random().toString(36).substring(2, 9);
+// A guest keeps the same id when they refresh the tab, so they can get back
+// into a game they were already playing.
+let localPlayerId = (() => {
+    try {
+        const saved = sessionStorage.getItem('dutch_guestId');
+        if (saved) return saved;
+    } catch (e) { }
+    const id = Math.random().toString(36).substring(2, 9);
+    try { sessionStorage.setItem('dutch_guestId', id); } catch (e) { }
+    return id;
+})();
 let guestPlayerId = localPlayerId; // preserved so we can fall back if the user signs out mid-session
 let roomCode = "";
 let gameState = {};
 let roomUnsub = null;
 let roomActionBusy = false;
+let pushFails = 0;             // how many saves have failed, so a queued move can tell its predecessor failed
+let pushQueued = false;        // one move may wait for the save before it
+let inlineAsk = null;          // question shown in the middle of the table: { message, options, valid, resolve }
+let snapPendingKey = null;     // card being snapped right now, lifted until the server answers
 let roomStatusSent = null;
 let roomPlayerCountSent = null;
 let revealed = {};
@@ -183,6 +168,8 @@ let profileUnsub = null;       // live listener on users/{uid}, so a nickname/av
                                 // game sharing this doc) reflects here instantly too.
 let statsWrittenForRound = null; // roundSeenKey already written to stats, to avoid double-counting on re-render
 let roundRevealKey = null;
+let roundRewards = null; // what this player earned for the round on screen (Shards and XP)
+let revealTimers = [];
 let publicLiftUntil = 0;
 let publicLiftActionId = null;
 // True once the first onAuthStateChanged callback has fired, i.e. once we
@@ -571,8 +558,9 @@ function applySignedOutUI() {
     delete document.getElementById("usernameInput").dataset.userEdited;
     document.getElementById("tokenBalanceDisplay")?.classList.add("hidden");
     document.getElementById("watchAdBtn")?.classList.add("hidden");
-    document.getElementById('embeddedSignInPrompt')?.classList.toggle('hidden', !isEmbedded);
-    if (isEmbedded) {
+    const askSignIn = isEmbedded && !roomCode; // never cover a game in progress
+    document.getElementById('embeddedSignInPrompt')?.classList.toggle('hidden', !askSignIn);
+    if (askSignIn) {
         landingScreen?.classList.add('hidden');
         lobbyScreen?.classList.add('hidden'); gameScreen?.classList.add('hidden'); roundEndScreen?.classList.add('hidden');
     }
@@ -605,13 +593,17 @@ onAuthStateChanged(auth, async (user) => {
         if (createBtn) createBtn.disabled = false;
         if (joinBtn) joinBtn.disabled = false;
     }
-    if (user && !requestedRoomActionStarted) {
-        const action = urlParams.get('host') === '1' ? 'host' : (urlParams.get('join') ? 'join' : null);
+    // A refresh goes straight back to the table this tab was sitting at.
+    let lastRoom = null;
+    try { lastRoom = JSON.parse(sessionStorage.getItem('dutch_room') || 'null'); } catch (e) { }
+    const rejoinCode = !roomCode && lastRoom?.pid === localPlayerId ? lastRoom.code : null;
+    if ((user || rejoinCode) && !requestedRoomActionStarted) {
+        const action = rejoinCode ? 'join' : urlParams.get('host') === '1' ? 'host' : (urlParams.get('join') ? 'join' : null);
         if (action) {
             requestedRoomActionStarted = true;
             if (action === 'host') document.getElementById('createRoomBtn').click();
             else {
-                document.getElementById('roomCodeInput').value = urlParams.get('join').trim().toUpperCase();
+                document.getElementById('roomCodeInput').value = (rejoinCode || urlParams.get('join')).trim().toUpperCase();
                 document.getElementById('joinRoomBtn').click();
             }
         }
@@ -1160,6 +1152,9 @@ async function recordRoundResultForCurrentUser(roundKey) {
     if (currentUser.uid !== localPlayerId) return;
     if (statsWrittenForRound === roundKey) return; // already recorded this round
     statsWrittenForRound = roundKey;
+    const savedKey = `${roundKey}-${gameState.roundEndedAt || ''}`;
+    if (localStorage.getItem('dutch_lastRecorded') === savedKey) return; // reloaded on the end screen
+    localStorage.setItem('dutch_lastRecorded', savedKey);
 
     const me = gameState.players[localPlayerId];
     if (!me) return;
@@ -1186,16 +1181,9 @@ async function recordRoundResultForCurrentUser(roundKey) {
         xp: newXP
     };
     currentProfile.stats = updatedStats;
+    // The end screen shows the XP next to the Shards.
+    if (roundRewards?.key === roundKey) { roundRewards.xp = { gained: xpGained, total: newXP, level: newLevel, up: newLevel > oldLevel }; renderRoundRewards(); }
     await updateDoc(ref, { stats: updatedStats });
-
-    // Show XP gained toast (and level-up if applicable)
-    setTimeout(() => {
-        if (newLevel > oldLevel) {
-            showToast(`Level up! You're now level ${newLevel}: ${LEVEL_NAMES[newLevel] || 'Legend'}!`, 'success', 6000);
-        } else {
-            showToast(`+${xpGained} XP earned`, 'info', 3500);
-        }
-    }, 1500);
 
     // Also write a public leaderboard entry at /leaderboard/{uid}
     // This collection is readable by all, unlike /users which is private.
@@ -1222,22 +1210,66 @@ async function recordRoundResultForCurrentUser(roundKey) {
     });
 }
 
-function showKingSwapChoiceModal(firstPid, firstIdx, secondPid, secondIdx, secondCard) {
-    return new Promise((resolve) => {
-        const overlay = openDialog({
-            title: 'You saw both cards',
-            text: `${describeSlot(firstPid, firstIdx)} and ${describeSlot(secondPid, secondIdx)} (${secondCard.name}${secondCard.isJoker ? '' : secondCard.suit}). What now?`,
-            bodyHtml: `<div class="dlg-actions is-column">
-                <button class="swap-peeked-btn btn btn-brass btn-lg">Swap those two cards</button>
-                <button class="pick-any-btn btn btn-violet">Pick two other cards to swap</button>
-                <button class="keep-btn btn btn-quiet">Leave everything as it is</button>
-            </div>`
-        });
-        overlay.querySelector('.swap-peeked-btn').onclick = () => { overlay.remove(); resolve('swap_peeked'); };
-        overlay.querySelector('.pick-any-btn').onclick  = () => { overlay.remove(); resolve('pick_any'); };
-        overlay.querySelector('.keep-btn').onclick      = () => { overlay.remove(); resolve('keep'); };
-        overlay.onclick = (e) => { if (e.target === overlay) { overlay.remove(); resolve('keep'); } };
+// Asks a question in the middle of the table, next to the piles, so every
+// card stays visible. Resolves to the picked value, or null when `valid`
+// stops being true (the turn moved on). `slots` get an orange outline.
+function askOnTable(message, options, valid, slots = []) {
+    if (inlineAsk) inlineAsk.resolve(null);
+    return new Promise(resolve => {
+        inlineAsk = { message, options, valid, slots, resolve: v => { inlineAsk = null; resolve(v); } };
+        renderGameBoard();
     });
+}
+
+function renderInlineAsk() {
+    let bar = document.getElementById('choiceBar');
+    if (inlineAsk && (gameState.status !== 'PLAYING' || !inlineAsk.valid())) inlineAsk.resolve(null);
+    const zone = document.getElementById('zone-center');
+    zone?.classList.toggle('is-asking', !!inlineAsk);
+    if (!inlineAsk) { if (bar) { bar.remove(); } return; }
+    if (bar?._ask === inlineAsk) return;
+    if (bar) bar.remove();
+    bar = document.createElement('div');
+    bar.id = 'choiceBar';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', inlineAsk.message);
+    bar._ask = inlineAsk;
+    inlineAsk.options.forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn btn-sm btn-${o.tone || 'quiet'}`;
+        b.textContent = o.label;
+        b.addEventListener('click', () => { const ask = bar._ask; if (inlineAsk === ask) { ask.resolve(o.value); renderGameBoard(); } });
+        bar.appendChild(b);
+    });
+    zone?.appendChild(bar);
+}
+
+// The slim line along the top edge of the table: whose power is in play and
+// what to do next. It sits above the hands, so it never covers a card.
+function renderPowerBar() {
+    let bar = document.getElementById('powerBar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'powerBar';
+        bar.setAttribute('role', 'status');
+        document.getElementById('screen-game')?.appendChild(bar);
+    }
+    const a = gameState.turnPhase === 'AWAIT_ABILITY' ? gameState.ability : null;
+    const cfg = a && ABILITY_CONFIG[a.type];
+    const mine = activePid() === localPlayerId;
+    const give = gameState.pendingGive;
+    let icon = '', text = '', tone = '';
+    if (inlineAsk) { icon = cfg?.icon || ''; text = inlineAsk.message; tone = 'is-mine'; }
+    else if (give && give.fromPid === localPlayerId) { text = `Pick one of your cards to give to ${gameState.players[give.toPid]?.name || 'them'}`; tone = 'is-mine'; }
+    else if (cfg && mine) { icon = cfg.icon; text = cfg.steps[(a.step || 1) - 1] || cfg.steps[0]; tone = 'is-mine'; }
+    else if (cfg) { icon = cfg.icon; text = `${gameState.players[activePid()]?.name || 'A player'} is using ${cfg.title.toLowerCase()}`; }
+    const key = `${icon}|${text}|${tone}`;
+    document.getElementById('table-root')?.classList.toggle('has-power', !!text);
+    if (bar._key === key) return;
+    bar._key = key;
+    bar.className = text ? `is-on ${tone}` : '';
+    bar.innerHTML = text ? `${icon ? `<b>${escapeHtml(icon)}</b>` : ''}<span>${escapeHtml(text)}</span>` : '';
 }
 
 // ==========================================
@@ -1765,7 +1797,7 @@ const ABILITY_CONFIG = {
     'k': {
         icon: 'K',
         title: 'Spy and swap',
-        verb: 'spy and swap',
+        verb: 'look at two',
         steps: [
             "Pick any card to peek at, yours or an opponent's.",
             "Pick a second card to peek at (not two of your own), then decide.",
@@ -1986,6 +2018,7 @@ document.getElementById("createRoomBtn").addEventListener("click", async () => {
     }
     if (!createdCode) { showToast("Couldn't find an unused room code. Try again.", 'error'); return; }
     roomCode = createdCode;
+    rememberRoom(roomCode);
     setupRoomSubscription(roomCode);
     registerPresence(roomCode, localPlayerId);
     startPresenceWatch(roomCode);
@@ -2007,19 +2040,21 @@ document.getElementById("joinRoomBtn").addEventListener("click", async () => {
             if (!snap.exists() || (snap.data().gameType && snap.data().gameType !== 'dutch')) throw new Error('no-room');
             const data = snap.data();
             const players = data.players || {};
+            if (players[localPlayerId]) return; // already seated: coming back after a refresh or a dropped connection
             if (data.status !== 'LOBBY') throw new Error('started');
-            if (Object.keys(players).length >= 6 && !players[localPlayerId]) throw new Error('full');
-            if (players[localPlayerId]) return;
+            if (Object.keys(players).length >= 6) throw new Error('full');
             tx.update(roomRef, {
                 [`players.${localPlayerId}`]: { name, ready: false, cards: [], score: 0, peeked: false, cardSkin: currentProfile?.equippedSkin || 'classic', avatarEmoji: currentProfile?.avatarEmoji || null, photoURL: currentProfile?.photoURL || null },
                 turnOrder: [...(data.turnOrder || []), localPlayerId], stateVersion: (data.stateVersion || 0) + 1
             });
         });
     } catch (err) {
+        forgetRoom();
         showToast(err.message === 'full' ? 'This room is full (max 6 players).' : err.message === 'started' ? 'This game has already started.' : 'No such room.', 'error');
         return;
     }
     roomCode = enteredCode;
+    rememberRoom(roomCode);
     setupRoomSubscription(roomCode);
     registerPresence(roomCode, localPlayerId);
     startPresenceWatch(roomCode);
@@ -2036,15 +2071,30 @@ document.getElementById("joinRoomBtn").addEventListener("click", async () => {
 // not just a graceful page unload, which is the part client-side-only code
 // (beforeunload, etc.) can't reliably cover.
 //
-// Each seated player writes a presence node at
-//   presence/{roomCode}/{playerId}
-// the moment they join a room, and registers onDisconnect() to delete that
-// same node when their connection drops. Every client also subscribes to
-// the full presence list for the room; if a player who's still listed in
-// the Firestore room doc has no matching presence node, someone calls the
-// existing applyKick()/lobbyKickPlayer() removal logic for them. This is
-// safe to fire from multiple clients at once — both are no-ops if the
-// player's already gone.
+// Each seated player writes a presence node at presence/{roomCode}/{playerId}
+// and asks the server to delete it when their connection drops. A dropped
+// connection is usually a blip (Wi-Fi hiccup, phone lock, Chromebook sleep), so:
+//   - the node is written again every time the connection comes back, and again
+//     if it ever goes missing while we are still sitting here;
+//   - a missing player is shown as "Reconnecting" and only loses their seat
+//     after being gone for a long stretch without a break.
+const AWAY_LIMIT_MS = { LOBBY: 60000, PLAYING: 120000, ROUND_END: 120000 };
+const CLOSED_LIMIT_MS = 25000;   // they closed the page (a refresh comes back well inside this)
+let ownPresence = null;          // { code, pid } while we hold a seat
+let ownPresenceUnsub = null;
+let rtdbConnected = true;
+let presentNow = null;           // latest presence list, or null before it loads
+let missingSince = {};           // pid -> when we first saw them missing
+let closedSeen = {};             // pid -> true when their page said it was closing
+let lastSweepAt = 0;
+
+function rememberRoom(code) {
+    try { sessionStorage.setItem('dutch_room', JSON.stringify({ code, pid: localPlayerId })); } catch (e) { }
+}
+function forgetRoom() {
+    try { sessionStorage.removeItem('dutch_room'); } catch (e) { }
+}
+
 let presenceUnsub = null;
 let presenceWatchTimer = null;
 
@@ -2067,61 +2117,122 @@ function stopRoomExpiryHeartbeat() {
     if (roomExpiryHeartbeat) { clearInterval(roomExpiryHeartbeat); roomExpiryHeartbeat = null; }
 }
 
+function writeOwnPresence() {
+    if (!ownPresence) return;
+    const presenceRef = ref(rtdb, `presence/${ownPresence.code}/${ownPresence.pid}`);
+    onDisconnect(presenceRef).remove().catch(() => {});
+    set(presenceRef, { joinedAt: rtdbServerTimestamp() }).catch(() => {});
+}
+
 function registerPresence(code, pid) {
-    const presenceRef = ref(rtdb, `presence/${code}/${pid}`);
-    set(presenceRef, { joinedAt: rtdbServerTimestamp() });
-    onDisconnect(presenceRef).remove();
+    stopOwnPresence();
+    ownPresence = { code, pid };
+    writeOwnPresence();
+    ownPresenceUnsub = onValue(ref(rtdb, '.info/connected'), (snap) => {
+        if (snap.val() === null) return;
+        const was = rtdbConnected;
+        rtdbConnected = snap.val() === true;
+        if (rtdbConnected) writeOwnPresence();
+        // While we were offline we knew nothing about the others: start their clocks again.
+        if (rtdbConnected !== was) { missingSince = {}; refreshAwaySeats(); }
+    });
     startRoomExpiryHeartbeat(code);
 }
 
+function stopOwnPresence() {
+    if (ownPresenceUnsub) { ownPresenceUnsub(); ownPresenceUnsub = null; }
+    ownPresence = null;
+}
+
 function clearPresence(code, pid) {
+    stopOwnPresence();
     if (!code || !pid) return;
     remove(ref(rtdb, `presence/${code}/${pid}`)).catch(() => {});
     stopRoomExpiryHeartbeat();
 }
 
-// Watches who's actually still connected to this room and removes anyone
-// from the live game who's dropped off. Only meaningfully acts once the
-// game has started or players are seated — harmless to run continuously.
+// Coming back to the tab, unlocking the phone or getting the network back.
+const wakePresence = () => { if (ownPresence && document.visibilityState !== 'hidden') { missingSince = {}; writeOwnPresence(); } };
+document.addEventListener('visibilitychange', wakePresence);
+window.addEventListener('online', wakePresence);
+
+// True when this player has been unreachable for a few seconds.
+function isAway(pid) {
+    return !!missingSince[pid] && pid !== localPlayerId && Date.now() - missingSince[pid] > 4000;
+}
+let awaySignature = '';
+function refreshAwaySeats() {
+    const sig = Object.keys(gameState.players || {}).filter(isAway).join();
+    if (sig === awaySignature) return;
+    awaySignature = sig;
+    if (gameState.status === 'PLAYING') renderGameBoard();
+}
+
+// Watches who is connected and, after a long wait, frees the seat of someone
+// who really has gone. Every client runs it; only one (the host if connected,
+// else the first connected id) acts.
 function startPresenceWatch(code) {
     stopPresenceWatch();
-    const presenceListRef = ref(rtdb, `presence/${code}`);
-    presenceUnsub = onValue(presenceListRef, (snap) => {
+    lastSweepAt = Date.now();
+    presenceUnsub = onValue(ref(rtdb, `presence/${code}`), (snap) => {
         if (roomCode !== code) return;
-        const present = snap.val() || {};
-        // Debounce slightly: RTDB presence can lag a beat behind a fresh
-        // join (the local onDisconnect registration happening just after
-        // this listener first fires), so don't act on the very first tick
-        // for players who joined moments ago — give it a couple seconds.
-        clearRoomTimeout(presenceWatchTimer);
-        presenceWatchTimer = setRoomTimeout(async () => {
-            if (!gameState.players || roomCode !== code) return;
-            const connectedIds = Object.keys(present).filter(pid => gameState.players[pid]).sort();
-            const elected = present[gameState.hostId] ? gameState.hostId : connectedIds[0];
-            if (elected !== localPlayerId) return;
-            const missingPid = Object.keys(gameState.players).find(pid => !present[pid] && pid !== localPlayerId);
-            if (!missingPid) return;
-            if (gameState.status === 'LOBBY') {
-                const newTurnOrder = (gameState.turnOrder || []).filter(pid => pid !== missingPid);
-                const lobbyUpdates = { [`players.${missingPid}`]: deleteField(), turnOrder: newTurnOrder };
-                if (gameState.hostId === missingPid && newTurnOrder.length > 0) lobbyUpdates.hostId = newTurnOrder[0];
-                await pushState(lobbyUpdates, { status: 'LOBBY', system: true, targetPid: missingPid });
-            } else if (gameState.status === 'PLAYING') {
-                await applyKick(missingPid).catch(() => {});
-            } else if (gameState.status === 'ROUND_END') {
-                const order = (gameState.turnOrder || []).filter(id => id !== missingPid);
-                const updates = { [`players.${missingPid}`]: deleteField(), turnOrder: order };
-                if (gameState.hostId === missingPid && order.length) updates.hostId = order[0];
-                await pushState(updates, { status: 'ROUND_END', system: true, targetPid: missingPid });
-            }
-            if (roomCode === code) setRoomTimeout(() => startPresenceWatch(code), 1200);
-        }, 3000);
+        presentNow = snap.val() || {};
+        // Our own entry vanished while we are still here (a late disconnect from
+        // an old connection, or a second tab closing): put it back.
+        if (ownPresence && (!presentNow[localPlayerId] || presentNow[localPlayerId].closed)) writeOwnPresence();
+        Object.entries(presentNow).forEach(([pid, info]) => {
+            if (info?.closed) closedSeen[pid] = true;
+            else { delete closedSeen[pid]; }
+        });
+        sweepPresence(code);
+    }, () => {});
+    presenceWatchTimer = setInterval(() => sweepPresence(code), 2000);
+}
+
+let sweepBusy = false;
+async function sweepPresence(code) {
+    if (roomCode !== code || !gameState.players || !presentNow) return;
+    const now = Date.now();
+    // This tab was asleep, so the time that passed says nothing about the others.
+    if (now - lastSweepAt > 90000) missingSince = {};
+    lastSweepAt = now;
+    if (!rtdbConnected) { missingSince = {}; refreshAwaySeats(); return; }
+    Object.keys(gameState.players).forEach(pid => {
+        if (presentNow[pid] && !presentNow[pid].closed) delete missingSince[pid];
+        else if (!missingSince[pid]) missingSince[pid] = now;
     });
+    Object.keys(missingSince).forEach(pid => { if (!gameState.players[pid]) delete missingSince[pid]; });
+    refreshAwaySeats();
+
+    const here = pid => presentNow[pid] && !presentNow[pid].closed;
+    const connectedIds = Object.keys(gameState.players).filter(here).sort();
+    const elected = here(gameState.hostId) ? gameState.hostId : connectedIds[0];
+    if (elected !== localPlayerId || sweepBusy) return;
+    const limit = pid => closedSeen[pid] ? CLOSED_LIMIT_MS : (AWAY_LIMIT_MS[gameState.status] || 120000);
+    const gone = Object.keys(gameState.players).find(pid => pid !== localPlayerId && missingSince[pid] && now - missingSince[pid] > limit(pid));
+    if (!gone) return;
+    sweepBusy = true;
+    try {
+        // Ask the server once more before taking the seat away.
+        const check = await rtdbGet(ref(rtdb, `presence/${code}/${gone}`)).catch(() => null);
+        if (!check || (check.exists() && !check.val()?.closed) || roomCode !== code || !gameState.players?.[gone]) return;
+        const name = gameState.players[gone]?.name || 'A player';
+        if (gameState.status === 'PLAYING') await applyKick(gone, `${name} lost connection and left the game.`);
+        else {
+            const order = (gameState.turnOrder || []).filter(id => id !== gone);
+            const updates = { [`players.${gone}`]: deleteField(), turnOrder: order };
+            if (gameState.hostId === gone && order.length) updates.hostId = order[0];
+            await pushState(updates, { status: gameState.status, system: true, targetPid: gone });
+        }
+        delete missingSince[gone]; delete closedSeen[gone];
+    } catch (err) { console.warn('Could not free an empty seat:', err); }
+    finally { sweepBusy = false; }
 }
 
 function stopPresenceWatch() {
     if (presenceUnsub) { presenceUnsub(); presenceUnsub = null; }
-    clearRoomTimeout(presenceWatchTimer);
+    if (presenceWatchTimer) { clearInterval(presenceWatchTimer); presenceWatchTimer = null; }
+    presentNow = null; missingSince = {}; closedSeen = {}; awaySignature = '';
 }
 
 // Best-effort fast path on top of onDisconnect: clear our own presence node
@@ -2140,18 +2251,26 @@ if (backHomeLink) {
     });
 }
 window.addEventListener('pagehide', () => {
-    if (roomCode && localPlayerId) clearPresence(roomCode, localPlayerId);
+    if (roomCode && localPlayerId) {
+        stopOwnPresence();
+        // "Closed" frees the seat sooner than a lost connection does; a refresh is back before that.
+        set(ref(rtdb, `presence/${roomCode}/${localPlayerId}`), { closed: true }).catch(() => {});
+        stopRoomExpiryHeartbeat();
+    }
     if (roomCode) postGameMessage('left');
     detachRoomListeners();
 });
+// The browser brought this page back from its memory: start clean and rejoin.
+window.addEventListener('pageshow', (event) => { if (event.persisted && roomCode) location.reload(); });
 
 
 async function leaveCurrentRoom() {
     if (!roomCode) return;
     const oldCode = roomCode;
+    forgetRoom();
     let leaveResult = null;
     try {
-        if (gameState.status === 'PLAYING' && gameState.players?.[localPlayerId]) leaveResult = await applyKick(localPlayerId);
+        if (gameState.status === 'PLAYING' && gameState.players?.[localPlayerId]) leaveResult = await applyKick(localPlayerId, '');
         else {
             const roomRef = doc(db, 'rooms', oldCode);
             const expectedRound = gameState.roundNumber;
@@ -2188,6 +2307,7 @@ function setupRoomSubscription(code) {
     roomUnsub = onSnapshot(doc(db, "rooms", code), (docSnap) => {
         if (roomCode !== code) return;
         if (!docSnap.exists()) {
+            clearPresence(code, localPlayerId); forgetRoom();
             detachRoomListeners(); roomCode = ''; gameState = {}; revealed = {}; initialPeekIdxsRemaining = []; postGameMessage('left'); onChatRoomLeft();
             lobbyScreen.classList.add('hidden'); gameScreen.classList.add('hidden'); roundEndScreen.classList.add('hidden');
             if (isEmbedded && !currentUser) document.getElementById('embeddedSignInPrompt')?.classList.remove('hidden'); else landingScreen.classList.remove('hidden');
@@ -2211,13 +2331,18 @@ function setupRoomSubscription(code) {
             gameScreen.classList.add("hidden");
             roundEndScreen.classList.add("hidden");
             landingScreen.classList.remove("hidden");
-            showToast("You were removed from the lobby by the host.", 'warning', 5000);
+            showToast(newState.status === 'LOBBY' ? 'You were removed from this table.' : 'You are no longer in this game. Your seat was freed.', 'warning', 6000);
             return;
         }
 
         gameState = newState;
         notifyParentRoomState();
         renderState();
+    }, (err) => {
+        // The live connection to the table failed: pick it up again rather than freeze.
+        console.warn('Table connection lost, retrying:', err);
+        roomUnsub = null;
+        setTimeout(() => { if (roomCode === code && !roomUnsub) setupRoomSubscription(code); }, 3000);
     });
     // Start the party chat for this room
     onChatRoomJoined(code);
@@ -2252,12 +2377,28 @@ function applyPatch(state, patch) {
     return next;
 }
 
+// Waits for the save in progress to finish. False if it failed or took too long.
+async function waitForRoomIdle(maxMs = 6000) {
+    const fails = pushFails, code = roomCode, until = Date.now() + maxMs;
+    while (roomActionBusy && Date.now() < until) await new Promise(r => setTimeout(r, 25));
+    return !roomActionBusy && pushFails === fails && roomCode === code && !!code;
+}
+
 async function pushState(partial, options = {}) {
     const code = roomCode;
+    if (!code) return false;
+    if (roomActionBusy) {
+        // Mid-game, a quick second tap waits for the first one instead of being lost.
+        if (gameState.status !== 'PLAYING' || pushQueued) return false;
+        pushQueued = true;
+        let ready = false;
+        try { ready = await waitForRoomIdle(); } finally { pushQueued = false; }
+        if (!ready || roomCode !== code) return false;
+    }
     const expectedVersion = gameState.stateVersion ?? 0;
-    if (!code || roomActionBusy) return false;
+    const lockButtons = gameState.status !== 'PLAYING';
     roomActionBusy = true;
-    setRoomActionButtonsDisabled(true);
+    if (lockButtons) setRoomActionButtonsDisabled(true);
     // Moves show on screen straight away instead of after the server round trips;
     // the room listener then replaces this with the confirmed state, or we roll back.
     const before = gameState;
@@ -2312,6 +2453,11 @@ async function pushState(partial, options = {}) {
             // a move, so it neither needs nor bumps the version.
             const committed = { ...partial };
             if (partial.lastEvent?.id) committed.lastAction = lastActionFor(partial.lastEvent);
+            if (current.status === 'PLAYING' && !options.targetPid) {
+                if (partial.drawnCard && !current.drawnCard) Object.assign(committed, countStat(current, localPlayerId, 'turns'));
+                // A power counts once it is finished; a power with nothing to use it on is skipped.
+                if (current.ability && partial.ability === null && !/skipped/.test(partial.lastEvent?.message || '')) Object.assign(committed, countStat(current, localPlayerId, 'powers'));
+            }
             const oldDiscardIds = new Set((current.discard || []).map(card => card?.id));
             const addedDiscardCard = Array.isArray(partial.discard) && partial.discard.some(card => card?.id && !oldDiscardIds.has(card.id));
             if (addedDiscardCard && !Object.prototype.hasOwnProperty.call(partial, 'discardSnapped')) committed.discardSnapped = false;
@@ -2321,13 +2467,14 @@ async function pushState(partial, options = {}) {
         if (!options.anyVersion && (gameState.stateVersion ?? 0) <= expectedVersion) gameState.stateVersion = expectedVersion + 1;
         return true;
     } catch (err) {
+        pushFails++;
         // Undo the early display unless a newer confirmed state has already arrived.
         if (shownEarly && (gameState.stateVersion ?? 0) === expectedVersion) { gameState = before; renderState(); }
         showToast('That action is no longer available. Please try again.', 'info', 2500);
         return false;
     } finally {
         roomActionBusy = false;
-        setRoomActionButtonsDisabled(false);
+        if (lockButtons) setRoomActionButtonsDisabled(false);
     }
 }
 
@@ -2490,52 +2637,70 @@ document.addEventListener('DOMContentLoaded', () => {
 // today, then animate a cloned "ghost" element from the old coordinates to
 // the destination element's real (post-rebuild) coordinates. This is
 // purely a presentation layer — it never touches game state.
-const CARD_MOVE_MS = 420; // flight time for the ghost card, separate from NOTIFY_MS (4500ms toast duration)
+const CARD_MOVE_MS = 360; // flight time for the ghost card, separate from NOTIFY_MS
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Resolves a move endpoint reference to its current DOM element.
-// 'hand' slots are identified by the stable data-pid/data-cidx attributes
-// every card already renders with; 'discard'/'deck' are the two fixed,
-// never-rebuilt pile elements.
-function resolveMoveEl(ref) {
+// Resolves a move endpoint to the element it is on screen right now.
+function resolveMoveEl(ref, evt = null) {
     if (!ref) return null;
-    if (ref.type === 'hand') return document.querySelector(`[data-pid="${ref.pid}"][data-cidx="${ref.idx}"]`);
+    const holding = document.getElementById('drawnCardArea')?.classList.contains('visible');
+    if (ref.type === 'hand') {
+        const el = document.querySelector(`.game-card[data-pid="${CSS.escape(ref.pid)}"][data-cidx="${Number(ref.idx)}"]`);
+        bringCardIntoView(el);
+        return el;
+    }
     if (ref.type === 'discard') return document.getElementById('discardPile');
     if (ref.type === 'deck') return document.getElementById('drawDeck');
-    if (ref.type === 'drawn') return document.getElementById('drawnCardArea');
+    // Only the player who drew sees the card itself; for everyone else it goes to that player's seat.
+    if (ref.type === 'drawn') return holding ? document.getElementById('drawnCardDisplay')
+        : document.querySelector(`[data-seat="${CSS.escape(evt?.actorId || '')}"] .player-meta`);
     return null;
 }
 
-// Flies a cloned "ghost" card from fromRect to toEl's current position.
-// The ghost is always a plain card-back-styled block — it never shows a
-// rank or suit, since a card mid-flight must not leak hidden information
-// to opponents who aren't allowed to see it.
-function animateCardMove(fromRect, toEl) {
-    if (!fromRect || !toEl) return; // capture failed or destination missing — fall through silently, no crash
-    const toRect = toEl.getBoundingClientRect();
-    if (toRect.width === 0) return; // destination not visible/rendered — skip
+// Where a card is and which way it lies. Uses the layout size, so a card that
+// is mid-flip still reports its real shape.
+function cardGeometry(el) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    let w = el.offsetWidth, h = el.offsetHeight;
+    if (!w || !h) return null;
+    const turned = w > h * 1.05;
+    if (turned) [w, h] = [h, w];
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w, h, rot: turned ? 90 : 0,
+        skin: [...el.classList].find(c => c.startsWith('skin-')) || '' };
+}
 
+// Flies one card from a spot to an element. It travels face down unless `face`
+// is given (only for cards everyone can see, i.e. landing on the discard pile).
+// The real card stays hidden until the flying one lands, so there is never a double.
+function animateCardMove(from, toEl, { face = null, toSeat = false } = {}) {
+    if (!from || !toEl || reducedMotion() || document.hidden) return;
+    const to = cardGeometry(toEl);
+    if (!to) return;
     const ghost = document.createElement('div');
     ghost.className = 'card-move-ghost';
-    ghost.style.position = 'fixed';
-    ghost.style.left = fromRect.left + 'px';
-    ghost.style.top = fromRect.top + 'px';
-    ghost.style.width = fromRect.width + 'px';
-    ghost.style.height = fromRect.height + 'px';
-    ghost.style.zIndex = '999';
-    ghost.style.pointerEvents = 'none';
+    ghost.style.cssText = `left:${from.cx - from.w / 2}px;top:${from.cy - from.h / 2}px;width:${from.w}px;height:${from.h}px;--cw:${from.w}px`;
+    ghost.innerHTML = `<div class="ghost-side card-back ${from.skin}"></div>${face ? `<div class="ghost-side is-face">${renderFaceCard(face)}</div>` : ''}`;
     document.body.appendChild(ghost);
 
-    const dx = toRect.left - fromRect.left, dy = toRect.top - fromRect.top;
-    const sc = toRect.width / fromRect.width;
-    const lift = Math.min(70, 24 + Math.hypot(dx, dy) * .12); // arc height grows with distance
-    const spin = dx === 0 ? 0 : Math.sign(dx) * 8;
-    ghost.animate([
-        { transform: 'translate(0,0) rotate(0) scale(1)', boxShadow: '0 2px 4px rgba(0,0,0,.3)' },
-        { transform: `translate(${dx * .5}px,${dy * .5 - lift}px) rotate(${spin}deg) scale(${(1 + sc) / 2 * 1.08})`, boxShadow: '0 18px 28px rgba(0,0,0,.45)', offset: .5 },
-        { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${sc})`, boxShadow: '0 2px 4px rgba(0,0,0,.3)' }
-    ], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : CARD_MOVE_MS, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' });
-    toEl.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: .5 }, { transform: 'scale(1)' }], { duration: 220, delay: CARD_MOVE_MS - 20, easing: 'ease-out' });
-    setRoomTimeout(() => ghost.remove(), CARD_MOVE_MS + 50);
+    const dx = to.cx - from.cx, dy = to.cy - from.cy;
+    const sc = toSeat ? .45 : to.w / from.w;
+    const lift = Math.min(60, 18 + Math.hypot(dx, dy) * .1);
+    const r0 = from.rot, r1 = toSeat ? 0 : to.rot;
+    if (!toSeat) toEl.style.opacity = '0';
+    const flight = ghost.animate([
+        { transform: `translate3d(0,0,0) rotate(${r0}deg) scale(1)`, opacity: 1 },
+        { transform: `translate3d(${dx * .5}px,${dy * .5 - lift}px,0) rotate(${(r0 + r1) / 2}deg) scale(${(1 + sc) / 2 * 1.08})`, opacity: 1, offset: .5 },
+        { transform: `translate3d(${dx}px,${dy}px,0) rotate(${r1}deg) scale(${sc})`, opacity: toSeat ? 0 : 1 }
+    ], { duration: CARD_MOVE_MS, easing: 'cubic-bezier(.4,.1,.25,1)', fill: 'forwards' });
+    if (face) ghost.querySelectorAll('.ghost-side').forEach((side, i) => side.animate(
+        i ? [{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(-90deg)', offset: .5 }, { transform: 'rotateY(0)' }]
+          : [{ transform: 'rotateY(0)' }, { transform: 'rotateY(90deg)', offset: .5 }, { transform: 'rotateY(90deg)' }],
+        { duration: CARD_MOVE_MS, fill: 'forwards' }));
+    let landed = false;
+    const land = () => { if (landed) return; landed = true; ghost.remove(); if (!toSeat) toEl.style.opacity = ''; };
+    flight.finished.then(land, land);
+    setTimeout(land, CARD_MOVE_MS + 250); // safety net if the tab is throttled
 }
 
 // Reads gameState.lastEvent and, if it's a new event carrying moves, captures
@@ -2551,10 +2716,12 @@ function maybeCaptureMoveAnimSources() {
     lastMoveAnimEventId = evt.id; // safe to overwrite immediately — each event is keyed by its own unique id,
                                    // so overlapping fast actions just start independent capture/play cycles
     if (!evt.moves || !evt.moves.length) return null;
-    return evt.moves.map(m => ({
-        toRef: m.to,
-        fromRect: resolveMoveEl(m.from)?.getBoundingClientRect() || null
-    }));
+    // The actor's own drawn card leaves from where they can see it, not from the pile.
+    const holding = document.getElementById('drawnCardArea')?.classList.contains('visible');
+    return evt.moves.map(m => {
+        const fromDrawn = holding && evt.actorId === localPlayerId && (m.from?.type === 'deck' || m.from?.type === 'discard');
+        return { evt, toRef: m.to, from: cardGeometry(fromDrawn ? document.getElementById('drawnCardDisplay') : resolveMoveEl(m.from, evt)) };
+    });
 }
 
 
@@ -2587,16 +2754,15 @@ function renderState() {
     if (tbRoom) tbRoom.textContent = roomCode ? `Table ${roomCode}` : '';
     if (roomCode) renderChatMembers(chatPresenceMap);
     landingScreen.classList.add("hidden");
-    lobbyScreen.classList.add("hidden");
-    gameScreen.classList.add("hidden");
-    roundEndScreen.classList.add("hidden");
+    lobbyScreen.classList.toggle("hidden", gameState.status !== "LOBBY");
+    gameScreen.classList.toggle("hidden", gameState.status !== "PLAYING");
+    roundEndScreen.classList.toggle("hidden", gameState.status !== "ROUND_END");
+    if (gameState.status !== 'PLAYING') { clearSeats(); if (inlineAsk) inlineAsk.resolve(null); }
 
     if (gameState.status === "LOBBY") {
-        lobbyScreen.classList.remove("hidden");
         closeVoteKickModal();
         renderLobby();
     } else if (gameState.status === "PLAYING") {
-        gameScreen.classList.remove("hidden");
         const key = `${roomCode}-${gameState.roundNumber}`;
         if (roundSeenKey !== key) {
             roundSeenKey = key;
@@ -2608,6 +2774,7 @@ function renderState() {
             initialPeekIdxsRemaining = gameState.openingPeekDone?.[localPlayerId] === gameState.roundNumber ? [] : requiredPeekIdxs.filter(i => !peekedIndices.includes(i));
             revealed = {};
             highlightMap = {};
+            clearSeats();
             lastAbilityType = null;
             lastShownEventId = gameState.lastEvent?.id || null;
             lastHighlightEventId = gameState.lastEvent?.id || null;
@@ -2625,12 +2792,15 @@ function renderState() {
         // This ordering (capture before rebuild, play after) is the trick
         // that makes animating across a full-DOM-rebuild pattern work at all.
         if (pendingMoveAnims) {
-            pendingMoveAnims.forEach(({ toRef, fromRect }) => {
-                animateCardMove(fromRect, resolveMoveEl(toRef));
+            pendingMoveAnims.forEach(({ evt, toRef, from }) => {
+                const toEl = resolveMoveEl(toRef, evt);
+                animateCardMove(from, toEl, {
+                    face: toRef?.type === 'discard' ? gameState.discard?.at(-1) : null,
+                    toSeat: toEl?.classList.contains('player-meta')
+                });
             });
         }
     } else if (gameState.status === "ROUND_END") {
-        roundEndScreen.classList.remove("hidden");
         closeVoteKickModal();
         renderRoundEnd();
         // Each signed-in client records its OWN result for this finished round.
@@ -2739,6 +2909,21 @@ document.getElementById("readyBtn").addEventListener("click", async () => {
 // ==========================================
 // Dealing / starting a round
 // ==========================================
+const handTotal = cards => (cards || []).reduce((sum, c) => sum + (c?.score || 0), 0);
+
+// End-of-round fields shared by every way a round can finish. `players` must be scored already.
+function roundEndFields(players, tableWins) {
+    const low = Math.min(...Object.values(players).map(p => p.score || 0));
+    const wins = { ...(tableWins || {}) };
+    Object.entries(players).forEach(([pid, p]) => { if ((p.score || 0) === low) wins[pid] = (wins[pid] || 0) + 1; });
+    return { tableWins: wins, roundEndedAt: Date.now() + serverClockOffsetMs };
+}
+
+// Adds one to a count on the end screen, e.g. { 'roundStats.me.snaps': 3 }.
+function countStat(room, pid, stat) {
+    return { [`roundStats.${pid}.${stat}`]: (room.roundStats?.[pid]?.[stat] || 0) + 1 };
+}
+
 async function dealNewRound() {
     let freshDeck = createDeck();
     let updatedPlayers = { ...gameState.players };
@@ -2760,12 +2945,17 @@ async function dealNewRound() {
     const turnOrder = isFreshGame ? shuffleArray(Object.keys(updatedPlayers)) : gameState.turnOrder;
     // Seats stay put between rounds, but who opens each round is random.
     const firstIdx = shuffleArray(turnOrder.map((_, i) => i))[0] || 0;
+    // Numbers for the end screen: what each player was dealt, then counts that go up as they play.
+    const roundStats = Object.fromEntries(Object.entries(updatedPlayers).map(([pid, p]) =>
+        [pid, { dealt: handTotal(p.cards), turns: 0, powers: 0, snaps: 0, misses: 0 }]));
 
     await pushState({
         status: "PLAYING", deck: freshDeck, discard: [], discardSnapped: false, lastChanceStartedAt: null, lastChanceEndsAt: null, lastChanceClientNow: null,
         players: updatedPlayers, roundNumber: (gameState.roundNumber || 0) + 1,
         turnOrder, currentTurnIdx: firstIdx, turnPhase: 'AWAIT_DRAW', drawnCard: null,
-        ability: null, dutchCalledBy: null, finalTurnsLeft: null, pendingGive: null
+        ability: null, dutchCalledBy: null, finalTurnsLeft: null, pendingGive: null,
+        roundStats, roundStartedAt: Date.now() + serverClockOffsetMs, roundEndedAt: null,
+        ...(isFreshGame ? { tableWins: {} } : {})
     }, { host: true, status: isFreshGame ? 'LOBBY' : 'ROUND_END' });
 }
 
@@ -2857,10 +3047,15 @@ function renderGameBoard() {
     const discPile = document.getElementById("discardPile");
     if (gameState.discard && gameState.discard.length > 0) {
         const topCard = gameState.discard[gameState.discard.length - 1];
-        discPile.className = `stack-top playing-card ${topCard.isJoker ? 'is-joker' : ''}`;
-        discPile.setAttribute('aria-label', `Discard pile, ${cardLabel(topCard)} on top`);
-        discPile.innerHTML = faceCardInner(topCard) + (gameState.discardSnapped ? '<span class="snapped-marker">Snapped</span>' : '');
-    } else {
+        const discKey = `${topCard.id}|${cardLabel(topCard)}|${!!gameState.discardSnapped}`;
+        if (discPile._key !== discKey) {
+            discPile._key = discKey;
+            discPile.className = `stack-top playing-card ${topCard.isJoker ? 'is-joker' : ''}`;
+            discPile.setAttribute('aria-label', `Discard pile, ${cardLabel(topCard)} on top`);
+            discPile.innerHTML = faceCardInner(topCard) + (gameState.discardSnapped ? '<span class="snapped-marker">Snapped</span>' : '');
+        }
+    } else if (discPile._key !== 'empty') {
+        discPile._key = 'empty';
         discPile.className = 'stack-top is-empty';
         discPile.innerHTML = 'Empty';
     }
@@ -2877,7 +3072,8 @@ function renderGameBoard() {
         const hasAbility = !!abilityType && gameState.drawnCard.source === 'deck';
 
         drawnCardArea.classList.add('visible');
-        document.getElementById('drawnCardDisplay').innerHTML = renderFaceCard(c, 'drawn-card-display');
+        const drawnEl = document.getElementById('drawnCardDisplay');
+        if (drawnEl._key !== c.id) { drawnEl._key = c.id; drawnEl.innerHTML = renderFaceCard(c, 'drawn-card-display'); }
 
         if (hasAbility) {
             discardDrawnBtn.classList.remove('hidden');
@@ -2895,6 +3091,7 @@ function renderGameBoard() {
 
     } else {
         drawnCardArea.classList.remove('visible');
+        document.getElementById('drawnCardDisplay')._key = null;
         discardDrawnBtn.classList.add('hidden');
         discardDrawnNABtn.classList.add('hidden');
     }
@@ -2927,26 +3124,13 @@ function renderGameBoard() {
         const a = gameState.ability;
         showAbilityPanel(a.type, a.step || 1);
 
-        // Flash ability announcement if just activated
-        const abilityKey = `${a.type}-${gameState.roundNumber}`;
-        if (lastAbilityType !== abilityKey) {
-            lastAbilityType = abilityKey;
-            const cfg = ABILITY_CONFIG[a.type];
-            if (cfg) flashAbility(cfg.icon, cfg.title, cfg.steps[0], a.type);
-        }
-    } else if (activeAbility) {
-        // Not my turn, but someone else is resolving an ability — let me know without revealing card values.
-        hideAbilityPanel();
-        const actingName = gameState.players[activeTurnPlayerId]?.name || 'A player';
-        const abilityKey = `${gameState.ability.type}-${gameState.roundNumber}-opp`;
-        if (lastAbilityType !== abilityKey) {
-            lastAbilityType = abilityKey;
-            const cfg = ABILITY_CONFIG[gameState.ability.type];
-            if (cfg) flashAbility(cfg.icon, `${actingName}: ${cfg.title.toLowerCase()}`, 'Hold on while they use their power.', gameState.ability.type);
-        }
     } else {
         hideAbilityPanel();
     }
+
+    // Power in play and questions: along the table edge and beside the piles, never over cards.
+    renderInlineAsk();
+    renderPowerBar();
 
     // Instruction text
     const topCard = gameState.discard?.[gameState.discard.length - 1];
@@ -2977,7 +3161,7 @@ function renderGameBoard() {
     // clockwise, so from your chair the next player sits to your left, the
     // order runs up the left, across the top, down the right and back to you.
     const SEATS = ['tl', 'tc', 'tr', 'l', 'r', 'bl', 'bc', 'br'];
-    SEATS.forEach(k => { const el = document.getElementById(`seat-${k}`); if (el) el.innerHTML = ''; });
+    const seated = {}; // seat -> element; only seats that changed are touched
     const seatOrder = (gameState.turnOrder && gameState.turnOrder.length)
         ? gameState.turnOrder
         : Object.keys(gameState.players);
@@ -2998,15 +3182,27 @@ function renderGameBoard() {
     if (tableRootEl) tableRootEl.dataset.players = String(Math.min(6, Math.max(2, total)));
     opponents.forEach((pid, i) => {
         const pos = layout[i + 1] || 'tc';
-        const slot = document.getElementById(`seat-${pos}`);
         const zone = pos === 'l' || pos === 'r' ? `side-${pos}` : (pos.startsWith('t') ? 'top' : 'bottom');
-        slot?.appendChild(createPlayerBoardElement(gameState.players[pid], pid, false, topCard, canSnap, zone));
+        seated[pos] = updateSeat(gameState.players[pid], pid, false, zone, pos.endsWith('c') ? 5 : 3);
     });
 
     const heroObj = gameState.players[localPlayerId];
     if (heroObj) {
-        document.getElementById(`seat-${layout[0]}`)?.appendChild(createPlayerBoardElement(heroObj, localPlayerId, true, topCard, canSnap, 'hero'));
+        seated[layout[0]] = updateSeat(heroObj, localPlayerId, true, 'hero', layout[0] === 'bc' ? 5 : 3);
     }
+    // How wide the longest corner hand and your own hand are, for the table's sizing.
+    const colsAt = k => Math.max(2, Number(seated[k]?.style.getPropertyValue('--vis')) || 2);
+    if (tableRootEl) {
+        const c = Math.max(...['tl', 'tr', 'bl', 'br'].map(colsAt)), hc = colsAt(layout[0]);
+        if (tableRootEl._fit !== `${c}/${hc}`) { tableRootEl._fit = `${c}/${hc}`; tableRootEl.style.setProperty('--c', c); tableRootEl.style.setProperty('--hc', hc); }
+    }
+    SEATS.forEach(k => {
+        const slot = document.getElementById(`seat-${k}`);
+        if (!slot) return;
+        const want = seated[k] || null;
+        if (slot.firstElementChild === want && slot.childNodes.length === (want ? 1 : 0)) return;
+        if (want) slot.replaceChildren(want); else slot.replaceChildren();
+    });
 }
 
 function abilityInstructionText() {
@@ -3021,6 +3217,9 @@ function isRevealed(pid, idx) {
     const r = revealed[`${pid}-${idx}`];
     if (!r) return null;
     if (Date.now() > r.until) return null;
+    // The card in that slot has been swapped or snapped since we looked.
+    const now = gameState.players?.[pid]?.cards?.[idx];
+    if (r.card?.id && now?.id !== r.card.id) return null;
     return r.card;
 }
 
@@ -3030,41 +3229,183 @@ function reveal(pid, idx, card, ms = NOTIFY_MS) {
     setRoomTimeout(() => { renderGameBoard(); }, ms + 50);
 }
 
-// A player's card grid is fully rebuilt from scratch (root.innerHTML = ...)
-// on every re-render — which happens on almost every game event, not just
-// this player's own actions. That used to reset anyone's hand-scroll
-// position back to the top constantly, since the scrollable wrapper div is
-// a brand-new DOM node each time and starts at scrollTop 0. This map
-// remembers the last scroll position per player (kept fresh by a 'scroll'
-// listener on whichever wrapper currently exists) so it can be restored
-// onto the freshly-built wrapper immediately after each rebuild.
-const savedScrollTops = {};
+// ---------- Seats ----------
+// Every seat and card keeps its own element for the whole round and is changed
+// in place. Rebuilding them on each update used to cut flips short, restart
+// glows, and swallow taps that started on a card that no longer existed.
+const seatEls = new Map();
+function clearSeats() { seatEls.forEach(el => el.remove()); seatEls.clear(); }
 
-function createPlayerBoardElement(player, pid, isHero, topCard, canSnap, zone = 'top') {
-    const root = document.createElement("div");
+function seatElement(pid) {
+    let root = seatEls.get(pid);
+    if (root) return root;
+    root = document.createElement('div');
+    root.dataset.seat = pid;
+    root.innerHTML = '<div class="player-meta"></div><div class="hand-grid"></div>';
+    const cardFrom = e => { const el = e.target.closest('.game-card'); return el && root.contains(el) ? el : null; };
+    const idxOf = el => Number(el.dataset.cidx);
+    root.addEventListener('pointerdown', (event) => {
+        const el = cardFrom(event);
+        suppressClickKey = null;
+        if (!el || event.button > 0) return;
+        const idx = idxOf(el);
+        const card = gameState.players[pid]?.cards?.[idx];
+        // Only cards you are allowed to look at right now: the next opening-peek
+        // card, your own card for a 7/8, an opponent's card for a 9/10.
+        const abilityPeek = activePid() === localPlayerId && gameState.turnPhase === 'AWAIT_ABILITY' && !gameState.pendingGive &&
+            ((gameState.ability?.type === '78' && pid === localPlayerId) || (gameState.ability?.type === '910' && pid !== localPlayerId));
+        const openingPeek = pid === localPlayerId && initialPeekIdxsRemaining[0] === idx && !gameState.pendingGive;
+        if (!card || !(abilityPeek || openingPeek)) return;
+        const key = `${pid}-${idx}`;
+        heldPeekKey = key; suppressClickKey = key; heldPeekVisible = true;
+        handleCardInteraction(pid, idx); // shows the card at once, saves in the background
+        if (revealed[key]) { revealed[key] = { ...revealed[key], until: Date.now() + 8000, held: true }; renderGameBoard(); }
+    });
+    root.addEventListener('click', (event) => {
+        const el = cardFrom(event);
+        if (!el) return;
+        const key = `${pid}-${idxOf(el)}`;
+        if (suppressClickKey === key) { suppressClickKey = null; return; }
+        handleCardInteraction(pid, idxOf(el));
+    });
+    root.addEventListener('keydown', (event) => {
+        const el = cardFrom(event);
+        if (el && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); handleCardInteraction(pid, idxOf(el)); }
+    });
+    // A long press peeks; it must not open the browser's own menu.
+    root.addEventListener('contextmenu', (event) => { if (cardFrom(event)) event.preventDefault(); });
+    seatEls.set(pid, root);
+    const grid = root.querySelector('.hand-grid');
+    grid.addEventListener('scroll', () => updateHandNav(root), { passive: true });
+    grid.addEventListener('wheel', (event) => {
+        if (!root.classList.contains('scrolls') || root.classList.contains('seat-side') || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+        event.preventDefault();
+        grid.scrollBy({ left: Math.sign(event.deltaY) * grid.clientWidth * .5, behavior: 'smooth' });
+    }, { passive: false });
+    root.addEventListener('click', (event) => {
+        const more = event.target.closest('.hand-more');
+        if (!more) return;
+        const by = Number(more.dataset.dir), opts = { behavior: reducedMotion() ? 'instant' : 'smooth' };
+        if (root.classList.contains('seat-side')) grid.scrollBy({ top: by * (grid.clientHeight - 28), ...opts });
+        else grid.scrollBy({ left: by * (grid.clientWidth - 28), ...opts });
+    });
+    return root;
+}
+
+// The arrows by a player's name: how many of their cards are scrolled out of sight each way.
+function updateHandNav(root) {
+    const grid = root.querySelector('.hand-grid');
+    let before = 0, after = 0;
+    if (root.classList.contains('scrolls')) {
+        const side = root.classList.contains('seat-side');
+        const start = side ? grid.scrollTop : grid.scrollLeft, size = side ? grid.clientHeight : grid.clientWidth;
+        [...grid.children].forEach(el => {
+            const mid = side ? el.offsetTop + el.offsetHeight / 2 : el.offsetLeft + el.offsetWidth / 2;
+            if (mid < start) before++; else if (mid > start + size) after++;
+        });
+    }
+    root.querySelectorAll('.hand-more').forEach(btn => {
+        const n = btn.dataset.dir === '1' ? after : before;
+        btn.hidden = !n;
+        btn.querySelector('b').textContent = n;
+        btn.setAttribute('aria-label', `Show ${n} more card${n === 1 ? '' : 's'}`);
+    });
+}
+
+// Scrolls a hand so this card can be seen (a card that is about to move or light up).
+function bringCardIntoView(el) {
+    const root = el?.closest?.('.scrolls');
+    if (!root) return;
+    const grid = el.parentElement, pad = 14;
+    if (root.classList.contains('seat-side')) {
+        if (el.offsetTop < grid.scrollTop) grid.scrollTo({ top: el.offsetTop - pad, behavior: 'instant' });
+        else if (el.offsetTop + el.offsetHeight > grid.scrollTop + grid.clientHeight) grid.scrollTo({ top: el.offsetTop + el.offsetHeight + pad - grid.clientHeight, behavior: 'instant' });
+    } else if (el.offsetLeft < grid.scrollLeft) grid.scrollTo({ left: el.offsetLeft - pad, behavior: 'instant' });
+    else if (el.offsetLeft + el.offsetWidth > grid.scrollLeft + grid.clientWidth) grid.scrollTo({ left: el.offsetLeft + el.offsetWidth + pad - grid.clientWidth, behavior: 'instant' });
+}
+
+// Shows `want` on a card element. A change between face down and face up turns
+// the card over; everything else just swaps classes.
+function paintCard(el, want) {
+    el._want = want;
+    if (el._flipping) return; // the turn in progress picks the latest up at its midpoint
+    const show = () => {
+        const w = el._want;
+        if (el._shown !== w.key) { el._shown = w.key; el.innerHTML = w.inner; }
+        const cls = `game-card ${w.base} ${w.extra}`.replace(/\s+/g, ' ').trim();
+        if (el._cls !== cls) { el._cls = cls; el.className = cls; }
+    };
+    const was = el._shown;
+    const flips = was && was !== want.key && was !== 'empty' && want.key !== 'empty' && was[0] !== want.key[0];
+    if (!flips || reducedMotion() || document.hidden || !el.isConnected) { show(); return; }
+    el._flipping = true;
+    const done = () => { el._flipping = false; paintCard(el, el._want); };
+    const out = el.animate([
+        { transform: 'perspective(800px) rotateY(0) scale(1)' },
+        { transform: 'perspective(800px) rotateY(90deg) scale(1.06)' }
+    ], { duration: 130, easing: 'ease-in', fill: 'forwards' });
+    out.finished.catch(() => {}).then(() => {
+        show();
+        const back = el.animate([
+            { transform: 'perspective(800px) rotateY(-90deg) scale(1.06)' },
+            { transform: 'perspective(800px) rotateY(0) scale(1)' }
+        ], { duration: 170, easing: 'cubic-bezier(.2,.7,.3,1)' });
+        out.cancel();
+        back.finished.then(done, done);
+    });
+}
+
+function updateSeat(player, pid, isHero, zone = 'top', vis = 3) {
+    const root = seatElement(pid);
     const isMyTurn = activePid() === localPlayerId;
     const isPendingGiveFrom = gameState.pendingGive?.fromPid === localPlayerId;
     const isPendingGiveTo = gameState.pendingGive?.toPid === pid;
     const isAbilityPhase = isMyTurn && gameState.turnPhase === 'AWAIT_ABILITY' && gameState.ability;
     const isActiveTurn = activePid() === pid;
     const isSide = zone.startsWith('side');
+    const away = isAway(pid);
+    const count = player.cards.length;
 
-    root.className = isHero ? "hero-zone" : "opp-zone";
-    root.style.setProperty('--deal-seat-delay', `${Math.max(0, (gameState.turnOrder || []).indexOf(pid)) * 150}ms`);
-    if (gameState.discardSnapped) root.classList.add('snap-locked');
-    if (isActiveTurn) root.classList.add("active-turn");
-    if (isSide) root.classList.add("seat-side", zone === 'side-r' ? 'seat-r' : 'seat-l');
-    if (zone === 'bottom') root.classList.add('seat-bottom');
+    const rootCls = [isHero ? 'hero-zone' : 'opp-zone',
+        gameState.discardSnapped && 'snap-locked', isActiveTurn && 'active-turn', away && 'is-away',
+        isSide && `seat-side ${zone === 'side-r' ? 'seat-r' : 'seat-l'}`, zone === 'bottom' && 'seat-bottom',
+        count > 4 && 'many', Math.ceil(count / 2) > vis && 'scrolls'].filter(Boolean).join(' ');
+    if (root.className !== rootCls) root.className = rootCls;
+    const half = Math.max(2, Math.ceil(count / 2));
+    if (root._half !== half) { root._half = half; root.style.setProperty('--cols', half); root.style.setProperty('--vis', Math.min(half, vis)); }
+    const dealDelay = `${Math.max(0, (gameState.turnOrder || []).indexOf(pid)) * 150}ms`;
+    if (root._dealDelay !== dealDelay) { root._dealDelay = dealDelay; root.style.setProperty('--deal-seat-delay', dealDelay); }
 
-    // Card sizes come from CSS (--cw on each zone). Big hands shrink a little instead of scrolling.
-    const needsScroll = false;
-    if (player.cards.length > 4) root.classList.add('many');
+    const avatar = buildAvatarStyle(player.name, player.avatarEmoji, player.photoURL);
+    const more = (dir, path) => `<button type="button" class="hand-more" data-dir="${dir}" hidden>${dir < 0 ? path + '<b></b>' : '<b></b>' + path}</button>`;
+    const metaHtml = `${more(-1, '<svg viewBox="0 0 12 12"><path d="M8 1.5 3.5 6 8 10.5"/></svg>')}
+            ${isActiveTurn ? '<span class="turn-dot"></span>' : `<span class="seat-avatar" style="${avatar.bg}">${avatar.html}</span>`}
+            <span class="player-name">${escapeHtml(player.name || 'Player')}</span>
+            ${isHero ? '<span class="status-badge is-you">You</span>' : ''}
+            ${away ? '<span class="status-badge is-waiting">Away</span>' : ''}
+            ${gameState.dutchCalledBy === pid ? '<span class="status-badge is-dutch">Knocked</span>' : ''}
+            ${isPendingGiveTo ? '<span class="status-badge is-receiving">Receiving</span>' : ''}
+            ${Number(player.score) ? `<span class="score-chip">${Number(player.score)} pts</span>` : ''}${more(1, '<svg viewBox="0 0 12 12"><path d="M4 1.5 8.5 6 4 10.5"/></svg>')}`;
+    if (root._meta !== metaHtml) { root._meta = metaHtml; root.querySelector('.player-meta').innerHTML = metaHtml; }
 
-    const cardsHTML = player.cards.map((card, idx) => {
-        const seen = isRevealed(pid, idx);
+    const grid = root.querySelector('.hand-grid');
+    while (grid.children.length > count) grid.lastElementChild.remove();
+    player.cards.forEach((card, idx) => {
+        let el = grid.children[idx];
+        if (!el) {
+            el = document.createElement('div');
+            el.dataset.pid = pid; el.dataset.cidx = idx;
+            el.style.setProperty('--deal-slot-delay', `${idx * 70}ms`);
+            // 1 to 4 sit two by two; later cards fill new columns to the right.
+            if (idx > 3) { el.style.setProperty('--gc', (idx >> 1) + 1); el.style.setProperty('--gr', (idx % 2) + 1); }
+            else { el.style.setProperty('--gc', (idx % 2) + 1); el.style.setProperty('--gr', (idx >> 1) + 1); }
+            el.setAttribute('role', 'button');
+            grid.appendChild(el);
+        }
+        const seen = card ? isRevealed(pid, idx) : null;
 
         let abilityClass = '';
-        if (isAbilityPhase && gameState.ability) {
+        if (isAbilityPhase && gameState.ability && !inlineAsk) {
             const a = gameState.ability;
             if (a.type === '78' && pid === localPlayerId) abilityClass = 'ability-own-target';
             if (a.type === '910' && pid !== localPlayerId) abilityClass = 'ability-opp-target';
@@ -3097,80 +3438,22 @@ function createPlayerBoardElement(player, pid, isHero, topCard, canSnap, zone = 
         if (isPendingGiveFrom && pid === localPlayerId) abilityClass = 'ability-own-target';
 
         const hl = isHighlighted(pid, idx) ? 'highlight-glow' : '';
+        if (hl && !el._lit) bringCardIntoView(el);
+        el._lit = !!hl;
         const heldClass = revealed[`${pid}-${idx}`]?.held ? 'peek-held' : '';
         const publiclyLifted = publicLiftActionId === gameState.lastAction?.id && Date.now() < publicLiftUntil && (gameState.lastAction?.slots || []).some(slot => slot.pid === pid && slot.idx === idx);
-        const extraCardClass = `${abilityClass} ${hl} ${heldClass} ${publiclyLifted ? 'public-peek-lift' : ''}`.trim();
-
-        const slotAttrs = `data-pid="${escapeHtml(pid)}" data-cidx="${idx}" style="--deal-slot-delay:${idx * 70}ms"`;
-        if (!card) {
-            return `<div ${slotAttrs} class="game-card is-empty ${hl}"><div class="card-slot-number">${idx + 1}</div></div>`;
-        }
-        if (seen) {
-            return `<div ${slotAttrs} class="game-card playing-card ${seen.isJoker ? 'is-joker' : ''} ${Date.now() - (revealed[`${pid}-${idx}`]?.at || 0) < 450 ? 'card-revealing' : ''} ${extraCardClass}">
-                ${faceCardInner(seen)}
-                <div class="card-slot-number">${idx + 1}</div>
-            </div>`;
-        }
-        const hidAt = revealed[`${pid}-${idx}`]?.until || 0;
-        const hiding = Date.now() - hidAt >= 0 && Date.now() - hidAt < 450 ? 'card-hiding' : '';
-        return `<div ${slotAttrs} class="game-card card-back ${skinClassFor(player)} ${hiding} ${extraCardClass}">
-            <div class="card-slot-number">${idx + 1}</div>
-        </div>`;
-    }).join('');
-
-    const avatar = buildAvatarStyle(player.name, player.avatarEmoji, player.photoURL);
-    root.innerHTML = `
-        <div class="player-meta">
-            ${isActiveTurn ? '<span class="turn-dot"></span>' : `<span class="seat-avatar" style="${avatar.bg}">${avatar.html}</span>`}
-            <span class="player-name">${escapeHtml(player.name || 'Player')}</span>
-            ${isHero ? '<span class="status-badge is-you">You</span>' : ''}
-            ${gameState.dutchCalledBy === pid ? '<span class="status-badge is-dutch">Knocked</span>' : ''}
-            ${isPendingGiveTo ? '<span class="status-badge is-receiving">Receiving</span>' : ''}
-            ${Number(player.score) ? `<span class="score-chip">${Number(player.score)} pts</span>` : ''}
-        </div>
-        <div class="${needsScroll ? 'hand-scroll' : ''}" ${needsScroll ? `data-scroll-pid="${escapeHtml(pid)}"` : ''}>
-            <div class="hand-grid">${cardsHTML}</div>
-        </div>
-    `;
-
-    root.querySelectorAll('.game-card').forEach(el => {
-        el.setAttribute('role', 'button');
-        el.tabIndex = el.classList.contains('is-empty') ? -1 : 0;
-        el.setAttribute('aria-label', `${player.name || 'Player'} card ${Number(el.dataset.cidx) + 1}${player.cards[Number(el.dataset.cidx)] ? (el.classList.contains('playing-card') ? `, showing ${cardLabel(isRevealed(pid, Number(el.dataset.cidx)))}` : ', face down') : ', empty slot'}`);
-        el.addEventListener('pointerdown', async (event) => {
-            const cardPid = el.dataset.pid, cardIdx = Number(el.dataset.cidx);
-            const card = gameState.players[cardPid]?.cards?.[cardIdx];
-            // Only cards you are allowed to look at right now: the next opening-peek
-            // card, your own card for a 7/8, an opponent's card for a 9/10.
-            const abilityPeek = isMyTurn && gameState.turnPhase === 'AWAIT_ABILITY' && !gameState.pendingGive &&
-                ((gameState.ability?.type === '78' && cardPid === localPlayerId) || (gameState.ability?.type === '910' && cardPid !== localPlayerId));
-            const openingPeek = cardPid === localPlayerId && initialPeekIdxsRemaining[0] === cardIdx && !gameState.pendingGive;
-            if (!card || !(abilityPeek || openingPeek)) return;
-            const key = `${cardPid}-${cardIdx}`;
-            heldPeekKey = key; suppressClickKey = key; heldPeekVisible = true;
-            await handleCardInteraction(cardPid, cardIdx); // records the peek and reveals it
-            if (heldPeekKey === key && revealed[key]) { revealed[key] = { ...revealed[key], until: Date.now() + 8000, held: true }; renderGameBoard(); }
-        });
-        el.addEventListener('click', () => {
-            const key = `${el.dataset.pid}-${el.dataset.cidx}`;
-            if (suppressClickKey === key) { suppressClickKey = null; return; }
-            handleCardInteraction(el.dataset.pid, parseInt(el.dataset.cidx));
-        });
-        el.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleCardInteraction(el.dataset.pid, parseInt(el.dataset.cidx)); }
-        });
+        const snapping = snapPendingKey === `${pid}-${idx}` ? 'is-snapping' : '';
+        const chosen = inlineAsk?.slots?.some(slot => slot.pid === pid && slot.idx === idx) ? 'ability-selected' : '';
+        const extra = `${chosen || abilityClass} ${hl} ${heldClass} ${snapping} ${publiclyLifted ? 'public-peek-lift' : ''}`;
+        const slotNo = `<div class="card-slot-number">${idx + 1}</div>`;
+        // The first letter of the key says which side is up: e(mpty), f(ace) or b(ack).
+        if (!card) paintCard(el, { key: 'empty', base: 'is-empty', extra: hl, inner: slotNo });
+        else if (seen) paintCard(el, { key: `face:${seen.id || cardLabel(seen)}`, base: `playing-card ${seen.isJoker ? 'is-joker' : ''}`, extra, inner: faceCardInner(seen) + slotNo });
+        else { const skin = skinClassFor(player); paintCard(el, { key: 'back', base: `card-back ${skin}`, extra, inner: slotNo }); }
+        const label = `${player.name || 'Player'} card ${idx + 1}${card ? (seen ? `, showing ${cardLabel(seen)}` : ', face down') : ', empty slot'}`;
+        if (el._label !== label) { el._label = label; el.setAttribute('aria-label', label); el.tabIndex = card ? 0 : -1; }
     });
-
-    // Restore this player's remembered scroll position on the freshly-built
-    // wrapper, and keep the memory updated as they scroll it further.
-    if (needsScroll) {
-        const scrollEl = root.querySelector(`[data-scroll-pid="${pid}"]`);
-        if (scrollEl) {
-            if (savedScrollTops[pid] != null) scrollEl.scrollTop = savedScrollTops[pid];
-            scrollEl.addEventListener('scroll', () => { savedScrollTops[pid] = scrollEl.scrollTop; });
-        }
-    }
-
+    requestAnimationFrame(() => updateHandNav(root));
     return root;
 }
 
@@ -3321,12 +3604,11 @@ document.getElementById("callDutchBtn").addEventListener("click", async () => {
         showToast("You have no cards. Draw a card from the deck first!", 'warning', NOTIFY_MS);
         return;
     }
-    const confirmed = await showChoiceModal(
-        'Knock and call Dutch?',
-        'Everyone else gets one last turn, then all cards are turned face up. Only knock if you think your hand is the lowest.',
-        'Knock',
-        'brass'
-    );
+    if (inlineAsk) return;
+    const confirmed = await askOnTable('Call Dutch? Everyone else gets one last turn.', [
+        { value: 'yes', label: 'Yes, call Dutch', tone: 'brass' },
+        { value: '', label: 'Not now', tone: 'quiet' }
+    ], () => activePid() === localPlayerId && gameState.turnPhase === 'AWAIT_DRAW' && !gameState.dutchCalledBy);
     if (!confirmed) return;
     await advanceTurn({ dutchCalledBy: localPlayerId, finalTurnsLeft: Object.keys(gameState.players).length - 1,
         lastEvent: makeEvent(`${gameState.players[localPlayerId]?.name || 'A player'} called Dutch!`) });
@@ -3584,7 +3866,8 @@ async function maybeResolveVoteKick() {
 // discard card in play — same rule as the existing deck-empty reshuffle),
 // removes them from turnOrder, and fixes up currentTurnIdx so the correct
 // player remains/becomes active.
-async function applyKick(targetPid) {
+// `note` is what the person doing the removing is told (empty string for none).
+async function applyKick(targetPid, note = null) {
     const target = gameState.players[targetPid];
     if (!target) return null; // already gone somehow — nothing to do
 
@@ -3634,6 +3917,8 @@ async function applyKick(targetPid) {
         drawnCard: null,
         ability: null
     };
+    // A card owed to or by the leaver can never be handed over now.
+    if (gameState.pendingGive && [gameState.pendingGive.fromPid, gameState.pendingGive.toPid].includes(targetPid)) updates.pendingGive = null;
     let triggersRoundEnd = false;
     if (gameState.dutchCalledBy && gameState.dutchCalledBy !== targetPid && typeof gameState.finalTurnsLeft === 'number') {
         updates.finalTurnsLeft = Math.max(0, gameState.finalTurnsLeft - 1);
@@ -3675,8 +3960,8 @@ async function applyKick(targetPid) {
             drawnCard: null, ability: null, snapLock: deleteField(),
             dutchCalledBy: null, finalTurnsLeft: null,
             lastEvent: makeEvent(`${targetName} left. Not enough players to continue.`)
-        });
-        showToast(`${targetName} left. Not enough players. Returning to lobby.`, 'warning', 5000);
+        }, { system: true, targetPid });
+        if (saved && targetPid !== localPlayerId) showToast(`${targetName} left. Not enough players. Returning to lobby.`, 'warning', 5000);
         return saved ? { count: newTurnOrder.length, status: 'LOBBY' } : null;
     }
     if (triggersRoundEnd) {
@@ -3699,11 +3984,12 @@ async function applyKick(targetPid) {
         delete updates[`players.${targetPid}`];
         updates.players = remainingPlayers;
         updates.status = 'ROUND_END';
+        Object.assign(updates, roundEndFields(remainingPlayers, gameState.tableWins));
     }
 
     const saved = await pushState(updates, { system: true, targetPid });
     if (!saved) return null;
-    showToast(`${target.name || 'A player'} was kicked from the game.`, 'warning', 4000);
+    if (note !== '') showToast(note || `${target.name || 'A player'} was removed from the game.`, 'warning', 4000);
     return { count: newTurnOrder.length, status: triggersRoundEnd ? 'ROUND_END' : gameState.status };
 }
 
@@ -3757,6 +4043,7 @@ async function finalizeLastChanceRound() {
                 p.score = score; p.lastHandScore = score;
             });
             tx.update(roomRef, { status: 'ROUND_END', players, turnPhase: 'ROUND_END', lastChanceFinalized: true,
+                ...roundEndFields(players, data.tableWins),
                 stateVersion: (data.stateVersion || 0) + 1, expireAt: Timestamp.fromMillis(Date.now() + 86400000) });
         });
     } catch (err) { console.warn('Last chance finalization failed:', err); }
@@ -3764,7 +4051,7 @@ async function finalizeLastChanceRound() {
 
 async function drawForEmptyHand() {
     if (roomActionBusy || activePid() !== localPlayerId || gameState.turnPhase !== 'AWAIT_DRAW') return;
-    roomActionBusy = true; setRoomActionButtonsDisabled(true);
+    roomActionBusy = true;
     const roomRef = doc(db, 'rooms', roomCode);
     let kept = null;
     let keptIdx = -1;
@@ -3780,7 +4067,7 @@ async function drawForEmptyHand() {
             kept = drawn.card;
             const finalEmptyTurn = !!data.dutchCalledBy;
             const patch = { deck: drawn.deck, discard: drawn.discard, [`players.${localPlayerId}.cards`]: hand,
-                stateVersion: (data.stateVersion || 0) + 1,
+                stateVersion: (data.stateVersion || 0) + 1, ...countStat(data, localPlayerId, 'turns'),
                 lastEvent: makeEvent(`${data.players[localPlayerId]?.name || 'A player'} drew a card to refill an empty hand.`, null, null, [], [{ from: { type: 'deck' }, to: { type: 'hand', pid: localPlayerId, idx: keptIdx } }]) };
             if (finalEmptyTurn) {
                 // Dutch has been called: this is the player's last turn, which is
@@ -3800,55 +4087,177 @@ async function drawForEmptyHand() {
             tx.update(roomRef, patch);
         });
         if (kept) { playSfx('cardDraw'); reveal(localPlayerId, keptIdx, kept, 2000); showToast('Card drawn and kept face down.', 'info', 2500); }
-    } catch (err) { console.warn('Empty-hand draw failed:', err); }
-    finally { roomActionBusy = false; setRoomActionButtonsDisabled(false); }
+    } catch (err) { pushFails++; console.warn('Empty-hand draw failed:', err); }
+    finally { roomActionBusy = false; }
 }
 
 // ==========================================
 // Round end screen
 // ==========================================
+const roundPoints = p => Number(p?.lastHandScore ?? p?.score) || 0;
+const joinNames = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+const pointsText = n => `${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
+
+// One short line under a player's name: the thing they did best (or worst) this round.
+function roundCaptions(ids, score, stats, low) {
+    const out = {};
+    const caller = gameState.dutchCalledBy;
+    if (ids.includes(caller)) out[caller] = score[caller] === low ? 'Dutch paid off' : 'Dutch backfired';
+    const best = (value, min, text) => {
+        const top = ids.filter(id => !out[id]).sort((a, b) => value(b) - value(a))[0];
+        if (top && value(top) >= min && value(top) === Math.max(...ids.map(value))) out[top] = text(top);
+    };
+    best(id => stats(id).snaps || 0, 1, () => 'Most snaps');
+    best(id => stats(id).dealt == null ? 0 : stats(id).dealt - score[id], 5, id => `Dropped ${pointsText(stats(id).dealt - score[id])}`);
+    best(id => stats(id).powers || 0, 2, () => 'Most powers');
+    best(id => stats(id).misses || 0, 2, () => 'Most misses');
+    return out;
+}
+
 function renderRoundEnd() {
-    document.getElementById("roundEndSubtitle").innerText = gameState.dutchCalledBy
-        ? `${gameState.players[gameState.dutchCalledBy]?.name || 'A player'} knocked. Lowest hand wins the round.`
-        : "Round over. Lowest hand wins.";
-    const scoresEl = document.getElementById("roundEndScores");
+    const isHost = gameState.hostId === localPlayerId;
+    document.getElementById("nextRoundBtn").classList.toggle("hidden", !isHost);
+    document.getElementById("endGameBtn").classList.toggle("hidden", !isHost);
+    document.getElementById("nextRoundWaitMsg").classList.toggle("hidden", isHost);
+
     const revealKey = `${roomCode}-${gameState.roundNumber}`;
     if (roundRevealKey === revealKey) return;
     roundRevealKey = revealKey;
-    // Each round stands alone — rank purely by this round's score (lowest
-    // wins), not a running total carried over from earlier rounds.
-    const sorted = Object.entries(gameState.players).sort((a, b) => (a[1].score || 0) - (b[1].score || 0));
-    const lowest = sorted.length ? (Number(sorted[0][1].score) || 0) : 0;
-    scoresEl.innerHTML = sorted.map(([pid, p], i) => {
-        const score = Number(p.score ?? p.lastHandScore) || 0;
-        const isWinner = score === lowest;
-        return `
-        <div class="round-reveal-row result-row ${isWinner ? 'is-winner' : ''}" style="animation-delay:${i * 550}ms">
-            <div class="result-place">${isWinner ? '<svg><use href="#i-crown"/></svg>' : i + 1}</div>
-            <div class="result-name">${escapeHtml(p?.name || 'Player')}
-                ${pid === localPlayerId ? '<span class="status-badge is-you">You</span>' : ''}
-                ${gameState.dutchCalledBy === pid ? '<span class="status-badge is-dutch">Knocked</span>' : ''}</div>
-            <div class="result-score"><b class="score-count" data-score="${score}">0</b><span>points</span></div>
-            <div class="result-cards">${(p.cards || []).filter(Boolean).map(card => renderFaceCard(card)).join('') || '<span class="dlg-text-sm">No cards left</span>'}</div>
+    revealTimers.forEach(clearTimeout);
+    revealTimers = [];
+
+    const players = gameState.players;
+    const ids = Object.keys(players).sort((a, b) => roundPoints(players[a]) - roundPoints(players[b]));
+    const score = Object.fromEntries(ids.map(id => [id, roundPoints(players[id])]));
+    const stats = id => gameState.roundStats?.[id] || {};
+    const low = ids.length ? score[ids[0]] : 0;
+    const winners = ids.filter(id => score[id] === low);
+    const captions = roundCaptions(ids, score, stats, low);
+    const nameOf = id => players[id]?.name || 'A player';
+
+    // Headline
+    const iWon = winners.includes(localPlayerId);
+    const headline = winners.length > 1 ? `${joinNames(winners.map(id => id === localPlayerId ? 'You' : nameOf(id)))} tie`
+        : iWon ? 'You win the round' : `${nameOf(winners[0])} wins the round`;
+    const caller = gameState.dutchCalledBy;
+    const callerName = caller === localPlayerId ? 'You' : nameOf(caller);
+    const subtitle = !players[caller] ? `The lowest hand is ${pointsText(low)}.`
+        : winners.includes(caller) ? `${callerName} called Dutch with ${pointsText(low)}.`
+        : `${callerName} called Dutch with ${pointsText(score[caller])}. The lowest hand is ${low}.`;
+    const face = buildAvatarStyle(players[winners[0]]?.name, players[winners[0]]?.avatarEmoji, players[winners[0]]?.photoURL);
+    const total = stat => ids.reduce((n, id) => n + (stats(id)[stat] || 0), 0);
+    const ms = gameState.roundEndedAt && gameState.roundStartedAt ? gameState.roundEndedAt - gameState.roundStartedAt : 0;
+    const facts = [['Round', gameState.roundNumber || 1]];
+    if (ms > 0) facts.push(['Time', `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`]);
+    if (gameState.roundStats) facts.push(['Turns', total('turns')], ['Snaps', total('snaps')]);
+    document.getElementById('roundEndFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+
+    // Standings. They appear from last place up, so the winner comes last.
+    const step = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.min(320, 1600 / Math.max(1, ids.length));
+    const doneAt = step * ids.length + (step ? 250 : 0);
+    const cols = [['dealt', 'Dealt', 'Points in the hand they were dealt'], ['turns', 'Turns', 'Turns taken'], ['powers', 'Powers', 'Card powers used'],
+        ['snaps', 'Snaps', 'Cards snapped'], ['misses', 'Misses', 'Wrong or late snaps'], ['wins', 'Wins', 'Rounds won in this game']];
+    const value = (id, col) => col === 'wins' ? gameState.tableWins?.[id] || 0 : stats(id)[col] ?? (col === 'dealt' ? null : 0);
+    const bestOf = Object.fromEntries(['powers', 'snaps', 'wins'].map(col => [col, Math.max(...ids.map(id => value(id, col)))]));
+    const rows = ids.map((id, i) => {
+        const p = players[id], place = ids.filter(o => score[o] < score[id]).length + 1, won = winners.includes(id);
+        const av = buildAvatarStyle(p?.name, p?.avatarEmoji, p?.photoURL);
+        const hand = (p.cards || []).filter(Boolean);
+        return `<div class="round-reveal-row result-row ${won ? 'is-winner' : ''} ${id === localPlayerId ? 'is-me' : ''}" role="row" style="animation-delay:${Math.round((ids.length - 1 - i) * step)}ms">
+            <div class="result-place" role="cell" aria-label="Place ${place}">${won ? '<svg aria-hidden="true"><use href="#i-crown"/></svg>' : place}</div>
+            <div class="result-who" role="cell"><div class="avatar" style="${av.bg}">${av.html}</div>
+                <div class="result-id"><div class="result-name"><span>${escapeHtml(nameOf(id))}</span>${id === localPlayerId ? '<span class="status-badge is-you">You</span>' : ''}</div>
+                ${captions[id] ? `<div class="result-cap ${id === caller ? 'is-dutch' : ''}">${captions[id]}</div>` : ''}</div></div>
+            <div class="result-cards" role="cell" style="--n:${Math.max(hand.length, 1)}">${hand.map(card => renderFaceCard(card)).join('') || '<span class="result-none">No cards left</span>'}</div>
+            ${cols.map(([col]) => { const v = value(id, col); return `<div class="result-stat stat-${col}${v ? '' : ' is-zero'}${v && bestOf[col] === v ? ' is-best' : ''}" role="cell">${v ?? ''}</div>`; }).join('')}
+            <div class="result-score" role="cell"><b class="score-count" data-score="${score[id]}" data-delay="${Math.round((ids.length - 1 - i) * step)}">${step ? 0 : score[id]}</b></div>
         </div>`;
     }).join('');
-    scoresEl.querySelectorAll('.score-count').forEach((el, index) => {
-        const target = Number(el.dataset.score) || 0, start = performance.now() + index * 550;
-        const tick = now => { const progress = Math.max(0, Math.min(1, (now - start) / 650)); el.textContent = String(Math.round(target * progress)); if (progress < 1) requestAnimationFrame(tick); };
-        requestAnimationFrame(tick);
-    });
-    const nextBtn = document.getElementById("nextRoundBtn");
-    const endGameBtn = document.getElementById("endGameBtn");
-    const waitMsg = document.getElementById("nextRoundWaitMsg");
-    if (gameState.hostId === localPlayerId) {
-        nextBtn.classList.remove("hidden");
-        endGameBtn.classList.remove("hidden");
-        waitMsg.classList.add("hidden");
-    } else {
-        nextBtn.classList.add("hidden");
-        endGameBtn.classList.add("hidden");
-        waitMsg.classList.remove("hidden");
-    }
+    const scoresEl = document.getElementById("roundEndScores");
+    scoresEl.innerHTML = `<div class="result-row result-head" role="row"><span></span><span></span><span class="head-cards" role="columnheader">Hand</span>${cols.map(([col, label, tip]) => `<span class="result-stat stat-${col}" role="columnheader" title="${tip}">${label}</span>`).join('')}<span class="result-score" role="columnheader">Points</span></div>${rows}`;
+    scoresEl.querySelectorAll('.score-count').forEach(el => { if (step) countUp(el, Number(el.dataset.score) || 0, Number(el.dataset.delay)); });
+
+    // The headline names the winner once their row is in.
+    const title = document.getElementById('roundEndTitle'), sub = document.getElementById("roundEndSubtitle");
+    const head = document.getElementById('roundEndHead');
+    title.textContent = 'Cards up';
+    sub.textContent = 'Lowest hand wins.';
+    head.classList.remove('is-done');
+    const finish = () => {
+        if (roundRevealKey !== revealKey) return;
+        title.textContent = headline;
+        sub.textContent = subtitle;
+        const av = document.getElementById('roundEndAvatar');
+        av.innerHTML = face.html; av.setAttribute('style', face.bg);
+        head.classList.add('is-done');
+        if (iWon && step) tossSuits(head);
+    };
+    if (step) revealTimers.push(setTimeout(finish, doneAt)); else finish();
+
+    setUpRoundRewards(revealKey, score, stats, doneAt);
+}
+
+// Counts a number up to its final value.
+function countUp(el, target, delay = 0, ms = 600) {
+    const start = performance.now() + delay;
+    const tick = now => {
+        const t = Math.max(0, Math.min(1, (now - start) / ms));
+        el.textContent = String(Math.round(target * (1 - (1 - t) ** 3)));
+        if (t < 1 && el.isConnected) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+}
+
+// A handful of card suits thrown up behind the headline when you win.
+function tossSuits(host) {
+    const box = document.createElement('div');
+    box.className = 'suit-toss';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = Array.from({ length: 18 }, (_, i) => `<i class="s${i % 4}" style="--x:${Math.round(Math.random() * 520 - 120)}px;--y:${Math.round(-30 - Math.random() * 70)}px;--r:${Math.round(Math.random() * 300 - 150)}deg;animation-delay:${Math.round(Math.random() * 160)}ms">${'♠♥♣♦'[i % 4]}</i>`).join('');
+    host.appendChild(box);
+    setTimeout(() => box.remove(), 2000);
+}
+
+// What you earned this round. Shards go to your wallet once, then the panel shows the result.
+function setUpRoundRewards(key, score, stats, delay) {
+    roundRewards = null;
+    const panel = document.getElementById('roundEndMine');
+    const playing = score[localPlayerId] !== undefined;
+    panel.classList.toggle('hidden', !playing);
+    if (!playing) return;
+    const place = Object.values(score).filter(s => s < score[localPlayerId]).length + 1;
+    const rewards = roundRewards = {
+        key, place, of: Object.keys(score).length, xp: null, result: null, signedIn: currentUser?.uid === localPlayerId,
+        pay: dutchPayout({ scores: score, pid: localPlayerId, caller: gameState.dutchCalledBy, snaps: stats(localPlayerId).snaps || 0 }), delay
+    };
+    // Nothing shows until the last hand is turned over, so it can't give the result away.
+    panel.innerHTML = '';
+    revealTimers.push(setTimeout(() => { rewards.shown = true; if (roundRewards === rewards) renderRoundRewards(); }, delay));
+    if (!rewards.signedIn) return;
+    awardShards({ db, doc, getDoc, setDoc, runTransaction, serverTimestamp }, currentUser.uid, `dutch-${key}-${gameState.roundEndedAt || ''}`, rewards.pay.total, Date.now() + serverClockOffsetMs)
+        .then(result => { rewards.result = result; if (roundRewards === rewards) renderRoundRewards(); });
+}
+
+const ordinal = n => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+function renderRoundRewards() {
+    const w = roundRewards, panel = document.getElementById('roundEndMine');
+    if (!w?.shown || !panel) return;
+    const first = panel.dataset.key !== w.key;
+    panel.dataset.key = w.key;
+    const r = w.result, status = r?.status;
+    const total = status === 'paid' ? r.gain : status === 'cap' || status === 'full' ? 0 : w.pay.total;
+    const note = !w.signedIn ? 'Sign in before you join a table to keep the Shards you earn.'
+        : status === 'cap' ? `You've earned all ${PER_DAY_MAX} Shards for today. More tomorrow.`
+        : status === 'full' ? 'Your wallet is full. Spend some Shards in the shop.'
+        : status === 'failed' ? "These Shards couldn't be saved. Check your connection."
+        : '';
+    const today = r && status !== 'failed' ? r.today : null;
+    const level = w.xp ? `<div class="earn-xp"><span>+${w.xp.gained} XP</span><span>${w.xp.up ? `Level up! ${LEVEL_NAMES[w.xp.level] || 'Legend'}` : `Level ${w.xp.level}`}</span><i style="--p:${w.xp.level >= 50 ? 100 : Math.round(xpForCurrentLevel(w.xp.total) / xpToNextLevel(w.xp.total) * 100)}%"></i></div>` : '';
+    panel.innerHTML = `<h3 class="earn-title">${w.of > 1 && w.place === 1 ? 'You came first' : `You came ${ordinal(w.place)} of ${w.of}`}</h3>
+        <ul class="earn-lines${first && w.delay ? ' is-new' : ''}">${w.pay.lines.map((l, i) => `<li style="--i:${i}"><span>${l.label}</span><b>+${l.amount}</b></li>`).join('')}</ul>
+        <div class="earn-total${w.signedIn && !note ? '' : ' is-off'}"><img src="assets/img/cosmetics/shard-icon.svg" alt="" width="28" height="28"><b id="earnCount">${total}</b><span>${total === 1 ? 'Shard' : 'Shards'}</span>${today !== null && !note ? `<small>${today} of ${PER_DAY_MAX} today</small>` : ''}</div>
+        ${note ? `<p class="earn-note">${note}</p>` : ''}${level}`;
+    if (first && w.delay) countUp(document.getElementById('earnCount'), total, w.pay.lines.length * 110, 700);
 }
 
 // ==========================================
@@ -3937,15 +4346,16 @@ async function handleCardInteraction(pid, idx) {
         const peekDone = progress.length >= 2;
         const openingPeekProgress = { ...(gameState.openingPeekProgress || {}), [localPlayerId]: { round: gameState.roundNumber, indices: progress } };
         const openingPeekDone = { ...(gameState.openingPeekDone || {}), ...(peekDone ? { [localPlayerId]: gameState.roundNumber } : {}) };
-        const saved = await pushState({ [`openingPeekProgress.${localPlayerId}`]: openingPeekProgress[localPlayerId], ...(peekDone ? { [`openingPeekDone.${localPlayerId}`]: gameState.roundNumber } : {}),
-            lastEvent: makeEvent(`${gameState.players[localPlayerId]?.name || 'A player'} peeked at a card.`, null, null, [{ pid, idx }]) }, { status: 'PLAYING', system: true, anyVersion: true });
-        if (!saved) return;
-        gameState.openingPeekProgress = openingPeekProgress;
-        gameState.openingPeekDone = openingPeekDone;
+        const remainingBefore = initialPeekIdxsRemaining;
         initialPeekIdxsRemaining = nextRemaining;
         reveal(pid, idx, card, 2000);
         playSfx('peek');
         showToast(`Card ${idx + 1} peeked. Remember it. ${initialPeekIdxsRemaining.length > 0 ? `${initialPeekIdxsRemaining.length} more to go.` : 'Play begins now.'}`, 'info', NOTIFY_MS);
+        const saved = await pushState({ [`openingPeekProgress.${localPlayerId}`]: openingPeekProgress[localPlayerId], ...(peekDone ? { [`openingPeekDone.${localPlayerId}`]: gameState.roundNumber } : {}),
+            lastEvent: makeEvent(`${gameState.players[localPlayerId]?.name || 'A player'} peeked at a card.`, null, null, [{ pid, idx }]) }, { status: 'PLAYING', system: true, anyVersion: true });
+        if (!saved) { initialPeekIdxsRemaining = remainingBefore; renderGameBoard(); return; }
+        gameState.openingPeekProgress = openingPeekProgress;
+        gameState.openingPeekDone = openingPeekDone;
         return;
     }
 
@@ -3959,6 +4369,7 @@ async function handleCardInteraction(pid, idx) {
 
 async function resolveAbilityClick(pid, idx) {
     const a = gameState.ability;
+    if (inlineAsk) return; // answering a question about this ability
 
     if (a.type === '78') {
         if (pid !== localPlayerId) { showToast("Pick one of YOUR OWN cards to peek at.", 'warning', NOTIFY_MS); return; }
@@ -4118,8 +4529,22 @@ async function resolveAbilityClick(pid, idx) {
             const secondPid = pid;
             const secondIdx = idx;
 
-            setRoomTimeout(async () => {
-                const choice = await showKingSwapChoiceModal(firstPid, firstIdx, secondPid, secondIdx, card);
+            // Keep both cards face up, and ask beside the piles so nothing is covered.
+            const firstCard = gameState.players[firstPid]?.cards?.[firstIdx];
+            const holdKeys = [`${firstPid}-${firstIdx}`, `${secondPid}-${secondIdx}`];
+            [firstCard, card].forEach((c, i) => { if (c) revealed[holdKeys[i]] = { card: c, until: Infinity, at: Date.now() }; });
+            (async () => {
+                let choice = await askOnTable('You saw both cards. What now?', [
+                    { value: 'swap_peeked', label: 'Swap these two', tone: 'brass' },
+                    { value: 'pick_any', label: 'Swap two others', tone: 'violet' },
+                    { value: 'keep', label: 'Leave them', tone: 'quiet' }
+                ], () => activePid() === localPlayerId && gameState.turnPhase === 'AWAIT_ABILITY' && gameState.ability?.type === 'k' && gameState.ability.step === 2,
+                [{ pid: firstPid, idx: firstIdx }, { pid: secondPid, idx: secondIdx }]);
+                holdKeys.forEach(k => { delete revealed[k]; });
+                renderGameBoard();
+                if (!choice) return; // the turn moved on without us
+                // Someone may have snapped one of the two while we were deciding.
+                if (choice === 'swap_peeked' && (!gameState.players[firstPid]?.cards?.[firstIdx] || !gameState.players[secondPid]?.cards?.[secondIdx])) choice = 'keep';
                 const myName = gameState.players[localPlayerId]?.name || 'A player';
 
                 if (choice === 'swap_peeked') {
@@ -4181,7 +4606,7 @@ async function resolveAbilityClick(pid, idx) {
                         )
                     });
                 }
-            }, 150);
+            })();
             return;
         }
 
@@ -4291,11 +4716,14 @@ function drawCardFromRoomData(data) {
 // real window where two clients could both read the lock as free and both
 // think they'd won.
 async function attemptSnap(pid, idx) {
-    if (snapInFlight || roomActionBusy) return; // prevent overlapping room transactions
+    if (snapInFlight) return; // prevent overlapping room transactions
     snapInFlight = true;
+    // Lift the card at once, so the tap is felt before the server answers.
+    snapPendingKey = `${pid}-${idx}`;
+    renderGameBoard();
+    const clearSnap = () => { snapInFlight = false; snapPendingKey = null; if (gameState.status === 'PLAYING') renderGameBoard(); };
+    if (roomActionBusy && !(await waitForRoomIdle())) { clearSnap(); return; }
     roomActionBusy = true;
-    setRoomActionButtonsDisabled(true);
-    document.body.style.cursor = 'wait';
 
     // If the round-trip is taking a noticeable moment (slow connection,
     // heavy contention from several people snapping at once), let the
@@ -4339,7 +4767,7 @@ async function attemptSnap(pid, idx) {
                 const penaltyIdx = emptyIdx !== -1 ? emptyIdx : myCards.length;
                 if (emptyIdx !== -1) { myCards[emptyIdx] = drawn.card; } else { myCards.push(drawn.card); }
                 const slowEvent = makeEvent(`${myName} was too slow. That card was already snapped! ${myName} takes a penalty.`, null, null, [], [{ from: { type: 'deck' }, to: { type: 'hand', pid: localPlayerId, idx: penaltyIdx } }]);
-                tx.update(roomRef, { stateVersion: (data.stateVersion || 0) + 1,
+                tx.update(roomRef, { stateVersion: (data.stateVersion || 0) + 1, ...countStat(data, localPlayerId, 'misses'),
                     deck: drawn.deck, discard: drawn.discard,
                     [`players.${localPlayerId}.cards`]: myCards,
                     lastEvent: slowEvent, lastAction: { id: slowEvent.id, type: 'penalty', by: localPlayerId, to: { pid: localPlayerId, idx: penaltyIdx } }
@@ -4352,7 +4780,7 @@ async function attemptSnap(pid, idx) {
                 targetCards[idx] = null; // leave the slot empty in place — don't shift other cards
                 const newDiscard = [...data.discard, targetCard];
                 if (pid === localPlayerId) {
-                    tx.update(roomRef, { stateVersion: (data.stateVersion || 0) + 1,
+                    tx.update(roomRef, { stateVersion: (data.stateVersion || 0) + 1, ...countStat(data, localPlayerId, 'snaps'),
                         [`players.${pid}.cards`]: targetCards, discard: newDiscard, discardSnapped: true,
                         lastEvent: makeEvent(`${myName} snapped one of their own cards.`, null, null, [{ pid, idx }], [{ from: { type: 'hand', pid, idx }, to: { type: 'discard' } }]),
                         lastAction: { id: Math.random().toString(36).slice(2, 10), type: 'snap', by: localPlayerId, from: { pid, idx }, to: { type: 'discard' }, slots: [{ pid, idx }] }
@@ -4387,7 +4815,7 @@ async function attemptSnap(pid, idx) {
                     if (giverHasCard) {
                         updates.pendingGive = { fromPid: localPlayerId, toPid: pid, toIdx: idx };
                     }
-                    tx.update(roomRef, { ...updates, stateVersion: (data.stateVersion || 0) + 1 });
+                    tx.update(roomRef, { ...updates, ...countStat(data, localPlayerId, 'snaps'), stateVersion: (data.stateVersion || 0) + 1 });
                     return { outcome: 'snap-opponent', oppName, giverHasCard };
                 }
             }
@@ -4400,7 +4828,7 @@ async function attemptSnap(pid, idx) {
             const penaltyIdx = emptyIdx !== -1 ? emptyIdx : myCards.length;
             if (emptyIdx !== -1) { myCards[emptyIdx] = drawn.card; } else { myCards.push(drawn.card); }
             const wrongEvent = makeEvent(`${myName} attempted a snap but got it wrong and took a penalty card.`, null, null, [], [{ from: { type: 'deck' }, to: { type: 'hand', pid: localPlayerId, idx: penaltyIdx } }]);
-            tx.update(roomRef, { stateVersion: (data.stateVersion || 0) + 1,
+            tx.update(roomRef, { stateVersion: (data.stateVersion || 0) + 1, ...countStat(data, localPlayerId, 'misses'),
                 deck: drawn.deck, discard: drawn.discard,
                 [`players.${localPlayerId}.cards`]: myCards,
                 lastEvent: wrongEvent, lastAction: { id: wrongEvent.id, type: 'wrongSnap', by: localPlayerId, from: { pid, idx }, to: { pid: localPlayerId, idx: penaltyIdx } }
@@ -4411,17 +4839,14 @@ async function attemptSnap(pid, idx) {
         console.error('Snap transaction failed', e);
         showToast("Couldn't process that snap. Try again.", 'error', NOTIFY_MS);
         clearRoomTimeout(slowNoticeTimer);
-        snapInFlight = false;
+        pushFails++;
         roomActionBusy = false;
-        setRoomActionButtonsDisabled(false);
-        document.body.style.cursor = '';
+        clearSnap();
         return;
     }
     clearRoomTimeout(slowNoticeTimer);
-    snapInFlight = false;
     roomActionBusy = false;
-    setRoomActionButtonsDisabled(false);
-    document.body.style.cursor = '';
+    clearSnap();
 
     switch (result.outcome) {
         case 'snap-own':
@@ -4703,7 +5128,7 @@ chatInput.addEventListener('keydown', (e) => {
 // Renders the member sidebar from gameState.players, marking online status
 // from the same RTDB presence data already used for disconnect detection.
 function renderChatMembers(presentMap) {
-    if (!gameState.players) { chatMembersList.innerHTML = ''; chatMembersHeading.textContent = 'Players: 0'; return; }
+    if (!gameState.players) { chatMembersList._html = ''; chatMembersList.innerHTML = ''; chatMembersHeading.textContent = 'Players: 0'; return; }
 
     const pids = Object.keys(gameState.players);
     chatMembersHeading.textContent = `Players: ${pids.length}`;
@@ -4716,7 +5141,7 @@ function renderChatMembers(presentMap) {
         return aOnline ? -1 : 1;
     });
 
-    chatMembersList.innerHTML = sorted.map(pid => {
+    const listHtml = sorted.map(pid => {
         const p = gameState.players[pid];
         const isMe = pid === localPlayerId;
         const isHost = gameState.hostId === pid;
@@ -4731,6 +5156,7 @@ function renderChatMembers(presentMap) {
                 <span class="chat-member-name">${escapeHtml(p?.name || 'Player')}${isHost ? '<svg class="chat-member-crown" width="11" height="11" aria-label="Host"><use href="#i-crown"/></svg>' : ''}${isMe ? ' <span class="you-tag">(you)</span>' : ''}</span>
             </div>`;
     }).join('');
+    if (chatMembersList._html !== listHtml) { chatMembersList._html = listHtml; chatMembersList.innerHTML = listHtml; }
 }
 
 function subscribeChatMembers(code) {
@@ -4784,6 +5210,7 @@ function onChatRoomLeft() {
     let current = null, hideTimer = 0;
     const findCard = (el) => {
         for (let n = el; n && n !== document.body; n = n.parentElement) {
+            if (n.classList.contains('game-card')) return null; // a tip here would cover the cards beside it
             if (n.querySelector?.(':scope > .card-tip-data')) return n;
         }
         return null;

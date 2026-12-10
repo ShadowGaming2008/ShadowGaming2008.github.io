@@ -326,14 +326,25 @@
         <!-- ROUND END -->
         <section id="screen-roundend" class="hidden results">
             <div class="results-card">
-                <h2 class="results-title">Cards up</h2>
-                <p id="roundEndSubtitle"></p>
-                <div id="roundEndScores"></div>
-                <div class="results-actions">
-                    <button id="nextRoundBtn" class="hidden btn btn-brass btn-lg">Deal next round</button>
-                    <button id="endGameBtn" class="hidden btn btn-quiet btn-lg">Back to lobby</button>
+                <header id="roundEndHead" class="re-head">
+                    <div class="re-medal"><div id="roundEndAvatar" class="avatar"></div><svg class="re-crown" aria-hidden="true"><use href="#i-crown"/></svg></div>
+                    <div class="re-words" aria-live="polite">
+                        <h2 id="roundEndTitle" class="results-title">Cards up</h2>
+                        <p id="roundEndSubtitle"></p>
+                    </div>
+                    <dl id="roundEndFacts" class="re-facts"></dl>
+                </header>
+                <div class="re-body">
+                    <div id="roundEndScores" role="table" aria-label="Round results"></div>
+                    <aside class="re-side">
+                        <div id="roundEndMine" class="re-mine"></div>
+                        <div class="results-actions">
+                            <button id="nextRoundBtn" class="hidden btn btn-brass btn-lg">Deal next round</button>
+                            <button id="endGameBtn" class="hidden btn btn-quiet">Back to lobby</button>
+                            <p id="nextRoundWaitMsg" class="hidden">Waiting for the host to deal the next round.</p>
+                        </div>
+                    </aside>
                 </div>
-                <p id="nextRoundWaitMsg" class="hidden">Waiting for the host to deal the next round.</p>
             </div>
         </section>
     </main>
@@ -446,17 +457,6 @@
         <div id="chat-members">
             <div class="chat-members-heading" id="chat-members-heading">Players: 0</div>
             <div id="chat-members-list"></div>
-        </div>
-    </div>
-
-    <!-- Big announcements -->
-    <div id="abilityFlash" class="hidden">
-        <div id="abilityFlashContent" class="flash-card">
-            <div id="abilityFlashIcon" class="power-badge"></div>
-            <div>
-                <div id="abilityFlashTitle"></div>
-                <div id="abilityFlashDesc"></div>
-            </div>
         </div>
     </div>
 

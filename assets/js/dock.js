@@ -17,8 +17,9 @@ export function init() {
     addEventListener('message', onGameMessage);
     $('#dockClose').addEventListener('click', () => closeActivity());
     $('#dockExpand').addEventListener('click', () => {
-        const on2 = appEl().classList.toggle('dock-focus');
-        $('#dockExpand').dataset.tip = on2 ? 'Show chat' : 'Focus game';
+        const on2 = !appEl().classList.contains('dock-focus');
+        setFocus(on2);
+        try { localStorage.setItem('hub.gameFocus', on2 ? '1' : '0'); } catch {}
     });
     $('#dockPop').addEventListener('click', () => {
         if (!S.activity) return;
@@ -28,10 +29,22 @@ export function init() {
     });
     $('#dockShare').addEventListener('click', shareInvite);
     initGrip();
+    // Going to a server or Home from the rail brings the chat back beside the game.
+    $('.rail').addEventListener('click', (e) => { if (e.target.closest('.rail-btn') && appEl().classList.contains('dock-focus')) setFocus(false); });
     addEventListener('beforeunload', (e) => {
         if (S.activity?.status === 'playing') { e.preventDefault(); e.returnValue = ''; }
     });
 }
+
+// Games fill the window when they open, so the table is as big as it can be.
+// "Show chat" puts the chat back beside the game, and that choice is remembered.
+function setFocus(on2) {
+    appEl().classList.toggle('dock-focus', on2);
+    const b = $('#dockExpand');
+    b.dataset.tip = on2 ? 'Show chat' : 'Focus game';
+    b.setAttribute('aria-label', b.dataset.tip);
+}
+function wantsFocus() { try { return localStorage.getItem('hub.gameFocus') !== '0'; } catch { return true; } }
 
 function currentChatTarget() {
     const c = S.ctx;
@@ -62,6 +75,7 @@ export function openActivity(game, { join = null, host = false, ctx = null } = {
     $('#dockGame').innerHTML = `<img src="${g.icon}" alt="" width="22" height="22" style="border-radius:6px"> ${esc(g.name)}`;
     renderDockRoom();
     showDock();
+    setFocus(wantsFocus());
     emit('activity');
     if (S.lounge) setLoungePerson();
 }
@@ -152,7 +166,7 @@ function initGrip() {
     const grip = $('#dockGrip');
     let startX = 0, startW = 0;
     const move = (e) => {
-        const w = Math.max(360, Math.min(innerWidth * 0.75, startW + (startX - e.clientX)));
+        const w = Math.max(520, Math.min(innerWidth * 0.75, startW + (startX - e.clientX)));
         document.documentElement.style.setProperty('--dock-w', `${w}px`);
     };
     const up = () => {
@@ -313,7 +327,7 @@ export function renderLibrary(host) {
     const friendsPlaying = Object.entries(S.friends).filter(([uid, f]) => f.state === 'friends' && S.presence[uid]?.act);
     const SHOP_LINK = { dutch: 'Card backs for Dutch', diceup: 'Dice for DiceUp' };
     host.innerHTML = `<div class="lib gl">
-        <header class="gl-head"><h2>Game library</h2><p>Games open next to your chat. Host one and your friends get a join card, or type a room code to join.</p></header>
+        <header class="gl-head"><h2>Game library</h2><p>Host a game and your friends get a join card, or type a room code to join.</p></header>
         <div class="gl-list">${Object.values(GAMES).map(g => {
             const here = friendsPlaying.filter(([uid]) => S.presence[uid].act.g === g.id);
             const faces = here.slice(0, 4).map(([uid, f]) => avatar(who(uid, { name: f.name }), 24)).join('');

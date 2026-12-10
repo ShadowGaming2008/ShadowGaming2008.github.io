@@ -55,10 +55,10 @@ service cloud.firestore {
         : '';
     }
     function cosmeticPrice(itemId) {
-      return isAvatarDecoration(itemId) ? 80
-        : isNameStyle(itemId) ? 50
-        : isCardBack(itemId) ? 60
-        : isDiceSkin(itemId) ? 40
+      return isAvatarDecoration(itemId) ? 200
+        : isNameStyle(itemId) ? 120
+        : isCardBack(itemId) ? 150
+        : isDiceSkin(itemId) ? 100
         : 0;
     }
     // Owner mode: admins/{uid} is made by hand in the Firebase console. Nobody can write it from the site.
@@ -76,6 +76,25 @@ service cloud.firestore {
         && request.resource.data.get('profileEffect', null) == resource.data.get('profileEffect', null)
         && request.resource.data.get('nameStyle', null) == resource.data.get('nameStyle', null)
         && request.resource.data.get('diceSkin', null) == resource.data.get('diceSkin', null);
+    }
+    // Shards for playing. Game rooms are open, so a player's own device works out the amount
+    // (assets/js/shards.js). These limits keep that honest: 25 a game, 60 a day (UTC), 20 seconds apart.
+    function validGamePayout() {
+      let gain = request.resource.data.tokens - resource.data.tokens;
+      let today = int(request.time.toMillis() / 86400000);
+      let before = resource.data.get('gameDay', 0) == today ? resource.data.get('gameShards', 0) : 0;
+      return changedOnly(['tokens', 'gameAt', 'gameDay', 'gameShards', 'gameKey'])
+        && request.resource.data.tokens is int
+        && gain >= 1 && gain <= 25
+        && request.resource.data.tokens <= 5000
+        && request.resource.data.gameAt == request.time
+        && (!('gameAt' in resource.data) || request.time >= resource.data.gameAt + duration.value(20, 's'))
+        && request.resource.data.gameDay == today
+        && request.resource.data.gameShards == before + gain
+        && request.resource.data.gameShards <= 60
+        && request.resource.data.gameKey is string
+        && request.resource.data.gameKey.size() <= 80
+        && request.resource.data.gameKey != resource.data.get('gameKey', '');
     }
     function ownsCosmetic(uid, itemId) {
       return isSiteOwner() || exists(cosmeticItemRef(uid, itemId));
@@ -248,6 +267,7 @@ service cloud.firestore {
             && (!('quest20At' in resource.data) || resource.data.quest20At == null
               || request.time >= resource.data.quest20At + duration.value(1, 'd'))
           )
+          || validGamePayout()
         );
         allow delete: if false;
       }

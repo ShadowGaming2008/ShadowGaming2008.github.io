@@ -5,7 +5,7 @@
 //  - cardback: the back of your cards in Dutch. Other players see it too.
 //  - dice: the dice you throw in DiceUp. Other players see them too.
 
-export const PRICES = { decoration: 80, name: 50, cardback: 60, dice: 40 };
+export const PRICES = { decoration: 200, name: 120, cardback: 150, dice: 100 };
 export const TYPE_LABEL = { decoration: 'Avatar decoration', name: 'Name style', cardback: 'Dutch card back', dice: 'DiceUp dice' };
 export const TYPE_PLURAL = { decoration: 'Avatar decorations', name: 'Name styles', cardback: 'Dutch card backs', dice: 'DiceUp dice' };
 

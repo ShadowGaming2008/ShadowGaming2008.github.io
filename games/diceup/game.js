@@ -8,6 +8,7 @@ import {
 import * as E from './engine.js';
 import * as Dice3D from './dice3d.js';
 import { ic, glyph, glyphKey, TOKEN_GLYPHS } from '../../assets/js/icons.js';
+import { diceupPayout, awardShards, PER_DAY_MAX } from '../../assets/js/shards.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1249,6 +1250,21 @@ function tick() {
 
 // ── End of game ───────────────────────────────────────────────────
 let statsSaved = false;
+// Pays Shards for the finished game and lists what they were for. Once per game, and only if you played.
+async function earnShards(s, ranked, box) {
+    const sets = Object.keys(E.GROUPS).filter(g => E.TILES.some(t => t.type === 'prop' && t.group === g) && E.ownedIn(s, user.uid, g)).length;
+    const pay = diceupPayout({ ranked, uid: user.uid, winner: s.winner, sets, turns: s.turn?.n || 0 });
+    if (!pay.total) return;
+    const r = await awardShards({ db, doc, getDoc, setDoc, runTransaction, serverTimestamp }, user.uid, `diceup-${code}-${s.finishedAt}`, pay.total, now());
+    if (!box.isConnected) return;
+    const total = r.status === 'paid' ? r.gain : pay.total;
+    const note = r.status === 'cap' ? `You've earned all ${PER_DAY_MAX} Shards for today. More tomorrow.`
+        : r.status === 'full' ? 'Your wallet is full. Spend some Shards in the shop.'
+        : r.status === 'failed' ? "These Shards couldn't be saved. Check your connection." : '';
+    box.innerHTML = note ? `<p>${note}</p>` : `<div class="earned-total"><img src="../../assets/img/cosmetics/shard-icon.svg" alt="" width="26" height="26"><b>+${total}</b> Shards<small>${r.today} of ${PER_DAY_MAX} today</small></div><p>${pay.lines.map(l => `${esc(l.label)} +${l.amount}`).join(', ')}</p>`;
+    box.hidden = false;
+}
+
 async function showWinner(quiet) {
     const s = room;
     const ranked = [...s.order].sort((a, b) => {
@@ -1266,11 +1282,13 @@ async function showWinner(quiet) {
     }
     const d = dialog(`<div class="winner"><div class="crown">${glyph('crown', 54)}</div><h2>${s.winner === user.uid ? 'You win!' : `${esc(w?.name || 'Nobody')} wins!`}</h2>
         <div class="ranks">${ranked.map((u, k) => `<div><span>${k + 1}. <span class="token-disc small" style="--pc:${s.players[u].color}">${tokenHtml(s.players[u].token, 16)}</span> ${esc(s.players[u].name)}</span><b>${s.players[u].bankrupt ? 'Bankrupt' : money(E.netWorth(s, u))}</b></div>`).join('')}</div>
+        <div class="earned" hidden></div>
         <div class="dlg-foot" style="justify-content:center">${s.hostId === user.uid ? '<button class="btn btn-gold" data-again>Play again with this group</button>' : ''}<button class="btn btn-ghost" data-home>Leave room</button></div></div>`);
     d.node.querySelector('[data-home]').onclick = () => { d.close(); finishLeave(); };
     const again = d.node.querySelector('[data-again]');
     if (again) again.onclick = () => { d.close(); act(rematch, user.uid); };
     saveStats();
+    earnShards(s, ranked, d.node.querySelector('.earned'));
 }
 
 function rematch(s, uid) {

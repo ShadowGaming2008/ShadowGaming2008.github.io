@@ -1,4 +1,4 @@
-const root={};const subs=new Set();
+const root={'.info':{connected:true}};const subs=new Set();
 const segments=p=>String(p||'').split('/').filter(Boolean);
 const getAt=p=>segments(p).reduce((v,k)=>v?.[k],root);
 const setAt=(p,value,merge=false)=>{const parts=segments(p);let o=root;for(const k of parts.slice(0,-1))o=o[k]??={};const k=parts.at(-1);o[k]=merge&&o[k]&&value&&typeof value==='object'?{...o[k],...value}:value;emit();};
