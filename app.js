@@ -1155,6 +1155,7 @@ async function recordRoundResultForCurrentUser(roundKey) {
     const savedKey = `${roundKey}-${gameState.roundEndedAt || ''}`;
     if (localStorage.getItem('dutch_lastRecorded') === savedKey) return; // reloaded on the end screen
     localStorage.setItem('dutch_lastRecorded', savedKey);
+    postGameMessage('quest-complete', { game: 'dutch', completionKey: savedKey });
 
     const me = gameState.players[localPlayerId];
     if (!me) return;
@@ -3461,9 +3462,15 @@ document.addEventListener('pointerup', releaseHeldPeek, true);
 document.addEventListener('pointercancel', releaseHeldPeek, true);
 function releaseHeldPeek() {
     if (!heldPeekKey) return;
-    const shouldRender = heldPeekVisible && revealed[heldPeekKey]?.held;
+    const key = heldPeekKey;
+    const peek = revealed[key];
+    const shouldRender = heldPeekVisible && peek?.held;
     if (heldPeekTimer) { clearTimeout(heldPeekTimer); heldPeekTimer = null; }
-    if (revealed[heldPeekKey]?.held) delete revealed[heldPeekKey];
+    if (peek?.held) {
+        peek.held = false;
+        peek.until = Math.max(peek.until, Date.now() + 3000);
+        setRoomTimeout(() => renderGameBoard(), peek.until - Date.now() + 50);
+    }
     heldPeekKey = null;
     heldPeekVisible = false;
     if (shouldRender && gameState.status === 'PLAYING') renderGameBoard();

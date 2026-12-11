@@ -123,7 +123,7 @@ function onGameMessage(e) {
         a.code = d.code || a.code;
         a.status = d.status || a.status || 'lobby';
         if (a.status === 'playing') a.questGameStarted = true;
-        if (a.status === 'finished' && wasPlaying && !a.questGameRecorded) {
+        if (a.game === 'diceup' && a.status === 'finished' && wasPlaying && !a.questGameRecorded) {
             a.questGameRecorded = true;
             recordCompletedGame(S.user?.uid, a.game);
         }
@@ -135,6 +135,10 @@ function onGameMessage(e) {
         renderDockRoom();
         emit('activity');
         syncLoungeAct();
+    } else if (d.type === 'quest-complete') {
+        if (a.game === 'dutch' && d.game === 'dutch' && d.completionKey) {
+            recordCompletedGame(S.user?.uid, 'dutch', d.completionKey);
+        }
     } else if (d.type === 'players') {
         a.players = d.count;
         renderDockRoom();

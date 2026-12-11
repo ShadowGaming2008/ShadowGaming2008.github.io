@@ -60,8 +60,15 @@ export function recordSentMessage(uid) {
     progress.messages = Math.min(20, progress.messages + 1);
     saveQuestState(uid, progress);
 }
-export function recordCompletedGame(uid, gameId) {
+export function recordCompletedGame(uid, gameId, completionKey = '') {
     if (!uid || !['dutch', 'diceup'].includes(gameId)) return;
+    if (completionKey) {
+        const key = `chatloop.quest.completions.${uid}.${gameId}`;
+        let saved = [];
+        try { saved = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+        if (saved.includes(completionKey)) return;
+        try { localStorage.setItem(key, JSON.stringify([...saved.slice(-19), completionKey])); } catch {}
+    }
     const progress = questState(uid);
     const field = `${gameId}Games`;
     progress[field] = Math.min(20, progress[field] + 1);
