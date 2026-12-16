@@ -1,0 +1,3450 @@
+{
+  "version": 1,
+  "targets": [
+    "index.html",
+    "dutch.html",
+    "assets/js",
+    "app.js",
+    "games"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "index.html",
+      "file": "index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "assets/img/chatloop-icon.png",
+      "line": 10,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com",
+      "line": 11,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.gstatic.com",
+      "line": 12,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://www.gstatic.com",
+      "line": 13,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://firestore.googleapis.com",
+      "line": 14,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://identitytoolkit.googleapis.com",
+      "line": 15,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://securetoken.googleapis.com",
+      "line": 16,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app",
+      "line": 17,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "assets/css/app.css?v=1210",
+      "line": 18,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "assets/css/cosmetics.css",
+      "line": 19,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "./",
+      "line": 45,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#dutch",
+      "line": 47,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#diceup",
+      "line": 48,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#questions",
+      "line": 49,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#gateForm",
+      "line": 50,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#dutch",
+      "line": 57,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#diceup",
+      "line": 57,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "dutch.html",
+      "line": 59,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "privacy.html",
+      "line": 86,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "dutch.html",
+      "line": 121,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#gateForm",
+      "line": 142,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "privacy.html",
+      "line": 169,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "privacy.html",
+      "line": 175,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "dutch.html",
+      "line": 176,
+      "file": "index.html"
+    },
+    {
+      "kind": "link",
+      "value": "#diceup",
+      "line": 177,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gate",
+      "line": 42,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateForm",
+      "line": 61,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateTitle",
+      "line": 63,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateSub",
+      "line": 64,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "googleBtn",
+      "line": 65,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "googleIcon",
+      "line": 66,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateNameField",
+      "line": 70,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateName",
+      "line": 72,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateEmail",
+      "line": 76,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gatePass",
+      "line": 80,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateForgot",
+      "line": 82,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateError",
+      "line": 83,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateSubmit",
+      "line": 84,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateSwitchText",
+      "line": 85,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gateSwitch",
+      "line": 85,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dutch",
+      "line": 90,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "diceup",
+      "line": 125,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hub",
+      "line": 146,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "questions",
+      "line": 157,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "boot",
+      "line": 183,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "app",
+      "line": 189,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railHome",
+      "line": 191,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railHomeBadge",
+      "line": 194,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railServers",
+      "line": 197,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railAdd",
+      "line": 198,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railAddIcon",
+      "line": 199,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railGames",
+      "line": 201,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "railGamesIcon",
+      "line": 202,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "side",
+      "line": 206,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sideHead",
+      "line": 207,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sideBody",
+      "line": 208,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "loungeBar",
+      "line": 209,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "voiceDock",
+      "line": 210,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "meBar",
+      "line": 211,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "meWho",
+      "line": 212,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "meAv",
+      "line": 213,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "meName",
+      "line": 215,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "meStatus",
+      "line": 216,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "meSettings",
+      "line": 219,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "main",
+      "line": 225,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mainHead",
+      "line": 226,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "openSide",
+      "line": 227,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mainTitle",
+      "line": 230,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mainActions",
+      "line": 231,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mainBody",
+      "line": 233,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "viewChat",
+      "line": 234,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "msgs",
+      "line": 236,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "jumpNew",
+      "line": 237,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "typing",
+      "line": 239,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "replyBar",
+      "line": 240,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mentionPop",
+      "line": 241,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "composer",
+      "line": 242,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compGame",
+      "line": 243,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compGif",
+      "line": 246,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "input",
+      "line": 247,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compEmoji",
+      "line": 248,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "charCount",
+      "line": 252,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "viewFriends",
+      "line": 256,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "viewLounge",
+      "line": 257,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "viewVoice",
+      "line": 258,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "viewEmpty",
+      "line": 259,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "members",
+      "line": 263,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dock",
+      "line": 265,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockGrip",
+      "line": 266,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockGame",
+      "line": 268,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockRoom",
+      "line": 269,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockShare",
+      "line": 271,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockExpand",
+      "line": 274,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockPop",
+      "line": 277,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockClose",
+      "line": 280,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dockFrame",
+      "line": 285,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "scrim",
+      "line": 288,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "layer",
+      "line": 291,
+      "file": "index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tip",
+      "line": 292,
+      "file": "index.html"
+    },
+    {
+      "kind": "file",
+      "value": "dutch.html",
+      "file": "dutch.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "assets/img/dutch-icon-v2.svg",
+      "line": 18,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com",
+      "line": 19,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.gstatic.com",
+      "line": 20,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://www.gstatic.com",
+      "line": 21,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://firestore.googleapis.com",
+      "line": 22,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://identitytoolkit.googleapis.com",
+      "line": 23,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://securetoken.googleapis.com",
+      "line": 24,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app",
+      "line": 25,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&family=Young+Serif&display=swap",
+      "line": 26,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "assets/css/dutch.css?v=1211",
+      "line": 27,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "./index.html",
+      "line": 62,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-back",
+      "line": 62,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-dots",
+      "line": 67,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-gear",
+      "line": 68,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-book",
+      "line": 69,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-trophy",
+      "line": 70,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-share",
+      "line": 84,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-expand",
+      "line": 85,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-bulb",
+      "line": 86,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-ban",
+      "line": 87,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-out",
+      "line": 89,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-chart",
+      "line": 101,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-cards",
+      "line": 102,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-pen",
+      "line": 103,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-key",
+      "line": 104,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-out",
+      "line": 105,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 111,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 125,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 136,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 156,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-google",
+      "line": 169,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 181,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-google",
+      "line": 227,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "privacy.html",
+      "line": 235,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "./index.html",
+      "line": 243,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-copy",
+      "line": 253,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-bulb",
+      "line": 284,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 286,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-bell",
+      "line": 331,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-crown",
+      "line": 340,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 365,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 374,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 408,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-chat",
+      "line": 446,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-users",
+      "line": 455,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-minus",
+      "line": 456,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "link",
+      "value": "#i-send",
+      "line": 464,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-back",
+      "line": 32,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-book",
+      "line": 33,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-trophy",
+      "line": 34,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-gear",
+      "line": 35,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-dots",
+      "line": 36,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-share",
+      "line": 37,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-expand",
+      "line": 38,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-bell",
+      "line": 39,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-bulb",
+      "line": 40,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-x",
+      "line": 41,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-chart",
+      "line": 42,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-cards",
+      "line": 43,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-pen",
+      "line": 44,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-key",
+      "line": 45,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-out",
+      "line": 46,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-chat",
+      "line": 47,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-list",
+      "line": 48,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-up",
+      "line": 49,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-ban",
+      "line": 50,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-send",
+      "line": 51,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-users",
+      "line": 52,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-minus",
+      "line": 53,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-copy",
+      "line": 54,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-lock",
+      "line": 55,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-crown",
+      "line": 56,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "i-google",
+      "line": 57,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "backHomeLink",
+      "line": 62,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "tbRoomCode",
+      "line": 64,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optionsBtn",
+      "line": 67,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "settingsBtn",
+      "line": 68,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "rulesBtn",
+      "line": 69,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "leaderboardBtn",
+      "line": 70,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "tokenBalanceDisplay",
+      "line": 72,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "watchAdBtn",
+      "line": 73,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "headerSignInBtn",
+      "line": 74,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "headerAccountBtn",
+      "line": 75,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "headerAvatar",
+      "line": 76,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "headerAccountName",
+      "line": 77,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optionsMenu",
+      "line": 83,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optShareBtn",
+      "line": 84,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optFullscreenBtn",
+      "line": 85,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optFullscreenLabel",
+      "line": 85,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optTipsBtn",
+      "line": 86,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optTipsLabel",
+      "line": 86,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "vote-kick-btn",
+      "line": 87,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "optLeaveBtn",
+      "line": 89,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "accountDropdown",
+      "line": 93,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "dropdownAvatar",
+      "line": 95,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "dropdownName",
+      "line": 97,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "dropdownEmail",
+      "line": 98,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "openMyStatsBtn",
+      "line": 101,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "openSkinsBtn",
+      "line": 102,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "openEditProfileBtn",
+      "line": 103,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordBtn",
+      "line": 104,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "headerSignOutBtn",
+      "line": 105,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "statsModal",
+      "line": 109,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "statsTitle",
+      "line": 111,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeStatsBtn",
+      "line": 111,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "statsSummaryGrid",
+      "line": 113,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "statsLevelSection",
+      "line": 114,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "statsLevelCard",
+      "line": 116,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "skinsModal",
+      "line": 123,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "skinsTitle",
+      "line": 125,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeSkinsBtn",
+      "line": 125,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "skinsGrid",
+      "line": 128,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "editProfileModal",
+      "line": 134,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "editProfileTitle",
+      "line": 136,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeEditProfileBtn",
+      "line": 136,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "editProfileUsernameInput",
+      "line": 140,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "avatarPickerGrid",
+      "line": 144,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "clearAvatarBtn",
+      "line": 145,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "saveEditProfileBtn",
+      "line": 147,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "editProfileSavedHint",
+      "line": 148,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthModal",
+      "line": 154,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthTitle",
+      "line": 156,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeEmailAuthBtn",
+      "line": 156,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthEmailInput",
+      "line": 160,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthPasswordInput",
+      "line": 164,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthError",
+      "line": 166,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthSubmitBtn",
+      "line": 167,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "modalGoogleSignInBtn",
+      "line": 169,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthForgotBtn",
+      "line": 171,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "emailAuthToggleModeBtn",
+      "line": 172,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordModal",
+      "line": 179,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordTitle",
+      "line": 181,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeAddPasswordBtn",
+      "line": 181,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordEmailInput",
+      "line": 186,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordInput",
+      "line": 190,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordConfirmInput",
+      "line": 194,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordError",
+      "line": 196,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordSuccess",
+      "line": 197,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "addPasswordSubmitBtn",
+      "line": 198,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "screen-landing",
+      "line": 206,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "usernameInput",
+      "line": 214,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "usernameSaveHint",
+      "line": 215,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "createRoomBtn",
+      "line": 217,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roomCodeInput",
+      "line": 220,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "joinRoomBtn",
+      "line": 221,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "landingSignInBtn",
+      "line": 227,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "landingEmailSignInBtn",
+      "line": 228,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "landingSignedInChip",
+      "line": 229,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "landingAvatar",
+      "line": 230,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "landingSignedInName",
+      "line": 231,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "embeddedSignInPrompt",
+      "line": 239,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "screen-lobby",
+      "line": 248,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "lobbyCodeDisplay",
+      "line": 252,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "copyCodeBtn",
+      "line": 253,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "lobbyPlayerList",
+      "line": 261,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "readyBtn",
+      "line": 263,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "startMatchBtn",
+      "line": 264,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "screen-game",
+      "line": 271,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "table-root",
+      "line": 272,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-tl",
+      "line": 273,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-tc",
+      "line": 274,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-tr",
+      "line": 275,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-l",
+      "line": 276,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-r",
+      "line": 277,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-bl",
+      "line": 278,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-bc",
+      "line": 279,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "seat-br",
+      "line": 280,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "notifPanel",
+      "line": 282,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "gameTurnBanner",
+      "line": 285,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "hideTipsBtn",
+      "line": 286,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityPanel",
+      "line": 289,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityIcon",
+      "line": 290,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityTitle",
+      "line": 292,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityDesc",
+      "line": 293,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityStep",
+      "line": 294,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityStepDot1",
+      "line": 294,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "abilityStepDot2",
+      "line": 294,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "actionInstruction",
+      "line": 297,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "log-entries",
+      "line": 299,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "cardTip",
+      "line": 301,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "zone-center",
+      "line": 303,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "drawDeck",
+      "line": 306,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "drawnCardArea",
+      "line": 314,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "drawnCardDisplay",
+      "line": 315,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "discardDrawnBtn",
+      "line": 317,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "discardDrawnNoAbilityBtn",
+      "line": 318,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "discardPileWrapper",
+      "line": 323,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "discardPile",
+      "line": 326,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "callDutchBtn",
+      "line": 331,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "screen-roundend",
+      "line": 337,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndHead",
+      "line": 339,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndAvatar",
+      "line": 340,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndTitle",
+      "line": 342,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndSubtitle",
+      "line": 343,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndFacts",
+      "line": 345,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndScores",
+      "line": 348,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "roundEndMine",
+      "line": 350,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "nextRoundBtn",
+      "line": 352,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "endGameBtn",
+      "line": 353,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "nextRoundWaitMsg",
+      "line": 354,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "leaderboardModal",
+      "line": 363,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "lbTitle",
+      "line": 365,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeLeaderboardBtn",
+      "line": 365,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "leaderboardContent",
+      "line": 366,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "rulesModal",
+      "line": 372,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "rulesTitle",
+      "line": 374,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "closeRulesBtn",
+      "line": 374,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "settingsModal",
+      "line": 406,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "settingsTitle",
+      "line": 408,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "settingsCloseBtn",
+      "line": 408,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "musicVolLabel",
+      "line": 411,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "musicToggleBtn",
+      "line": 411,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "musicVolSlider",
+      "line": 412,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "sfxVolLabel",
+      "line": 415,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "sfxToggleBtn",
+      "line": 415,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "sfxVolSlider",
+      "line": 416,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "notifyDurationLabel",
+      "line": 419,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "notifyDurationSlider",
+      "line": 420,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "rotatePrompt",
+      "line": 428,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "rotateTitle",
+      "line": 437,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "rotateFullscreenBtn",
+      "line": 439,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "toastContainer",
+      "line": 442,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-launcher",
+      "line": 445,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-badge",
+      "line": 448,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "party-chat-panel",
+      "line": 450,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-main-col",
+      "line": 451,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-toggle",
+      "line": 452,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-members-toggle",
+      "line": 455,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-close-btn",
+      "line": 456,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-messages",
+      "line": 459,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-empty",
+      "line": 460,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-input-row",
+      "line": 462,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-input",
+      "line": 463,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-send-btn",
+      "line": 464,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-members",
+      "line": 467,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-members-heading",
+      "line": 468,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat-members-list",
+      "line": 469,
+      "file": "dutch.html"
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/activities.js",
+      "file": "assets/js/activities.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/chat.js",
+      "file": "assets/js/chat.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "https://giphy.com",
+      "line": 1281,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "link",
+      "value": "https://klipy.com",
+      "line": 1310,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "link",
+      "value": "https://giphy.com",
+      "line": 1311,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "replyX",
+      "line": 516,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "haGame",
+      "line": 777,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "haCall",
+      "line": 778,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "haPins",
+      "line": 779,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "haMembers",
+      "line": 780,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "haInbox",
+      "line": 781,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "id",
+      "value": "haSearch",
+      "line": 782,
+      "file": "assets/js/chat.js"
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/config.js",
+      "file": "assets/js/config.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/cosmetic-art.js",
+      "file": "assets/js/cosmetic-art.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/cosmetics.js",
+      "file": "assets/js/cosmetics.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "#/quests",
+      "line": 156,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "link",
+      "value": "#/shop",
+      "line": 290,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "link",
+      "value": "#/shop",
+      "line": 291,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "link",
+      "value": "#/quests",
+      "line": 291,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "link",
+      "value": "#/quests",
+      "line": 308,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "handler",
+      "value": "onKey event",
+      "line": 166,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "id",
+      "value": "cosPreviewTitle",
+      "line": 152,
+      "file": "assets/js/cosmetics.js"
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/dock.js",
+      "file": "assets/js/dock.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "#/shop",
+      "line": 427,
+      "file": "assets/js/dock.js"
+    },
+    {
+      "kind": "id",
+      "value": "lbWhere",
+      "line": 352,
+      "file": "assets/js/dock.js"
+    },
+    {
+      "kind": "id",
+      "value": "lbGame",
+      "line": 353,
+      "file": "assets/js/dock.js"
+    },
+    {
+      "kind": "id",
+      "value": "lbLeave",
+      "line": 354,
+      "file": "assets/js/dock.js"
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/firebase.js",
+      "file": "assets/js/firebase.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/icons.js",
+      "file": "assets/js/icons.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/keyline.js",
+      "file": "assets/js/keyline.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/live.js",
+      "file": "assets/js/live.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/main.js",
+      "file": "assets/js/main.js",
+      "line": 1
+    },
+    {
+      "kind": "id",
+      "value": "connectionNotice",
+      "line": 38,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "openQs",
+      "line": 837,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "newDmBtn",
+      "line": 857,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "newDmTop",
+      "line": 951,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "fBody",
+      "line": 954,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "activeNow",
+      "line": 954,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "afInput",
+      "line": 990,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "afBtn",
+      "line": 990,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "afResults",
+      "line": 991,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "goAdd",
+      "line": 1027,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "fFilter",
+      "line": 1031,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "fList",
+      "line": 1031,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ndSearch",
+      "line": 1092,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ndList",
+      "line": 1092,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "serverMenuBtn",
+      "line": 1189,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "topicLink",
+      "line": 1297,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "csPrev",
+      "line": 1383,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "csName",
+      "line": 1384,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "csIcons",
+      "line": 1385,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "csColors",
+      "line": 1386,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "jsCode",
+      "line": 1402,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "cpInv",
+      "line": 1512,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssName",
+      "line": 1590,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssIcons",
+      "line": 1591,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssColors",
+      "line": 1592,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssBanner",
+      "line": 1593,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssFind",
+      "line": 1605,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssMembers",
+      "line": 1605,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssCopy",
+      "line": 1612,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssCode",
+      "line": 1613,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssRegen",
+      "line": 1613,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "ssFriends",
+      "line": 1615,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "cmName",
+      "line": 1697,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "cmTopic",
+      "line": 1698,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "setPane",
+      "line": 1882,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "nTry",
+      "line": 1925,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spName",
+      "line": 2060,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spBio",
+      "line": 2061,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spAv",
+      "line": 2062,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spNoAv",
+      "line": 2063,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spPrev",
+      "line": 2067,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spReset",
+      "line": 2102,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spTheme",
+      "line": 2116,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spAcc",
+      "line": 2117,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spAccC",
+      "line": 2117,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spResetColors",
+      "line": 2120,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spCompact",
+      "line": 2122,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spFont",
+      "line": 2123,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spShare",
+      "line": 2143,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "id",
+      "value": "spAuto",
+      "line": 2144,
+      "file": "assets/js/main.js"
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/notify.js",
+      "file": "assets/js/notify.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/shards.js",
+      "file": "assets/js/shards.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/state.js",
+      "file": "assets/js/state.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/ui.js",
+      "file": "assets/js/ui.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/util.js",
+      "file": "assets/js/util.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "assets/js/voice-settings.js",
+      "file": "assets/js/voice-settings.js",
+      "line": 1
+    },
+    {
+      "kind": "id",
+      "value": "vsMic",
+      "line": 25,
+      "file": "assets/js/voice-settings.js"
+    },
+    {
+      "kind": "id",
+      "value": "vsOut",
+      "line": 26,
+      "file": "assets/js/voice-settings.js"
+    },
+    {
+      "kind": "id",
+      "value": "vsVol",
+      "line": 28,
+      "file": "assets/js/voice-settings.js"
+    },
+    {
+      "kind": "id",
+      "value": "vsVolN",
+      "line": 28,
+      "file": "assets/js/voice-settings.js"
+    },
+    {
+      "kind": "id",
+      "value": "vsTest",
+      "line": 30,
+      "file": "assets/js/voice-settings.js"
+    },
+    {
+      "kind": "id",
+      "value": "vsNote",
+      "line": 33,
+      "file": "assets/js/voice-settings.js"
+    },
+    {
+      "kind": "file",
+      "value": "app.js",
+      "file": "app.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "#i-lock",
+      "line": 306,
+      "file": "app.js"
+    },
+    {
+      "kind": "link",
+      "value": "#i-crown",
+      "line": 2828,
+      "file": "app.js"
+    },
+    {
+      "kind": "link",
+      "value": "#i-x",
+      "line": 2831,
+      "file": "app.js"
+    },
+    {
+      "kind": "link",
+      "value": "#i-crown",
+      "line": 4174,
+      "file": "app.js"
+    },
+    {
+      "kind": "link",
+      "value": "#i-crown",
+      "line": 5172,
+      "file": "app.js"
+    },
+    {
+      "kind": "handler",
+      "value": "onKey e",
+      "line": 113,
+      "file": "app.js"
+    },
+    {
+      "kind": "handler",
+      "value": "onFirstPhase step",
+      "line": 1830,
+      "file": "app.js"
+    },
+    {
+      "kind": "id",
+      "value": "tokenBalanceCount",
+      "line": 1898,
+      "file": "app.js"
+    },
+    {
+      "kind": "id",
+      "value": "vk-target-list",
+      "line": 3672,
+      "file": "app.js"
+    },
+    {
+      "kind": "id",
+      "value": "vk-countdown",
+      "line": 3775,
+      "file": "app.js"
+    },
+    {
+      "kind": "id",
+      "value": "earnCount",
+      "line": 4265,
+      "file": "app.js"
+    },
+    {
+      "kind": "file",
+      "value": "games/diceup/dice3d.js",
+      "file": "games/diceup/dice3d.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "games/diceup/diceup.css",
+      "file": "games/diceup/diceup.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "games/diceup/engine.js",
+      "file": "games/diceup/engine.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "games/diceup/game.js",
+      "file": "games/diceup/game.js",
+      "line": 1
+    },
+    {
+      "kind": "id",
+      "value": "hostBtn",
+      "line": 223,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "tokCount",
+      "line": 224,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "freeTok",
+      "line": 224,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "joinIn",
+      "line": 229,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "joinBtn",
+      "line": 229,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "copyCode",
+      "line": 481,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leaveBtn",
+      "line": 482,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "copyInvite",
+      "line": 487,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "startBtn",
+      "line": 510,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "board",
+      "line": 579,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "center",
+      "line": 595,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "centerPlay",
+      "line": 595,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "feedCenter",
+      "line": 596,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "feedForm",
+      "line": 597,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "feedIn",
+      "line": 597,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "tokens",
+      "line": 599,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "copyRoomCode",
+      "line": 603,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "muteBtn",
+      "line": 604,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leaveGameBtn",
+      "line": 605,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "players",
+      "line": 607,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "tradeSec",
+      "line": 608,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "mineSec",
+      "line": 609,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "feedRail",
+      "line": 610,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "feedFormRail",
+      "line": 611,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "feedInRail",
+      "line": 611,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "showWin",
+      "line": 848,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "aTimer",
+      "line": 864,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "bidCustom",
+      "line": 867,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "dropOut",
+      "line": 868,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "rollBtn",
+      "line": 874,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "payJail",
+      "line": 875,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "useCard",
+      "line": 876,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "rollBtn",
+      "line": 877,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "buyBtn",
+      "line": 882,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "passBtn",
+      "line": 883,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "payDebt",
+      "line": 891,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "bankrupt",
+      "line": 892,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "endBtn",
+      "line": 895,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "skipBtn",
+      "line": 899,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "payDebt2",
+      "line": 900,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "bidIn",
+      "line": 921,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "trBody",
+      "line": 1065,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "trWith",
+      "line": 1078,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "newTrade",
+      "line": 1160,
+      "file": "games/diceup/game.js"
+    },
+    {
+      "kind": "file",
+      "value": "games/diceup/index.html",
+      "file": "games/diceup/index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "../../assets/img/diceup-icon-v2.png",
+      "line": 8,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com",
+      "line": 9,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.gstatic.com",
+      "line": 10,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://www.gstatic.com",
+      "line": 11,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://firestore.googleapis.com",
+      "line": 12,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://identitytoolkit.googleapis.com",
+      "line": 13,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://securetoken.googleapis.com",
+      "line": 14,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app",
+      "line": 15,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@400;600;700;800&display=swap",
+      "line": 16,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "diceup.css",
+      "line": 17,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "root",
+      "line": 21,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "loading",
+      "line": 22,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "overlay",
+      "line": 24,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "toasts",
+      "line": 25,
+      "file": "games/diceup/index.html"
+    },
+    {
+      "kind": "file",
+      "value": "games/landlord/engine.js",
+      "file": "games/landlord/engine.js",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onTable null",
+      "line": 17,
+      "file": "games/landlord/engine.js"
+    },
+    {
+      "kind": "handler",
+      "value": "onTable null",
+      "line": 21,
+      "file": "games/landlord/engine.js"
+    },
+    {
+      "kind": "file",
+      "value": "games/landlord/game.js",
+      "file": "games/landlord/game.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "../../index.html",
+      "line": 5,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "link",
+      "value": "../../index.html",
+      "line": 6,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "rounds",
+      "line": 6,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "host",
+      "line": 6,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "codeIn",
+      "line": 6,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "join",
+      "line": 6,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "start",
+      "line": 12,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leave",
+      "line": 12,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "again",
+      "line": 12,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "next",
+      "line": 12,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "play",
+      "line": 14,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "pass",
+      "line": 14,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "hint",
+      "line": 14,
+      "file": "games/landlord/game.js"
+    },
+    {
+      "kind": "file",
+      "value": "games/landlord/index.html",
+      "file": "games/landlord/index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "icon.svg",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.gstatic.com",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito:wght@600;700;800;900&display=swap",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "landlord.css",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "root",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "overlay",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "toasts",
+      "line": 1,
+      "file": "games/landlord/index.html"
+    },
+    {
+      "kind": "file",
+      "value": "games/landlord/landlord.css",
+      "file": "games/landlord/landlord.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "games/skyhop/engine.js",
+      "file": "games/skyhop/engine.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "games/skyhop/game.js",
+      "file": "games/skyhop/game.js",
+      "line": 1
+    },
+    {
+      "kind": "id",
+      "value": "stage",
+      "line": 21,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "copy",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leave",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "chatForm",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "chatInput",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "chatMessages",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "rounds",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "start",
+      "line": 22,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leave",
+      "line": 26,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "next",
+      "line": 26,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "again",
+      "line": 27,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leave",
+      "line": 27,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "leave",
+      "line": 29,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "world",
+      "line": 29,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "table",
+      "line": 29,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "score",
+      "line": 29,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "roundLabel",
+      "line": 29,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "hint",
+      "line": 29,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "home",
+      "line": 38,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "restart",
+      "line": 38,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "solo",
+      "line": 45,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "host",
+      "line": 45,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "code",
+      "line": 45,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "id",
+      "value": "join",
+      "line": 45,
+      "file": "games/skyhop/game.js"
+    },
+    {
+      "kind": "file",
+      "value": "games/skyhop/index.html",
+      "file": "games/skyhop/index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "icon.svg",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.gstatic.com",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito:wght@600;700;800&display=swap",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "skyhop.css",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "app",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "solo",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "host",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "code",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "join",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "toast",
+      "line": 1,
+      "file": "games/skyhop/index.html"
+    },
+    {
+      "kind": "file",
+      "value": "games/skyhop/skyhop.css",
+      "file": "games/skyhop/skyhop.css",
+      "line": 1
+    }
+  ]
+}

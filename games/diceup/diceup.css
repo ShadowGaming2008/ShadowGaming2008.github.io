@@ -1,7 +1,7 @@
-:root{--bg:#171328;--panel:#221c3a;--panel2:#2a2346;--line:rgba(255,255,255,.08);--text:#ece9f7;--muted:#a39cc4;--faint:#766f96;--coral:#ff6b57;--green:#2fbf71;--teal:#123c3f;--ivory:#f6f1e7;--ink:#2a2440;--display:'Lilita One',system-ui,sans-serif;--ui:'Nunito Sans',system-ui,sans-serif}
+:root{--bg:#171328;--panel:#221c3a;--panel2:#2a2346;--line:rgba(255,255,255,.08);--text:#ece9f7;--muted:#b9b4cf;--faint:#9a94b5;--coral:#ff6b57;--green:#2fbf71;--teal:#123c3f;--ivory:#f6f1e7;--ink:#2a2440;--display:'Lilita One',system-ui,sans-serif;--ui:'Nunito Sans',system-ui,sans-serif}
 *{box-sizing:border-box}
 /* WebGL dice (dice3d.js): a wide, short stage; the canvas fills it */
-.dice.is-3d{display:block!important;width:clamp(150px,30cqw,340px);aspect-ratio:2.1;padding:0!important;margin:-4% 0 -2%}
+.dice.is-3d{display:block!important;width:clamp(150px,30cqw,340px);aspect-ratio:2.1;padding:0!important;margin:-2px 0 -2%}
 .dice.is-3d .dice3d{display:block;width:100%;height:100%}
 html,body{width:100%;height:100%;min-height:0;margin:0;overflow:hidden}
 body{background-color:var(--bg);background-image:repeating-linear-gradient(135deg,transparent 0 42px,rgba(255,255,255,.018) 42px 43px);color:var(--text);font:600 14px/1.35 var(--ui);-webkit-font-smoothing:antialiased}
@@ -179,7 +179,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .cp button{margin:0 16px 16px;color:white}
 .cp .btn-ghost{background:#3a3160}
 .home,.lobby{height:100dvh;min-height:0;overflow:hidden}
-.home{display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 15% 20%,#643e7255,transparent 35%),radial-gradient(ellipse at 82% 85%,#19626755,transparent 32%),linear-gradient(135deg,#171328,#211934)}
+.home{display:grid;place-items:center;padding:20px;background:var(--bg)}
 .home::before{content:'';position:absolute;width:52vmin;height:52vmin;border:1px solid #ffffff0b;transform:rotate(12deg);box-shadow:0 0 0 3vmin #ffffff04,0 0 0 7vmin #ffffff03;pointer-events:none}
 .home-card{position:relative;width:min(650px,100%);padding:clamp(20px,4vw,42px);border:1px solid var(--line);border-radius:20px;background:#221c3aee;box-shadow:0 25px 80px #08071377}
 .wordmark{margin:0;text-align:center;font:clamp(44px,8vw,70px)/1 var(--display);letter-spacing:.01em}
@@ -278,20 +278,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .lobby-invite{padding:0 14px 14px;justify-content:flex-start}
 .lobby-invite p{color:var(--muted)}
 .lobby-invite small{display:block;margin-top:12px;color:var(--muted);text-align:center}
-.lobby-preview{display:grid;place-items:center;padding:16px}
-.preview-board{position:relative;width:min(100%,min(46vh,440px));aspect-ratio:1;border:10px solid #a99d89;border-radius:15px;background:#f6f1e7;box-shadow:0 12px 30px #08071355}
-.preview-grid{position:absolute;inset:11%;border:2px solid #d7cfbf;background:repeating-linear-gradient(0deg,transparent 0 9%,#dbd3c4 9% 10%),repeating-linear-gradient(90deg,transparent 0 9%,#dbd3c4 9% 10%)}
-.preview-center{position:absolute;inset:28%;border-radius:10px;background:radial-gradient(circle,#286466,#123c3f);display:grid;align-content:center;justify-items:center;color:#ece9f7}
-.preview-center b{font:clamp(23px,4vw,38px) var(--display)}
-.preview-center b span{color:#ff907f}
-.preview-center small{color:#a39cc4}
+.lobby-preview{display:grid;place-items:center;padding:0;overflow:hidden}.lobby-preview img{width:100%;height:100%;min-height:0;object-fit:cover;object-position:center}
 @media(max-width:699px) and (orientation:portrait){.lobby{grid-template-columns:1fr;grid-template-rows:44px 74px minmax(0,1fr);overflow:hidden}
 .lobby-invite{display:none}
 .lobby-preview{grid-column:1;grid-row:2;padding:5px}
-.preview-board{height:64px;width:64px;border-width:3px;border-radius:8px}
-.preview-center{inset:27%}
-.preview-center b{font-size:13px}
-.preview-center small{display:none}
 .lobby-roster{grid-column:1;grid-row:3;grid-template-rows:minmax(0,.8fr) minmax(0,1.2fr);overflow:hidden}
 }
 @media(max-height:520px){.lobby{grid-template-columns:minmax(180px,1fr) minmax(200px,1fr) minmax(230px,1.2fr);grid-template-rows:44px minmax(0,1fr);padding:6px}
@@ -358,10 +348,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .tile .nm{letter-spacing:.01em}
 .tile-flag .flag{width:clamp(12px,2.5cqw,28px);height:clamp(12px,2.5cqw,28px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 2px #ffffff22,0 2px 4px #0006}
 .tile.mort{filter:grayscale(.8) brightness(.8);opacity:.7}
-.center{background:radial-gradient(ellipse at 50% 38%,#241d38 0,#17122a 55%,#120e1c 100%)}
+.center{background:#151026}
 .die{--s:clamp(34px,9cqw,100px)}
 .center-log{color:#bdb4da}
-.preview-board{border-color:#2a2340;background:#120e1c}
 
 /* ---------- Owned tiles, buildings, tokens beside their tile ---------- */
 .tile.owned{background:color-mix(in srgb,var(--oc) 52%,#221c35)}
@@ -562,7 +551,7 @@ html,body,.root{overflow:auto;height:auto}
 @keyframes cash-flash-up{0%,100%{color:inherit}25%{color:#4ee08f;transform:scale(1.08)}}
 @keyframes cash-flash-down{0%,100%{color:inherit}25%{color:#ff7a6e;transform:scale(.95)}}
 .tile.claimed{animation:tile-claim .9s ease-out}
-@keyframes tile-claim{0%{box-shadow:0 0 0 0 var(--oc,#fff)}30%{box-shadow:0 0 0 4px var(--oc,#fff),0 0 18px var(--oc,#fff);transform:scale(1.06);z-index:4}100%{box-shadow:0 0 0 0 transparent;transform:none}}
+@keyframes tile-claim{0%{box-shadow:0 0 0 0 var(--oc,#fff)}30%{box-shadow:0 0 0 4px var(--oc,#fff);transform:scale(1.06);z-index:4}100%{box-shadow:0 0 0 0 transparent;transform:none}}
 .tile.build-up .houses>*:last-child{animation:house-drop .55s cubic-bezier(.3,1.5,.5,1)}
 @keyframes house-drop{0%{opacity:0;transform:translateY(-140%) scale(1.4)}60%{opacity:1;transform:translateY(8%) scale(.95)}100%{transform:none}}
 .tile.build-down .houses{animation:house-fade .6s ease}
@@ -635,3 +624,5 @@ html,body,.root{overflow:auto;height:auto}
 .dlg.pop.pop-tile>h2,.dlg.pop.pop-tile>p{padding:0 14px}
 .dlg.pop.pop-tile>h2{padding-top:12px}
 .dlg.pop.pop-tile .pop-acts{margin:0;padding:0 12px 12px}
+
+.game.v2 .turn-line{position:relative;z-index:2}

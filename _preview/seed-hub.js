@@ -41,3 +41,23 @@ for(const [uid,id] of Object.entries(dmIds)){
 __seed('dms/maya_me/messages/m1',{senderId:'maya',senderName:'Maya',senderAvatarEmoji:'🐸',senderProfileColor:people.maya.profileColor,text:'Are we still doing Dutch after the first game?',ts:ts(3600000),expireAt:ts(-86400000),nonce:'dm-m1'});
 __seed('dms/maya_me/messages/m2',{senderId:'me',senderName:'Alex',senderAvatarEmoji:'🦊',senderProfileColor:people.me.profileColor,text:'Yep, I will set it up in a bit.',ts:ts(3500000),expireAt:ts(-86400000),nonce:'dm-m2'});
 __seed('dms/leo_me/messages/m1',{senderId:'leo',senderName:'Leo',senderAvatarEmoji:'🦁',senderProfileColor:people.leo.profileColor,text:'I found the house rules. Bringing them tonight.',ts:ts(5400000),expireAt:ts(-86400000),nonce:'dm-l1'});
+
+// Two more servers (one with unread messages), people in voice, a live lounge game and one stale entry that must not show.
+for(const [id,name,icon,color,unread] of [['book-club','Book Club','g:star','#2f9e73',true],['class-9b','Class 9B','g:rocket','#4f7fe8',false]]){
+  __seed(`users/me/servers/${id}`,{name,icon,color,joinedAt:ts(7200000)});
+  __seed(`servers/${id}`,{name,icon,color,ownerId:'maya',members,inviteCode:id.toUpperCase().slice(0,6)});
+  __seed(`servers/${id}/channels/general`,{name:'general',type:'text',position:0,createdAt:ts(7000000)});
+  seedRt(`lastMsg/s/${id}/general`,{t:unread?now-30000:now-99999999,by:'maya'});
+}
+const q=new URLSearchParams(location.search);
+seedRt('lounges/friday-night/v___voice__',{leo:{name:'Leo',c:'call1',m:1,t:now},sam:{name:'Sam',c:'call1',m:0,t:now},ghost:{name:'Ghost',c:'call1',t:now-900000}});
+if(q.has('act')) seedRt('loungeAct/friday-night/game-lounge',{g:'diceup',c:'PLAY',st:'lobby',hostName:'Maya',host:'maya',n:2,t:now});
+
+// ?red: three waiting direct messages from Leo and a ping in Friday Night's general channel.
+if(q.has('red')){
+  for(let i=1;i<4;i++) __seed(`dms/leo_me/messages/r${i}`,{senderId:'leo',senderName:'Leo',senderAvatarEmoji:'🦁',senderProfileColor:people.leo.profileColor,text:['Are you there?','We need one more for Dutch.','Saving you a seat 🎲'][i-1],ts:ts(60000*(4-i)),expireAt:ts(-86400000),nonce:`dm-r${i}`});
+  seedRt('lastMsg/d/leo_me',{t:now-50000,by:'leo'});
+  localStorage.setItem('hub.read.me',JSON.stringify({d_leo_me:now-600000}));
+  for(let i=0;i<2;i++) seedRt(`inbox/me/p${i}`,{k:'s_book-club_general',n:'Book Club',from:'maya',fromName:'Maya',text:'Are you coming?',t:now-20000-i*1000});
+  seedRt('inbox/me/p9',{k:'s_friday-night_dutch-table',n:'Friday Game Night',from:'leo',fromName:'Leo',text:'Your turn',t:now-5000}); seedRt('lastMsg/s/friday-night/dutch-table',{t:now-5000,by:'leo'});
+}

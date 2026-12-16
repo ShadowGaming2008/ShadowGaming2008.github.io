@@ -24,6 +24,28 @@ export const GAMES = {
         players: '2–6 players',
         length: '30–60 min',
         blurb: 'Roll, buy up the board, build hotels and trade your way to the last fortune standing.'
+    },
+    landlord: {
+        id: 'landlord',
+        name: 'Landlord',
+        url: 'games/landlord/index.html',
+        art: 'games/landlord/cover.webp',
+        icon: 'games/landlord/icon.png',
+        glyph: 'hat',
+        players: '3 players',
+        length: '10–20 min',
+        blurb: 'The Chinese classic Dou Dizhu. One landlord against two peasants, and the first empty hand wins.'
+    },
+    skyhop: {
+        id: 'skyhop',
+        name: 'Skyhop',
+        url: 'games/skyhop/index.html',
+        art: 'games/skyhop/cover.webp',
+        icon: 'games/skyhop/icon.png',
+        glyph: 'plane',
+        players: '1–6 players',
+        length: '2–5 min',
+        blurb: 'One button, one swallow, a whole town of chimneys. Everyone flies the same course at once.'
     }
 };
 

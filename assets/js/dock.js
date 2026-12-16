@@ -1,6 +1,7 @@
 // Activities: the game panel docked beside the chat, game lounges and
 // the game library.
-import { rtdb, ref, set, update, remove, onValue, onDisconnect } from './firebase.js';
+import { rtdb, ref, remove, onValue } from './firebase.js';
+import { keepLive, refreshLive, dropLive, isFresh, watchLive } from './live.js';
 import { esc, $, avatar, toast, blip, copyText, nameHtml } from './util.js';
 import { S, on, emit, who } from './state.js';
 import { promptBox } from './ui.js';
@@ -43,6 +44,7 @@ function setFocus(on2) {
     const b = $('#dockExpand');
     b.dataset.tip = on2 ? 'Show chat' : 'Focus game';
     b.setAttribute('aria-label', b.dataset.tip);
+    fitDock();
 }
 function wantsFocus() { try { return localStorage.getItem('hub.gameFocus') !== '0'; } catch { return true; } }
 
@@ -84,6 +86,7 @@ export function showDock() {
     $('#dock').hidden = false;
     appEl().classList.add('dock-open');
     $('#members').hidden = true;
+    fitDock();
 }
 
 export function closeActivity(silent) {
@@ -100,7 +103,7 @@ export function closeActivity(silent) {
 
 function hideDock() {
     $('#dock').hidden = true;
-    appEl().classList.remove('dock-open', 'dock-focus');
+    appEl().classList.remove('dock-open', 'dock-focus', 'dock-tight', 'dock-over', 'side-open');
     if (S.ctx?.type === 'server' && !S.prefs.hideMembers && innerWidth > 1180) $('#members').hidden = false;
 }
 
@@ -122,9 +125,9 @@ function onGameMessage(e) {
         const wasPlaying = a.status === 'playing' || a.questGameStarted;
         a.code = d.code || a.code;
         a.status = d.status || a.status || 'lobby';
-        if (a.status === 'playing') a.questGameStarted = true;
-        if (a.game === 'diceup' && a.status === 'finished' && wasPlaying && !a.questGameRecorded) {
-            a.questGameRecorded = true;
+        if (a.status === 'playing') { a.questGameStarted = true; a.questGameRecorded = false; }
+        if (a.game !== 'dutch' && a.status === 'finished' && wasPlaying && !a.questGameRecorded) {
+            a.questGameRecorded = true; a.questGameStarted = false;
             recordCompletedGame(S.user?.uid, a.game);
         }
         if (codeChanged && a.code !== a.joinedCode) a.host = true;
@@ -166,41 +169,109 @@ async function shareInvite() {
     }
 }
 
+// How wide the game is beside the chat. The chat always keeps MIN_CHAT. When the
+// game needs more than that leaves, the channel list folds into a drawer
+// (dock-tight), and on very narrow windows the game lies over the chat (dock-over).
+const MIN_GAME = 520, MIN_CHAT = 340, RAIL = 72, SIDE = 240;
+let wantedW = 0;        // what the player dragged it to, 0 = let the hub decide
+const roomFor = (withSide) => innerWidth - RAIL - (withSide ? SIDE : 0) - MIN_CHAT;
+function fitDock() {
+    const widest = roomFor(false);
+    const over = widest < MIN_GAME;
+    const natural = Math.max(MIN_GAME, Math.min(innerWidth * 0.56, roomFor(true)));
+    const w = Math.round(over ? Math.min(innerWidth - RAIL, 680) : Math.max(MIN_GAME, Math.min(wantedW || natural, widest)));
+    document.documentElement.style.setProperty('--dock-w', `${w}px`);
+    const beside = appEl().classList.contains('dock-open') && !appEl().classList.contains('dock-focus');
+    const tight = beside && (over || w > roomFor(true));
+    appEl().classList.toggle('dock-tight', tight);
+    appEl().classList.toggle('dock-over', beside && over);
+    if (!tight && innerWidth > 760) appEl().classList.remove('side-open');
+    const grip = $('#dockGrip');
+    grip.setAttribute('aria-valuemin', MIN_GAME);
+    grip.setAttribute('aria-valuemax', Math.max(MIN_GAME, widest));
+    grip.setAttribute('aria-valuenow', w);
+    return w;
+}
+function rememberW(w) {
+    wantedW = w;
+    try { if (w) localStorage.setItem('hub.gameW', String(w)); else localStorage.removeItem('hub.gameW'); } catch {}
+}
+
 function initGrip() {
     const grip = $('#dockGrip');
-    let startX = 0, startW = 0;
-    const move = (e) => {
-        const w = Math.max(520, Math.min(innerWidth * 0.75, startW + (startX - e.clientX)));
-        document.documentElement.style.setProperty('--dock-w', `${w}px`);
-    };
-    const up = () => {
-        grip.classList.remove('dragging');
+    let from = null;    // { x, w, id } while dragging
+    const end = () => {
+        if (!from) return;
+        from = null;
         appEl().classList.remove('dragging-dock');
-        removeEventListener('pointermove', move);
-        removeEventListener('pointerup', up);
-        try { localStorage.setItem('hub.dockW', getComputedStyle(document.documentElement).getPropertyValue('--dock-w')); } catch {}
+        rememberW($('#dock').offsetWidth);
     };
     grip.addEventListener('pointerdown', (e) => {
-        startX = e.clientX;
-        startW = $('#dock').offsetWidth;
-        grip.classList.add('dragging');
+        if (from || e.button) return;
+        e.preventDefault();
+        from = { x: e.clientX, w: $('#dock').offsetWidth, id: e.pointerId };
+        // Capture keeps the drag alive over the game, which is its own page.
+        grip.setPointerCapture(e.pointerId);
         appEl().classList.add('dragging-dock');
-        addEventListener('pointermove', move);
-        addEventListener('pointerup', up);
     });
-    try { const w = localStorage.getItem('hub.dockW'); if (w) document.documentElement.style.setProperty('--dock-w', w.trim()); } catch {}
+    grip.addEventListener('pointermove', (e) => {
+        if (!from || e.pointerId !== from.id) return;
+        wantedW = Math.max(MIN_GAME, from.w + from.x - e.clientX);
+        fitDock();
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => grip.addEventListener(n, end));
+    grip.addEventListener('dblclick', () => { rememberW(0); fitDock(); });
+    grip.addEventListener('keydown', (e) => {
+        const step = { ArrowLeft: 40, ArrowRight: -40 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        wantedW = Math.max(MIN_GAME, $('#dock').offsetWidth + step);
+        rememberW(fitDock());
+    });
+    try { wantedW = Math.max(0, parseInt(localStorage.getItem('hub.gameW'), 10) || 0); localStorage.removeItem('hub.dockW'); } catch {}
+    addEventListener('resize', fitDock);
+    fitDock();
 }
 
 // ─────────────────────────────────────────────────────────────────
 // Lounges: lounges/{sid}/{cid}/{uid}, loungeAct/{sid}/{cid}
 // ─────────────────────────────────────────────────────────────────
+// Voice channels use the same list, under lounges/{sid}/v_{channelId}.
 const loungeUnsubs = {};
+const rawLounges = {}, rawActs = {};
+const withoutTime = (o) => JSON.stringify(o, (k, v) => (k === 't' ? undefined : v));
+
+// Only people whose tab is still beating count. Returns true when that changed.
+function sweep(sid) {
+    const people = {}, acts = {};
+    for (const [cid, all] of Object.entries(rawLounges[sid] || {})) {
+        const here = Object.entries(all || {}).filter(([uid, p]) => isFresh(p) || (uid === S.user?.uid && S.lounge?.serverId === sid && S.lounge.channelId === cid));
+        if (here.length) people[cid] = Object.fromEntries(here);
+    }
+    for (const [cid, act] of Object.entries(rawActs[sid] || {})) if (isFresh(act) && act.c) acts[cid] = act;
+    const changed = withoutTime([people, acts]) !== withoutTime([S.lounges[sid] || {}, S.loungeActs[sid] || {}]);
+    S.lounges[sid] = people;
+    S.loungeActs[sid] = acts;
+    return changed;
+}
+setInterval(() => { if (Object.keys(loungeUnsubs).map(sweep).some(Boolean)) emit('lounges'); }, 20_000);
+
 export function watchServerLounges(sid) {
     if (loungeUnsubs[sid]) return;
+    watchLive();
+    let first = true;
     const u1 = onValue(ref(rtdb, `lounges/${sid}`), (s) => {
         const prev = S.lounges[sid] || {};
-        S.lounges[sid] = s.val() || {};
-        // join/leave sound for my lounge
+        rawLounges[sid] = s.val() || {};
+        // An entry of mine that stopped beating was left behind by a closed tab.
+        if (first) {
+            first = false;
+            for (const [cid, all] of Object.entries(rawLounges[sid])) {
+                const mine = all?.[S.user.uid];
+                if (mine && !isFresh(mine)) remove(ref(rtdb, `lounges/${sid}/${cid}/${S.user.uid}`)).catch(() => {});
+            }
+        }
+        if (!sweep(sid)) return;
         if (S.lounge?.serverId === sid && S.prefs.sound) {
             const cid = S.lounge.channelId;
             const a = Object.keys(prev[cid] || {}), b = Object.keys(S.lounges[sid][cid] || {});
@@ -210,16 +281,19 @@ export function watchServerLounges(sid) {
         emit('lounges');
     }, () => {});
     const u2 = onValue(ref(rtdb, `loungeAct/${sid}`), (s) => {
-        S.loungeActs[sid] = s.val() || {};
+        const before = rawActs[sid] && S.loungeActs[sid];   // nothing to compare with the first time
+        rawActs[sid] = s.val() || {};
+        if (!sweep(sid)) return;
+        if (before) for (const [cid, act] of Object.entries(S.loungeActs[sid])) {
+            if (act.c !== before[cid]?.c && act.host !== S.user.uid) emit('lounge-game', { sid, cid, act });
+        }
         emit('lounges');
     }, () => {});
     loungeUnsubs[sid] = () => { u1(); u2(); };
 }
 export function unwatchServerLounges(sid) {
     loungeUnsubs[sid]?.();
-    delete loungeUnsubs[sid];
-    delete S.lounges[sid];
-    delete S.loungeActs[sid];
+    for (const o of [loungeUnsubs, rawLounges, rawActs, S.lounges, S.loungeActs]) delete o[sid];
 }
 
 function personPayload() {
@@ -227,23 +301,21 @@ function personPayload() {
     return {
         name: me.username || 'Player', avatarEmoji: me.avatarEmoji || null,
         profileColor: me.profileColor || null, photoURL: me.photoURL || null,
-        ...(S.activity?.code ? { g: S.activity.game } : {}), t: Date.now()
+        ...(S.activity?.code ? { g: S.activity.game } : {})
     };
 }
+const loungePath = (l) => `lounges/${l.serverId}/${l.channelId}/${S.user.uid}`;
 function setLoungePerson() {
-    if (!S.lounge) return;
-    const r = ref(rtdb, `lounges/${S.lounge.serverId}/${S.lounge.channelId}/${S.user.uid}`);
-    set(r, personPayload()).catch(() => {});
+    if (S.lounge) refreshLive(loungePath(S.lounge)).catch(() => {});
 }
 
 export function enterLounge(sid, cid) {
     if (S.lounge?.serverId === sid && S.lounge?.channelId === cid) return;
     leaveLounge(true);
     S.lounge = { serverId: sid, channelId: cid };
-    const r = ref(rtdb, `lounges/${sid}/${cid}/${S.user.uid}`);
-    onDisconnect(r).remove().then(() => set(r, personPayload())).catch(err => {
+    keepLive(loungePath(S.lounge), personPayload).catch(err => {
         console.warn('lounge', err);
-        toast('Could not join the lounge. The Realtime Database rules may need the update in database.rules.json.', 'error');
+        toast('Could not join the lounge. Check your connection and try again.', 'error');
     });
     renderLoungeBar();
     if (S.prefs.sound) blip('join');
@@ -251,27 +323,24 @@ export function enterLounge(sid, cid) {
 
 export function leaveLounge(quiet) {
     if (!S.lounge) return;
-    const { serverId, channelId } = S.lounge;
-    const r = ref(rtdb, `lounges/${serverId}/${channelId}/${S.user.uid}`);
-    remove(r).catch(() => {});
-    onDisconnect(r).cancel?.();
+    dropLive(loungePath(S.lounge));
     S.lounge = null;
     renderLoungeBar();
     if (!quiet && S.prefs.sound) blip('leave');
     emit('lounges');
 }
 
+const actPath = (l) => `loungeAct/${l.serverId}/${l.channelId}`;
 function syncLoungeAct() {
     const a = S.activity;
-    if (!a?.lounge || !a.code || !a.host) { if (S.lounge) setLoungePerson(); return; }
-    const r = ref(rtdb, `loungeAct/${a.lounge.serverId}/${a.lounge.channelId}`);
-    set(r, { g: a.game, c: a.code, st: a.status || 'lobby', host: S.user.uid, hostName: S.me.username || 'Player', n: a.players || 1, t: Date.now() }).catch(() => {});
-    onDisconnect(r).remove().catch(() => {});
+    if (a?.lounge && a.code && a.host) {
+        keepLive(actPath(a.lounge), () => ({ g: a.game, c: a.code, st: a.status || 'lobby', host: S.user.uid, hostName: S.me.username || 'Player', n: a.players || 1 })).catch(() => {});
+    }
     setLoungePerson();
 }
 function clearLoungeAct() {
     const a = S.activity;
-    if (a?.lounge && a.host) remove(ref(rtdb, `loungeAct/${a.lounge.serverId}/${a.lounge.channelId}`)).catch(() => {});
+    if (a?.lounge && a.host) dropLive(actPath(a.lounge));
 }
 
 function renderLoungeBar() {
@@ -289,32 +358,45 @@ function renderLoungeBar() {
 }
 on('lounges', renderLoungeBar);
 
+// The lounge is a row of seats: whoever is here, then an empty one for you.
+let seatsBefore = { key: '', ids: [] };
 export function renderLoungeView(host, sid, cid) {
-    const ch = S.channels[cid] || {};
     const people = S.lounges[sid]?.[cid] || {};
     const act = S.loungeActs[sid]?.[cid];
     const inside = S.lounge?.serverId === sid && S.lounge?.channelId === cid;
-    const ids = Object.keys(people);
+    const ids = Object.keys(people).sort((a, b) => (b === S.user.uid) - (a === S.user.uid));
     const g = act ? GAMES[act.g] : null;
     const mineAct = act && S.activity?.code === act.c;
-    host.innerHTML = `<div class="lounge">
-        <div class="lounge-hero">
-            <h2>${esc(ch.name || 'Game lounge')}</h2>
-            <p>${ids.length ? `${ids.length} ${ids.length === 1 ? 'person is' : 'people are'} hanging out here.` : 'Nobody is here yet. Join and start a game, friends can jump in from the server.'}</p>
-        </div>
-        ${ids.length ? `<div class="lounge-tiles">${ids.map(uid => {
-            const p = who(uid, people[uid]);
-            return `<button class="lounge-tile${people[uid].g ? ' playing' : ''}" data-lp="${uid}">${avatar(p, 64)}<span class="lt-name">${esc(p.username)}</span>${people[uid].g ? `<span class="lt-game">${esc(GAMES[people[uid].g]?.name || '')}</span>` : ''}</button>`;
-        }).join('')}</div>` : ''}
-        ${act ? `<div class="act-card" style="max-width:460px;width:100%"><div class="ac-art" style="background-image:url('${g?.art}')"></div><div class="ac-body"><span class="ac-kicker">${esc(act.hostName)} is hosting</span><span class="ac-title">${esc(g?.name || 'Game')}</span><span class="ac-meta">${esc(STATUS_LABEL[act.st] || 'Lobby')}, room <span class="code">${esc(act.c)}</span></span><div class="ac-row">${mineAct ? '<button class="btn btn-ghost btn-sm" data-l-open>Open game</button>' : `<button class="btn btn-brass btn-sm" data-l-join>${act.st === 'lobby' ? 'Join game' : 'Try to join'}</button>`}</div></div></div>` : ''}
-        <div class="lounge-acts">
-            ${inside ? `<button class="btn btn-ghost" data-l-leave>Leave lounge</button>` : `<button class="btn btn-primary" data-l-enter>Join lounge</button>`}
-        </div>
-        ${!act ? `<div class="lounge-games">${Object.values(GAMES).map(gg => `<button class="game-mini" data-l-start="${gg.id}"><img src="${gg.icon}" alt=""><span><b>Start ${esc(gg.name)}</b><small>${gg.players}</small></span></button>`).join('')}</div>` : ''}
-    </div>`;
+    const key = `${sid}/${cid}`;
+    const isNew = (uid) => seatsBefore.key === key && !seatsBefore.ids.includes(uid);
+    const others = ids.filter(id => id !== S.user.uid).length;
+    const line = inside ? (others ? `You and ${others} other${others === 1 ? '' : 's'}` : 'Only you so far')
+        : ids.length ? `${ids.length} ${ids.length === 1 ? 'person' : 'people'} here` : 'Nobody is here yet';
+    host.innerHTML = `<div class="lounge-page"><div class="lounge-in">
+        <section class="lg-room">
+            <div class="lg-seats">
+                ${ids.map(uid => {
+                    const p = who(uid, people[uid]), playing = GAMES[people[uid].g]?.name;
+                    return `<button class="lg-seat${isNew(uid) ? ' is-new' : ''}" data-lp="${esc(uid)}" aria-label="${esc(p.username)}${playing ? `, playing ${esc(playing)}` : ''}. Open profile"><span class="lg-face">${avatar(p, 60)}</span><b>${esc(p.username)}</b><small>${playing ? `Playing ${esc(playing)}` : 'Hanging out'}</small></button>`;
+                }).join('')}
+                ${inside ? '' : `<button class="lg-seat lg-free" data-l-enter><span class="lg-face">${ic('plus', 24)}</span><b>Take a seat</b></button>`}
+            </div>
+            <div class="lg-foot"><span>${line}</span>${inside ? `<button class="btn btn-ghost btn-sm" data-l-voice>${ic('sound', 16)} Talk</button><button class="btn btn-ghost btn-sm" data-l-leave>${ic('leave', 16)} Leave</button>` : '<button class="btn btn-primary btn-sm" data-l-enter>Join lounge</button>'}</div>
+        </section>
+        ${act && g ? `<section class="lg-now">
+            <div class="lg-now-art" style="background-image:url('${g.art}')"></div>
+            <div class="lg-now-text"><h3>${esc(g.name)}</h3><p>${esc(act.hostName)} is hosting. ${act.st === 'lobby' ? 'Waiting for players.' : esc(STATUS_LABEL[act.st] || '') + '.'}</p><p class="lg-code">Room <b>${esc(act.c)}</b>${act.n > 1 ? `, ${act.n} players` : ''}</p></div>
+            ${mineAct ? '<button class="btn btn-ghost" data-l-open>Open game</button>' : `<button class="btn btn-ok" data-l-join>${act.st === 'lobby' ? 'Join game' : 'Try to join'}</button>`}
+        </section>` : ''}
+        <section class="lg-games"><h3>${act ? 'Start something else' : 'Start a game'}</h3>
+            <div class="lg-grid">${Object.values(GAMES).map(gg => `<button class="lg-game" data-l-start="${gg.id}" aria-label="Start ${esc(gg.name)}"><span class="lg-art"><img src="${gg.art}" alt="" loading="lazy"></span><span class="lg-cap"><b>${esc(gg.name)}</b><small>${esc(gg.players)}</small></span></button>`).join('')}</div>
+        </section>
+    </div></div>`;
+    seatsBefore = { key, ids };
     host.onclick = (e) => {
         if (e.target.closest('[data-l-enter]')) { enterLounge(sid, cid); emit('lounges'); return; }
         if (e.target.closest('[data-l-leave]')) { leaveLounge(); return; }
+        if (e.target.closest('[data-l-voice]')) { go({ type: 'server', id: sid, channelId: '__voice__' }); return; }
         if (e.target.closest('[data-l-open]')) { showDock(); return; }
         if (e.target.closest('[data-l-join]')) { if (!inside) enterLounge(sid, cid); openActivity(act.g, { join: act.c }); return; }
         const st = e.target.closest('[data-l-start]');
@@ -340,9 +422,9 @@ export function renderLibrary(host) {
                 <div class="gl-body">
                     <div class="gl-title"><img src="${g.icon}" alt=""><h3>${esc(g.name)}</h3></div>
                     <p>${esc(g.blurb)}</p>
-                    <dl class="gl-facts"><div><dt>Players</dt><dd>${esc(g.players.replace(' players', ''))}</dd></div><div><dt>Game length</dt><dd>${esc(g.length)}</dd></div></dl>
+                    <dl class="gl-facts"><div><dt>Players</dt><dd>${esc(g.players.replace(/ players?/, ''))}</dd></div><div><dt>Game length</dt><dd>${esc(g.length)}</dd></div></dl>
                     ${here.length ? `<div class="gl-live"><span class="gl-faces">${faces}</span>${here.length === 1 ? `${esc(who(here[0][0], { name: here[0][1].name }).username)} is playing` : `${here.length} friends are playing`}</div>` : ''}
-                    <div class="gl-acts"><button class="btn btn-primary" data-lib-host="${g.id}">Host a game</button><button class="btn btn-ghost" data-lib-join="${g.id}">Join with code</button><a class="gl-shop" href="#/shop">${SHOP_LINK[g.id] || 'Shop'}</a></div>
+                    <div class="gl-acts"><button class="btn btn-primary" data-lib-host="${g.id}">Host a game</button><button class="btn btn-ghost" data-lib-join="${g.id}">Join with code</button>${SHOP_LINK[g.id] ? `<a class="gl-shop" href="#/shop">${SHOP_LINK[g.id]}</a>` : ''}</div>
                 </div>
             </article>`;
         }).join('')}</div>

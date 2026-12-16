@@ -194,7 +194,7 @@ export function renderMarkdown(raw, { nameFor, meUid } = {}) {
 
     // Emoji-only messages render bigger
     const stripped = String(raw || '').replace(/\s/g, '');
-    const jumbo = stripped.length > 0 && stripped.length <= 24 && /^(\p{Extended_Pictographic}|‍|️|\p{Emoji_Modifier})+$/u.test(stripped);
+    const jumbo = stripped.length > 0 && stripped.length <= 60 && /^(?:\p{RI}{2}|[0-9#]\uFE0F?\u20E3|\p{Extended_Pictographic}|\u200D|\uFE0F|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}])+$/u.test(stripped) && [...new Intl.Segmenter().segment(stripped)].length <= 12;
 
     return { html, images, mentionsMe, jumbo };
 }
@@ -246,11 +246,3 @@ export function levelFromXP(xp) {
 export const AVATARS = AVATAR_GLYPHS.map(k => `g:${k}`);
 export const ACCENTS = ['#5865f2', '#4f7df0', '#2fb17a', '#e5484d', '#e8b04b', '#d94e9a', '#1ea7c9', '#f07a3c'];
 export const QUICK_REACTIONS = ['👍', '😂', '❤️', '🔥', '😮', '😢', '🎉', '👀'];
-export const EMOJI_SET = {
-    'Smileys': '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 💩 🤡 👻 👽 🤖'.split(' '),
-    'Gestures': '👍 👎 👊 ✊ 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✌️ 🤞 🤟 🤘 👌 🤌 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤙 💪 🫡 🫶'.split(' '),
-    'Hearts': '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✨ ⭐ 🌟 💫 🔥 💯 💢 💥 💤'.split(' '),
-    'Games': '🎲 🃏 ♠️ ♥️ ♦️ ♣️ 🎮 🕹️ 🎯 🏆 🥇 🥈 🥉 🎰 🧩 ♟️ 🎳 🏁 🚩 🎉 🎊 🎁 💰 💸 🪙 🏠 🏨 🏦 🚂 ⛓️'.split(' '),
-    'Food': '🍕 🍔 🍟 🌭 🍿 🧂 🥓 🥚 🧇 🥞 🍞 🥐 🧀 🍗 🍖 🌮 🌯 🥗 🍝 🍜 🍣 🍱 🍩 🍪 🎂 🍰 🧁 🍫 🍬 🍭 ☕ 🧋 🥤 🍺'.split(' '),
-    'Animals': '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐢 🐍 🦖 🐙 🦑 🦀 🐬 🐳 🦈'.split(' ')
-};

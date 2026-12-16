@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<base href="/">
 <meta charset="UTF-8">
+<base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>ChatLoop</title>
-<meta name="description" content="Chat with friends, hang out in lounges and play Dutch and DiceUp together.">
+<meta name="description" content="Chat with friends, hang out in lounges and play Dutch, DiceUp, Landlord and Skyhop together.">
 <meta name="theme-color" content="#313338">
 <meta name="google-adsense-account" content="ca-pub-8718398889826506">
 <link rel="icon" href="assets/img/chatloop-icon.png" type="image/png">
@@ -17,7 +17,8 @@
 <link rel="preconnect" href="https://securetoken.googleapis.com">
 <link rel="preconnect" href="https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app">
 <link rel="stylesheet" href="assets/css/app.css">
-<link rel="stylesheet" href="assets/css/cosmetics.css">
+<link rel="stylesheet" href="assets/css/cosmetics.css?v=1216">
+<script type="importmap">{"imports":{"https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js":"/_preview/fb-app.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js":"/_preview/fb-firestore.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js":"/_preview/fb-auth.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js":"/_preview/fb-database.js"}}</script>
 <noscript><style>.boot{display:none}</style></noscript>
 <script>
     // Apply saved look before first paint so there is no flash of the wrong theme.
@@ -36,7 +37,6 @@
         if (fs) document.documentElement.style.setProperty('--font-scale', fs);
     } catch (e) {}
 </script>
-<script type="importmap">{"imports":{"https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js":"/_preview/fb-app.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js":"/_preview/fb-firestore.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js":"/_preview/fb-auth.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js":"/_preview/fb-database.js"}}</script>
 </head>
 <body>
 
@@ -48,6 +48,7 @@
         <nav class="gate-nav" aria-label="On this page">
             <a href="#dutch">Dutch</a>
             <a href="#diceup">DiceUp</a>
+            <a href="#more">More games</a>
             <a href="#questions">Questions</a>
             <a href="#gateForm" class="gate-nav-cta">Sign in</a>
         </nav>
@@ -55,15 +56,19 @@
 
     <section class="gate-hero">
         <div class="gate-intro">
-            <h1>Card nights and board games with your friends, right in the browser.</h1>
-            <p>ChatLoop is a free place to chat with friends and play two multiplayer games together: <a href="#dutch">Dutch</a>, a quick memory card game, and <a href="#diceup">DiceUp</a>, a board game about buying cities and building hotels.</p>
-            <p>Nothing to download. It works on computers, Chromebooks, tablets and phones, and up to six people can play at one table.</p>
+            <h1>Game night with your friends, in one browser tab</h1>
+            <p>Chat, hang out in a lounge and start a game without sending anyone a link. Free, with nothing to download.</p>
+            <div class="gate-games">
+                <a href="#dutch"><img src="assets/img/dutch-cover-v2.webp" alt="" width="240" height="135"><b>Dutch</b><span>Memory card game</span></a>
+                <a href="#diceup"><img src="assets/img/diceup-cover-v2.webp" alt="" width="240" height="135"><b>DiceUp</b><span>Buy up the board</span></a>
+                <a href="#more"><img src="games/landlord/cover.webp" alt="" width="240" height="135"><b>Landlord</b><span>One against two</span></a>
+                <a href="#more"><img src="games/skyhop/cover.webp" alt="" width="240" height="135"><b>Skyhop</b><span>One-button race</span></a>
+            </div>
             <a class="btn btn-primary gate-play" href="dutch.html">Play Dutch as a guest</a>
         </div>
     <form class="gate-card" id="gateForm" novalidate>
-        <img class="gate-logo" src="assets/img/chatloop-icon.png" alt="" width="48" height="48">
-        <h2 id="gateTitle">Welcome back!</h2>
-        <p class="gate-sub" id="gateSub">Sign in to chat with your friends and jump into a game.</p>
+        <h2 id="gateTitle">Sign in</h2>
+        <p class="gate-sub" id="gateSub">Your friends, servers and stats are where you left them.</p>
         <button type="button" class="btn btn-google" id="googleBtn">
             <span id="googleIcon" aria-hidden="true"></span>
             Continue with Google
@@ -145,6 +150,23 @@
         </div>
     </section>
 
+    <section class="gate-sec" id="more">
+        <h2>Two more for the table</h2>
+        <div class="gate-more">
+            <article>
+                <img src="games/landlord/cover.webp" alt="" width="480" height="270" loading="lazy">
+                <h3>Landlord</h3>
+                <p>Dou Dizhu, the card game half of China grew up with. Bid for the landlord seat, then hold out alone against two peasants. The first empty hand wins. For 3 players.</p>
+            </article>
+            <article>
+                <img src="games/skyhop/cover.webp" alt="" width="480" height="270" loading="lazy">
+                <h3>Skyhop</h3>
+                <p>Tap to keep a swallow in the air above a canal town. Everyone flies the same course at the same time, and the last one flying takes the round. For 1 to 6 players.</p>
+            </article>
+        </div>
+        <p class="gate-note">Both need a free ChatLoop account.</p>
+    </section>
+
     <section class="gate-sec" id="hub">
         <h2>Chat while you play</h2>
         <p class="gate-lede">ChatLoop works like a group chat built around game night.</p>
@@ -160,9 +182,9 @@
         <h2>Questions</h2>
         <dl class="gate-faq">
             <dt>Is it free?</dt>
-            <dd>Yes. ChatLoop and both games are free to play. Ads in the games help pay for running the site.</dd>
+            <dd>Yes. ChatLoop and all its games are free to play. Ads in the games help pay for running the site.</dd>
             <dt>Do I need an account?</dt>
-            <dd>Not for Dutch, you can play as a guest. Chat and DiceUp need a free account, made with Google or an email address.</dd>
+            <dd>Not for Dutch, you can play as a guest. Chat and the other games need a free account, made with Google or an email address.</dd>
             <dt>Which devices does it work on?</dt>
             <dd>Any up-to-date browser on a computer, Chromebook, tablet or phone. On a phone the games play best turned sideways.</dd>
             <dt>How do I play with friends?</dt>
@@ -265,7 +287,7 @@
     <aside class="members" id="members" hidden></aside>
 
     <section class="dock" id="dock" hidden aria-label="Activity">
-        <div class="dock-grip" id="dockGrip" aria-hidden="true"></div>
+        <div class="dock-grip" id="dockGrip" role="separator" aria-orientation="vertical" aria-label="Resize the game" tabindex="0"></div>
         <header class="dock-head">
             <span class="dock-game" id="dockGame"></span>
             <span class="dock-room" id="dockRoom"></span>
@@ -293,7 +315,7 @@
 <div id="layer"></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
-<script type="module" src="/_preview/seed-hub.js?v=11"></script>
+<script type="module" src="/_preview/seed-hub.js?v=12"></script>
 <script type="module" src="/assets/js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,48 @@
+/* Skyhop: cut paper at dusk. Slate and plum around it, lantern yellow for the button to press. */
+:root {
+    --bg: #2c3050; --panel: #3a3f64; --raise: #474d77; --raise-2: #555c8a; --field: #2c3050; --line: #5a618d;
+    --text: #fff6e3; --muted: #c9c6d8; --accent: #f3c765; --accent-2: #ffd77c; --accent-ink: #2b2540; --focus: #ffe9ad;
+    --display: 'Grandstander', system-ui, sans-serif; --ui: 'Nunito Sans', system-ui, sans-serif; --r: 10px;
+    --ease: cubic-bezier(.23, 1, .32, 1);
+}
+.seat-row:not(.open) .av { box-shadow: 0 0 0 3px var(--bird, transparent); }
+.sky { position: relative; height: 100%; overflow: hidden; }
+#world { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+.hud { position: absolute; inset: 12px 14px auto; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.hud .tools { pointer-events: auto; margin-left: auto; }
+.hud .tool { background: rgba(44, 48, 80, .86); }
+.hud .round { padding: 8px 12px; border-radius: 10px; background: rgba(44, 48, 80, .86); font-weight: 700; }
+.hud .round:empty { display: none; }
+.score { position: absolute; left: 50%; top: -2px; transform: translateX(-50%); font: 800 clamp(44px, 11vh, 78px)/1 var(--display); color: var(--text); text-shadow: 0 3px 0 #4a3a58; font-variant-numeric: tabular-nums; }
+.racers { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; min-width: 132px; border-radius: 10px; background: rgba(44, 48, 80, .86); font-size: 13px; }
+.racers:empty { display: none; }
+.racers li { display: flex; align-items: center; gap: 8px; padding: 2px 6px; transition: opacity .2s ease; }
+.racers li.out { opacity: .6; }
+.racers i { width: 14px; height: 9px; border-radius: 60% 40% 60% 40%; background: var(--c); }
+.racers b { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.shout { position: absolute; left: 0; right: 0; top: 34%; text-align: center; pointer-events: none; }
+.shout span { display: inline-block; font: 800 clamp(64px, 19vh, 130px)/1 var(--display); text-shadow: 0 5px 0 #4a3a58; animation: count .5s var(--ease); }
+.shout span.ready { font-size: clamp(26px, 6vh, 42px); text-shadow: 0 3px 0 #4a3a58; }
+@keyframes count { from { opacity: 0; transform: scale(1.5); } }
+.panel-slot { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.sheet { pointer-events: auto; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 16px 18px; border-radius: 14px; background: #fff6e3; color: #332f4d; box-shadow: 0 5px 0 #b98390; animation: sheet-in .26s var(--ease); }
+.sheet.wide { width: auto; min-width: min(320px, calc(100% - 24px)); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(18px) rotate(-1.2deg); } }
+.sheet h2 { font: 800 22px/1.2 var(--display); }
+.sheet dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 20px; margin: 8px 0; }
+.sheet dd { margin: 0; font: 800 20px/1.2 var(--display); text-align: right; }
+.sheet p, .sheet .pay li { color: #5d5874; }
+.sheet table { width: 100%; margin: 8px 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sheet th, .sheet td { padding: 4px 8px; text-align: right; font-weight: 700; }
+.sheet thead th { color: #5d5874; font-size: 12.5px; padding-block: 0; }
+.sheet tbody td:first-child { padding-left: 3px; text-align: left; width: 34px; line-height: 0; }
+.sheet tbody th { text-align: left; white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.sheet tr > :last-child { padding-right: 0; }
+.sheet .t { font: 800 18px/1.2 var(--display); }
+.sheet .face { display: inline-block; border-radius: 50%; box-shadow: 0 0 0 3px var(--bird); line-height: 0; }
+.sheet .own th { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: #e2705a; }
+.sheet-acts { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: #5d5874; }
+.sheet .btn:not(.primary) { background: #e9dcc6; color: #332f4d; }
+@media (max-height: 460px) { .sheet .pay ul { grid-template-columns: 1fr 1fr; column-gap: 22px; } .sheet .face .av { transform: scale(.85); } .sheet { padding: 11px 16px; } .sheet th, .sheet td { padding-block: 2px; } .sheet-acts { margin-top: 8px; } .racers { font-size: 12px; } }
+/* The panel already says the score. */
+:has(> #panel .sheet) .score, :has(#panel .sheet) > .hud .score { visibility: hidden; }

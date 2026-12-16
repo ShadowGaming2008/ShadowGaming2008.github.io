@@ -5,6 +5,7 @@ let autoId = 0;
 const copy = v => v instanceof Timestamp ? new Timestamp(v.seconds, v.nanoseconds) : Array.isArray(v) ? v.map(copy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v;
 const pathOf = parts => parts.flat().filter(x => x != null && x !== '').join('/');
 export class Timestamp {
+ valueOf() { return this.toMillis(); }
   constructor(seconds = Math.floor(Date.now()/1000), nanoseconds = 0) { this.seconds = seconds; this.nanoseconds = nanoseconds; }
   toMillis() { return this.seconds * 1000 + Math.floor(this.nanoseconds / 1e6); }
   toDate() { return new Date(this.toMillis()); }
@@ -68,6 +69,7 @@ function fire(l) { queueMicrotask(()=>{ if(!listeners.has(l))return; const q=l.r
 function changed() { listeners.forEach(fire); }
 export function onSnapshot(ref, next, error) { const l={ref,next,error,previous:[]};listeners.add(l);fire(l);return()=>listeners.delete(l); }
 export async function getDoc(ref) { return new DocSnap(ref,docs.get(ref.path)); }
+export async function getCountFromServer(ref) { const n=matching(ref).length;return {data:()=>({count:n})}; }
 export async function getDocs(ref) { const d=matching(ref);return new QuerySnap(d); }
 export async function setDoc(ref, data, options={}) { docs.set(ref.path,applyMerge(docs.get(ref.path),data,!!options.merge));changed(); }
 export async function updateDoc(ref, data) { if(!docs.has(ref.path))throw new Error('document does not exist'); docs.set(ref.path,applyMerge(docs.get(ref.path),data,true));changed(); }

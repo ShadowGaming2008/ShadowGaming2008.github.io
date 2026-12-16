@@ -487,7 +487,7 @@ function renderLobby() {
             <button class="btn btn-coral btn-block" id="copyInvite">Copy invite code</button>
             <small>2 to 6 players</small>
         </div>
-        <div class="lobby-preview panel"><div class="preview-board"><div class="preview-grid"></div><div class="preview-center"><b>Dice<span>Up</span></b><small>Night Arcade</small></div></div></div>
+        <div class="lobby-preview panel"><img src="../../assets/img/diceup-cover-v2.webp" alt=""></div>
         <div class="lobby-roster">
             <div class="seats">${seats}</div>
             ${me ? `<div class="pickers">

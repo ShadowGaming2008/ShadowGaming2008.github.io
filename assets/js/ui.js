@@ -1,5 +1,5 @@
 // Modals, popovers, menus and tooltips.
-import { esc, el, EMOJI_SET } from './util.js';
+import { esc, el } from './util.js';
 import { ic, glyph, glyphKey } from './icons.js';
 
 const layer = () => document.getElementById('layer');
@@ -188,46 +188,6 @@ export function promptBox({ title, sub, label, value = '', placeholder = '', con
         input.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
         setTimeout(() => { input.focus(); input.select(); }, 40);
     });
-}
-
-// Emoji picker popover
-const RECENT_KEY = 'hub.recentEmoji';
-export function emojiPicker(anchor, onPick, opts = {}) {
-    if (togglePopover(anchor)) return null;
-    let recent = [];
-    try { recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch {}
-    const cats = { ...(recent.length ? { 'Recent': recent } : {}), ...EMOJI_SET };
-    const catIcons = { Recent: 'clock', Smileys: 'smile', Gestures: 'thumb', Hearts: 'heart', Games: 'gamepad', Food: 'cup', Animals: 'paw' };
-    const node = el(`<div class="picker">
-        <input class="input" placeholder="Find an emoji" aria-label="Find an emoji">
-        <div class="pk-cats">${Object.keys(cats).map(c => `<button data-cat="${c}" data-tip="${c}">${ic(catIcons[c] || 'dots', 18)}</button>`).join('')}</div>
-        <div class="pk-grid"></div>
-    </div>`);
-    const grid = node.querySelector('.pk-grid');
-    const draw = (filter = '') => {
-        grid.innerHTML = Object.entries(cats).map(([cat, list]) => {
-            const items = filter ? list.filter(e => e.includes(filter)) : list;
-            if (!items.length) return '';
-            return `<h6 id="pk-${cat}">${cat}</h6><div class="row">${items.map(e => `<button data-e="${e}">${e}</button>`).join('')}</div>`;
-        }).join('') || `<p class="sp-empty">Type an emoji character to find it, or pick from the list.</p>`;
-    };
-    draw();
-    grid.addEventListener('click', e => {
-        const b = e.target.closest('[data-e]');
-        if (!b) return;
-        const em = b.dataset.e;
-        recent = [em, ...recent.filter(x => x !== em)].slice(0, 16);
-        try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch {}
-        onPick(em);
-        if (!opts.keepOpen) closePopover();
-    });
-    node.querySelector('.pk-cats').addEventListener('click', e => {
-        const b = e.target.closest('[data-cat]');
-        if (b) grid.querySelector(`#pk-${b.dataset.cat}`)?.scrollIntoView({ block: 'start' });
-    });
-    node.querySelector('input').addEventListener('input', e => draw(e.target.value.trim()));
-    popover(node, anchor, { side: opts.side || 'top', align: opts.align || 'end' });
-    setTimeout(() => node.querySelector('input').focus(), 20);
 }
 
 // Tooltips from data-tip attributes

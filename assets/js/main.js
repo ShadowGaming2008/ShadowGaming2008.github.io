@@ -2,7 +2,7 @@
 // profiles and settings. Messages live in chat.js, activities in dock.js.
 import {
     db, auth, rtdb, googleProvider, doc, setDoc, getDoc, updateDoc, onSnapshot, collection,
-    query, orderBy, serverTimestamp, getDocs, deleteDoc, where, limit, writeBatch, deleteField,
+    query, orderBy, serverTimestamp, getDocs, deleteDoc, where, limit, writeBatch, deleteField, getCountFromServer,
     onAuthStateChanged, signInWithPopup, signOut, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail,
     ref, set, update, onDisconnect, onValue, remove, rtdbNow, rtdbQuery, orderByChild, rtdbLimitToLast
@@ -17,6 +17,9 @@ import { GAMES } from './activities.js';
 import { renderCosmetics } from './cosmetics.js';
 import * as Chat from './chat.js';
 import * as Dock from './dock.js';
+import { notify, notifyMessage, notifyPrefs, levelFor, setLevel, isMuted, LEVELS, setTab, turnOnDesktop, closeCardFor } from './notify.js';
+import { dropAllLive } from './live.js';
+import { renderVoiceSettings } from './voice-settings.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
 
 const shellIcons = { meSettings: 'gear', openSide: 'menu', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
@@ -55,8 +58,8 @@ let gateMode = 'signin';
 function setGateMode(mode) {
     gateMode = mode;
     const up = mode === 'signup';
-    $('#gateTitle').textContent = up ? 'Create your account' : 'Welcome back!';
-    $('#gateSub').textContent = up ? 'Pick a username your friends will recognise.' : 'Sign in to chat with your friends and jump into a game.';
+    $('#gateTitle').textContent = up ? 'Create your account' : 'Sign in';
+    $('#gateSub').textContent = up ? 'Pick a username your friends will recognise.' : 'Your friends, servers and stats are where you left them.';
     $('#gateNameField').hidden = !up;
     $('#gateSubmit').textContent = up ? 'Create account' : 'Sign in';
     $('#gateSwitchText').textContent = up ? 'Already have an account?' : 'New here?';
@@ -303,9 +306,19 @@ function subscribeServers() {
         // unread listeners per server
         Object.keys(next).forEach(id => {
             if (lastMsgUnsubs[`s_${id}`]) return;
+            let first = true;
             lastMsgUnsubs[`s_${id}`] = onValue(ref(rtdb, `lastMsg/s/${id}`), (s) => {
                 const val = s.val() || {};
-                Object.entries(val).forEach(([ch, v]) => noteLastMsg(`s_${id}_${ch}`, v));
+                const joined = toMs(S.servers[id]?.joinedAt) || 0;
+                Object.entries(val).forEach(([ch, v]) => {
+                    // What was said before you joined is not unread.
+                    const key = `s_${id}_${ch}`;
+                    if (!(key in S.read) && joined) S.read[key] = joined;
+                    noteLastMsg(key, v, !first);
+                });
+                // A deleted channel must not keep the server's dot lit.
+                Object.keys(S.lastMsg).forEach(k => { if (k.startsWith(`s_${id}_`) && !(k.slice(id.length + 3) in val)) delete S.lastMsg[k]; });
+                first = false;
                 emitUnreadSoon();
             }, () => {});
             Dock.watchServerLounges(id);
@@ -339,7 +352,7 @@ async function pruneServers(ids) {
     } finally { pruning = false; }
 }
 
-function noteLastMsg(key, v) {
+function noteLastMsg(key, v, live) {
     const t = typeof v === 'object' ? v?.t : v;
     const by = typeof v === 'object' ? v?.by : null;
     if (!t) return;
@@ -348,26 +361,46 @@ function noteLastMsg(key, v) {
     if (by === S.user.uid) { markRead(key, t); return; }
     const viewing = ctxKey(S.ctx) === key && document.visibilityState === 'visible';
     if (viewing) { markRead(key, t); return; }
-    // New DM from someone else: notify
-    if (prev && t > prev && key.startsWith('d_') && S.me?.status !== 'dnd') {
-        if (S.prefs.sound) blip('msg');
-        const dm = S.dms[key.slice(2)];
-        desktopNotify(who(dm?.otherUid, { name: dm?.otherName }).username, 'Sent you a message', () => go({ type: 'dm', id: key.slice(2) }));
-    }
+    if (live && t > prev && t > (S.read[key] || 0)) notifyMessage(key, by, () => jumpToKey(key));
 }
 const emitUnreadSoon = debounce(() => emit('unread'), 80);
+
+// How many messages wait in a direct message. Asks for the number only, never the messages.
+const dmCounts = {};
+function dmUnread(id) {
+    const key = `d_${id}`;
+    if (!isUnread(key)) { delete dmCounts[id]; return 0; }
+    return isMuted(key) ? 0 : dmCounts[id]?.n || 1;
+}
+async function countDm(id) {
+    const last = S.lastMsg[`d_${id}`], from = S.read[`d_${id}`] || 0;
+    if (!isUnread(`d_${id}`) || dmCounts[id]?.last === last) return;
+    dmCounts[id] = { n: (dmCounts[id]?.n || 0) + 1, last };
+    try {
+        const s = await getCountFromServer(query(collection(db, 'dms', id, 'messages'), where('ts', '>', new Date(from))));
+        if (dmCounts[id]?.last === last) { dmCounts[id].n = Math.max(1, s.data().count); emitUnreadSoon(); }
+    } catch {}
+}
+const badgeHtml = (n, what) => n ? `<span class="count" role="img" aria-label="${n} ${what}${n === 1 ? '' : 's'}">${n > 99 ? '99+' : n}</span>` : '';
 
 export function serverUnread(serverId) {
     let unread = false, mentions = 0;
     for (const key of Object.keys(S.lastMsg)) {
         if (!key.startsWith(`s_${serverId}_`)) continue;
-        if (isUnread(key)) unread = true;
+        if (isUnread(key) && !isMuted(key)) unread = true;
     }
     for (const [key, n] of Object.entries(S.mentions)) if (key.startsWith(`s_${serverId}_`)) mentions += n;
-    if (S.prefs.mutedServers[serverId]) unread = false;
     return { unread, mentions };
 }
 
+// Who is hanging out in a server right now, for the badge on its icon.
+function serverLive(id) {
+    const voice = new Set(), all = new Set();
+    for (const [cid, people] of Object.entries(S.lounges[id] || {})) for (const uid of Object.keys(people)) { all.add(uid); if (cid.startsWith('v_')) voice.add(uid); }
+    const n = all.size, game = Object.values(S.loungeActs[id] || {})[0];
+    const people = `${n} ${n === 1 ? 'person' : 'people'}`;
+    return { count: n, icon: voice.size ? 'sound' : game ? 'gamepad' : 'lounge', text: voice.size ? `${people} in voice` : game ? `${people} playing ${GAMES[game.g]?.name || 'a game'}` : `${people} in a lounge` };
+}
 function renderRail() {
     const host = $('#railServers');
     const ids = orderedServerIds();
@@ -379,13 +412,13 @@ function renderRail() {
         const color = full?.color || p.color || hashColor(name);
         const active = S.ctx?.type === 'server' && S.ctx.id === id;
         const { unread, mentions } = serverUnread(id);
-        const live = Object.values(S.loungeActs[id] || {}).some(Boolean) || Object.keys(S.lounges[id] || {}).some(ch => Object.keys(S.lounges[id][ch] || {}).length);
+        const live = serverLive(id);
         const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase();
         const iconHtml = glyphKey(icon) ? glyph(icon, 28) : esc(initials);
-        return `<button class="rail-btn${active ? ' is-active' : ''}${unread ? ' has-unread' : ''}" data-sid="${id}" data-tip="${esc(name)} · drag to reorder" aria-label="${esc(name)}. Drag to reorder; open the server menu for move controls." draggable="true">
+        return `<button class="rail-btn${active ? ' is-active' : ''}${unread ? ' has-unread' : ''}" data-sid="${id}" data-tip="${esc(name)}${live.count ? `, ${live.text}` : ''}" aria-label="${esc(name)}${unread ? ', unread messages' : ''}${live.count ? `, ${live.text}` : ''}" draggable="true">
             <span class="rail-pill"></span>
             <span class="rail-face" style="background:${color};color:#fff">${iconHtml}</span>
-            ${live ? '<span class="rail-face-live" style="position:absolute;right:10px;top:-1px;width:14px;height:14px;border-radius:50%;background:var(--brass);border:3px solid var(--rail)"></span>' : ''}
+            ${live.count ? `<span class="rail-live">${ic(live.icon, 12)}</span>` : ''}
             ${mentions ? `<span class="rail-badge" aria-label="${mentions} unread mention${mentions === 1 ? '' : 's'}" title="${mentions} unread mention${mentions === 1 ? '' : 's'}">${mentions > 99 ? '99+' : mentions}</span>` : ''}
         </button>`;
     }).join('');
@@ -393,9 +426,9 @@ function renderRail() {
     $('#railHome').classList.toggle('is-active', homeActive);
     $('#railGames').classList.toggle('is-active', S.ctx?.type === 'library');
     // Home badge: unread DMs + incoming friend requests
-    const dmUnread = Object.keys(S.dms).filter(id => isUnread(`d_${id}`)).length;
+    const waiting = Object.keys(S.dms).reduce((n, id) => n + dmUnread(id), 0);
     const incoming = Object.values(S.friends).filter(f => f.state === 'in').length;
-    const total = dmUnread + incoming + Object.entries(S.mentions).filter(([k]) => k.startsWith('d_')).reduce((a, [, n]) => a + n, 0) * 0;
+    const total = waiting + incoming;
     const badge = $('#railHomeBadge');
     badge.hidden = !total;
     badge.textContent = total > 99 ? '99+' : total;
@@ -471,10 +504,10 @@ $('#railAdd').addEventListener('click', () => addServerModal());
 $('#railGames').addEventListener('click', () => go({ type: 'library' }));
 
 function updateTitle() {
-    const dmUnread = Object.keys(S.dms).filter(id => isUnread(`d_${id}`)).length;
+    const waiting = Object.keys(S.dms).reduce((n, id) => n + dmUnread(id), 0);
     const mentions = Object.values(S.mentions).reduce((a, b) => a + b, 0);
-    const n = dmUnread + mentions;
-    document.title = n ? `(${n}) ChatLoop` : 'ChatLoop';
+    const requests = Object.values(S.friends).filter(f => f.state === 'in').length;
+    setTab(waiting + mentions + requests, Object.keys(S.servers).some(id => serverUnread(id).unread));
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -488,8 +521,11 @@ function subscribeDms() {
         Object.values(next).forEach(d => watchProfile(d.otherUid));
         Object.keys(next).forEach(id => {
             if (lastMsgUnsubs[`d_${id}`]) return;
+            let first = true;
             lastMsgUnsubs[`d_${id}`] = onValue(ref(rtdb, `lastMsg/d/${id}`), (s) => {
-                noteLastMsg(`d_${id}`, s.val());
+                noteLastMsg(`d_${id}`, s.val(), !first);
+                countDm(id);
+                first = false;
                 emitUnreadSoon();
             }, () => {});
         });
@@ -543,13 +579,20 @@ function subscribeFriends() {
     unsubs.push(onSnapshot(collection(db, 'users', S.user.uid, 'friends'), (snap) => {
         const next = {};
         snap.forEach(d => { next[d.id] = d.data(); });
-        const prevIn = Object.keys(S.friends).filter(k => S.friends[k].state === 'in');
+        const before = S.friends;
         S.friends = next;
         Object.keys(next).forEach(watchProfile);
-        const newIn = Object.keys(next).filter(k => next[k].state === 'in' && !prevIn.includes(k));
-        if (newIn.length && prevIn.length + newIn.length > 0 && friendsLoaded) {
-            if (S.prefs.sound) blip('mention');
-            toast(`${who(newIn[0], { name: next[newIn[0]].name }).username} sent you a friend request.`);
+        if (friendsLoaded) for (const uid of Object.keys(next)) {
+            const was = before[uid]?.state, person = who(uid, { name: next[uid].name });
+            if (next[uid].state === 'in' && was !== 'in') notify('friend', {
+                key: `f_${uid}`, title: person.username, text: 'Wants to be your friend', person,
+                open: () => { friendsTab = 'pending'; go({ type: 'friends' }); },
+                actions: [{ label: 'Accept', run: () => acceptFriend(uid) }, { label: 'Later' }]
+            });
+            else if (next[uid].state === 'friends' && was === 'out') notify('friend', {
+                key: `f_${uid}`, title: person.username, text: 'Accepted your friend request', person, open: () => openDmWith(uid)
+            });
+            else if (was === 'in') closeCardFor(`f_${uid}`);
         }
         friendsLoaded = true;
         emit('friends');
@@ -592,7 +635,7 @@ export async function removeFriend(otherUid) {
 
 export function rulesToast(e, what) {
     console.warn(what, e);
-    if (e?.code === 'permission-denied') toast(`Can't ${what} yet: the Firebase rules need the update in firestore.rules.`, 'error');
+    if (e?.code === 'permission-denied') toast(`Can't ${what} yet. The site owner still has to publish an update.`, 'error');
     else toast(`Could not ${what}. Check your connection and try again.`, 'error');
 }
 
@@ -607,11 +650,11 @@ function subscribeInbox() {
         snap.forEach(c => { items.push({ id: c.key, ...c.val() }); });
         items.sort((a, b) => b.t - a.t);
         const newest = items[0];
-        if (!first && newest && newest.t > (S.inbox[0]?.t || 0) && newest.from !== S.user.uid && S.me?.status !== 'dnd') {
-            if (ctxKey(S.ctx) !== newest.k || document.hidden) {
-                if (S.prefs.sound) blip('mention');
-                desktopNotify(`${newest.fromName} mentioned you`, newest.text, () => jumpToKey(newest.k));
-            }
+        if (!first && newest && newest.t > (S.inbox[0]?.t || 0) && newest.from !== S.user.uid && !isMuted(newest.k)) {
+            if (ctxKey(S.ctx) !== newest.k || document.hidden) notify('mention', {
+                key: newest.k, title: `${newest.fromName} mentioned you`, where: newest.k.startsWith('d_') ? '' : newest.n, text: newest.text,
+                person: who(newest.from, { name: newest.fromName }), open: () => jumpToKey(newest.k)
+            });
         }
         first = false;
         S.inbox = items;
@@ -642,13 +685,19 @@ export function jumpToKey(key) {
     }
 }
 
-function desktopNotify(title, body, onClick) {
-    if (!S.prefs.desktop || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
-    try {
-        const n = new Notification(title, { body: String(body || '').slice(0, 140), icon: 'assets/img/chatloop-icon.png', silent: true });
-        n.onclick = () => { focus(); onClick?.(); n.close(); };
-    } catch {}
-}
+// A game opened in a lounge of one of your servers.
+on('lounge-game', ({ sid, cid, act }) => {
+    const g = GAMES[act.g];
+    const looking = S.ctx?.id === sid && S.ctx?.channelId === cid && document.hasFocus();
+    if (!g || S.activity?.code === act.c || looking) return;
+    const person = who(act.host, { name: act.hostName });
+    const key = `g_${sid}_${cid}`;
+    notify('game', {
+        key, person, title: person.username, where: S.serverDocs[sid]?.name || S.servers[sid]?.name || '', text: `Started ${g.name}`,
+        open: () => go({ type: 'server', id: sid, channelId: cid }),
+        actions: [{ label: 'Join game', run: () => { Dock.enterLounge(sid, cid); Dock.openActivity(act.g, { join: act.c }); } }]
+    });
+});
 
 // ─────────────────────────────────────────────────────────────────
 // Routing: S.ctx + location.hash
@@ -656,6 +705,7 @@ function desktopNotify(title, body, onClick) {
 export function go(ctx, { replace = false } = {}) {
     closePopover();
     S.ctx = ctx;
+    if (ctxKey(ctx)) closeCardFor(ctxKey(ctx));
     const h = ctx.type === 'server' ? `#/s/${ctx.id}${ctx.channelId ? `/${ctx.channelId}` : ''}`
         : ctx.type === 'dm' ? `#/dm/${ctx.id}`
         : ctx.type === 'library' ? '#/games'
@@ -696,7 +746,7 @@ function showView(name) {
     ['viewChat', 'viewFriends', 'viewLounge', 'viewVoice', 'viewEmpty'].forEach(id => { $(`#${id}`).hidden = id !== name; });
 }
 
-let serverUnsub = null, channelsUnsub = null, voiceRosterUnsub = null, openServerId = null;
+let serverUnsub = null, channelsUnsub = null, openServerId = null;
 let pageCosmeticsCleanup = () => {};
 function render() {
     pageCosmeticsCleanup();
@@ -774,7 +824,7 @@ on('profiles', () => {
     if (S.ctx?.type === 'friends') renderFriendsBody();
     if (S.ctx?.type === 'server') {
         renderMembers();
-        if (Object.keys(S.voiceParticipants[S.ctx.id] || {}).length) renderChannels();
+        if (Object.keys(S.lounges[S.ctx.id] || {}).length) renderChannels();
     }
 });
 on('unread', () => {
@@ -812,17 +862,17 @@ function renderHomeSide() {
     const c = S.ctx;
     $('#sideBody').innerHTML = `
         <button class="nav-row${c.type === 'friends' ? ' is-active' : ''}" data-nav="friends">
-            <span class="nav-ico">${ic('users', 22)}</span>
-            Friends${incoming ? `<span class="count">${incoming}</span>` : ''}
+            <span class="nav-ico">${ic('users', 20)}</span>
+            Friends${badgeHtml(incoming, 'friend request')}
         </button>
         <button class="nav-row${c.type === 'library' ? ' is-active' : ''}" data-nav="library">
-            <span class="nav-ico" style="color:var(--online)">${ic('gamepad', 18)}</span> Game library
+            <span class="nav-ico">${ic('gamepad', 20)}</span> Game library
         </button>
         <button class="nav-row${c.type === 'shop' ? ' is-active' : ''}" data-nav="shop">
-            <span class="nav-ico" style="color:var(--accent)">${ic('chest', 18)}</span> Shop
+            <span class="nav-ico">${ic('chest', 20)}</span> Shop
         </button>
         <button class="nav-row${c.type === 'quests' ? ' is-active' : ''}" data-nav="quests">
-            <span class="nav-ico" style="color:var(--online)">${ic('trophy', 18)}</span> Quests
+            <span class="nav-ico">${ic('trophy', 20)}</span> Quests
         </button>
         <div class="sec-label"><span>Direct messages</span><button id="newDmBtn" data-tip="New message" aria-label="New message">${ic('plus', 16)}</button></div>
         ${ids.length ? ids.map(id => {
@@ -831,11 +881,11 @@ function renderHomeSide() {
             const st = statusOf(d.otherUid);
             const act = S.presence[d.otherUid]?.act;
             const sub = act ? `Playing ${GAMES[act.g]?.name || 'a game'}` : (p.customStatus || '');
-            const unread = isUnread(`d_${id}`);
+            const unread = dmUnread(id);
             return `<button class="nav-row dm-row${c.type === 'dm' && c.id === id ? ' is-active' : ''}${unread ? ' unread' : ''}" data-dm="${id}">
                 <span class="av-wrap">${avatar(p, 32)}<span class="status-dot ${act ? 'playing' : st}"></span></span>
                 <span class="dm-text"><span class="dm-name">${nameHtml(p)}</span>${sub ? `<span class="dm-sub${act ? ' playing' : ''}">${esc(sub)}</span>` : ''}</span>
-                ${unread ? '<span class="count" style="background:var(--danger)">•</span>' : ''}
+                ${badgeHtml(unread, 'unread message')}
                 <span class="row-x" data-close-dm="${id}" role="button" aria-label="Close conversation">${ic('x', 14)}</span>
             </button>`;
         }).join('') : `<p style="color:var(--faint);font-size:13px;padding:8px">No conversations yet. Add a friend or press + to message someone.</p>`}
@@ -867,7 +917,9 @@ $('#sideBody').addEventListener('click', (e) => {
     const sec = e.target.closest('[data-sec]');
     if (sec) {
         const k = `${S.ctx.id}:${sec.dataset.sec}`;
-        S.prefs.collapsed[k] = !S.prefs.collapsed[k];
+        // Remember which channels were folded away, so one that is added later still shows.
+        const kind = sec.dataset.sec;
+        S.prefs.collapsed[k] = Array.isArray(S.prefs.collapsed[k]) ? false : Object.keys(S.channels).filter(id => (S.channels[id].type || 'text') === kind);
         savePrefs();
         renderChannels();
         return;
@@ -883,6 +935,7 @@ $('#sideBody').addEventListener('contextmenu', (e) => {
         menu({ x: e.clientX, y: e.clientY }, [
             { label: 'Profile', onClick: () => profileCard(d.otherUid, { x: e.clientX, y: e.clientY }) },
             { label: 'Mark as read', onClick: () => markRead(`d_${dm.dataset.dm}`, S.lastMsg[`d_${dm.dataset.dm}`] || Date.now()) },
+            { label: 'Notifications', sub: isMuted(`d_${dm.dataset.dm}`) ? 'Muted' : 'Every message', icon: 'bell', onClick: () => levelMenu({ x: e.clientX, y: e.clientY }, `d_${dm.dataset.dm}`, who(S.dms[dm.dataset.dm]?.otherUid).username) },
             'sep',
             { label: 'Close conversation', onClick: () => closeDm(dm.dataset.dm) }
         ], { side: 'right' });
@@ -894,6 +947,7 @@ $('#sideBody').addEventListener('contextmenu', (e) => {
         const owner = S.serverDocs[sid]?.ownerId === S.user.uid;
         menu({ x: e.clientX, y: e.clientY }, [
             { label: 'Mark as read', onClick: () => markRead(`s_${sid}_${cid}`, S.lastMsg[`s_${sid}_${cid}`] || Date.now()) },
+            (S.channels[cid]?.type || 'text') === 'text' && { label: 'Notifications', sub: LEVELS[levelFor(`s_${sid}_${cid}`)], icon: 'bell', onClick: () => levelMenu({ x: e.clientX, y: e.clientY }, `s_${sid}_${cid}`, `#${S.channels[cid]?.name}`) },
             { label: 'Copy link', onClick: () => copyText(`${location.origin}${location.pathname}#/s/${sid}/${cid}`).then(() => toast('Link copied.')) },
             owner && 'sep',
             owner && { label: 'Edit channel', onClick: () => channelModal(sid, cid) },
@@ -955,7 +1009,7 @@ function renderFriendsBody() {
             <p>Search for someone by their username. They get a request they can accept.</p>
             <div class="af-box"><input id="afInput" placeholder="Type a username" autocomplete="off" maxlength="24" aria-label="Username"><button class="btn btn-primary btn-sm" id="afBtn">Search</button></div>
             <div class="af-results" id="afResults"></div>
-            ${friendsOk ? '' : '<p class="hint" style="margin-top:12px">Friends need the updated Firebase rules (firestore.rules) before they work.</p>'}
+            ${friendsOk ? '' : '<p class="hint" style="margin-top:12px">Adding friends starts working once the site owner publishes an update.</p>'}
         </div>`;
         const input = $('#afInput');
         const run = async () => {
@@ -1080,59 +1134,16 @@ function newDmModal() {
 function teardownServer() {
     if (serverUnsub) { serverUnsub(); serverUnsub = null; }
     if (channelsUnsub) { channelsUnsub(); channelsUnsub = null; }
-    if (voiceRosterUnsub) { voiceRosterUnsub(); voiceRosterUnsub = null; }
     openServerId = null;
     S.channels = {};
-    S.voiceParticipants = {};
-    S.voiceRosterError = null;
 }
 
 const VOICE_CHANNEL_ID = '__voice__';
 const MAX_VOICE_CHANNELS = 8;
-function isVoiceChannel(channelId) { return channelId === VOICE_CHANNEL_ID || S.channels[channelId]?.type === 'voice'; }
-function watchVoiceRoster(sid) {
-    if (voiceRosterUnsub) return;
-    voiceRosterUnsub = onSnapshot(query(collection(db, 'servers', sid, 'voiceCalls'), where('active', '==', true), limit(20)), (snap) => {
-        const byChannel = {};
-        snap.forEach(call => {
-            const data = call.data();
-            const channelId = data.channelId || VOICE_CHANNEL_ID;
-            if (!byChannel[channelId]) byChannel[channelId] = Object.entries(data.participants || {}).filter(([, joined]) => joined).map(([uid]) => uid);
-        });
-        S.voiceParticipants = { [sid]: byChannel };
-        S.voiceRosterError = null;
-        if (S.ctx?.type === 'server' && S.ctx.id === sid) renderChannels();
-    }, (err) => {
-        S.voiceParticipants = { [sid]: {} };
-        S.voiceRosterError = err?.code || 'unavailable';
-        if (S.ctx?.type === 'server' && S.ctx.id === sid) renderChannels();
-    });
-}
-function updateVoiceRosterWatch(sid, channelId) {
-    if (isVoiceChannel(channelId)) {
-        voiceRosterUnsub?.();
-        voiceRosterUnsub = null;
-        S.voiceRosterError = null;
-    } else watchVoiceRoster(sid);
-}
-on('voice-roster', ({ serverId, channels }) => {
-    if (S.ctx?.type !== 'server' || S.ctx.id !== serverId) return;
-    S.voiceParticipants = { [serverId]: channels };
-    S.voiceRosterError = null;
-    renderChannels();
-});
-on('voice-roster-error', ({ serverId, code }) => {
-    if (S.ctx?.type !== 'server' || S.ctx.id !== serverId) return;
-    S.voiceParticipants = { [serverId]: {} };
-    S.voiceRosterError = code || 'unavailable';
-    renderChannels();
-});
-
 function openServer(sid, channelId) {
     if (openServerId !== sid) {
         teardownServer();
         openServerId = sid;
-        updateVoiceRosterWatch(sid, channelId);
         let first = true;
         serverUnsub = onSnapshot(doc(db, 'servers', sid), (s) => {
             if (!s.exists()) { toast('That server no longer exists.'); deleteDoc(doc(db, 'users', S.user.uid, 'servers', sid)).catch(() => {}); go({ type: 'friends' }); return; }
@@ -1155,7 +1166,6 @@ function openServer(sid, channelId) {
             snap.forEach(d => { next[d.id] = d.data(); });
             S.channels = next;
             if (S.ctx?.type !== 'server' || S.ctx.id !== sid) return;
-            updateVoiceRosterWatch(sid, S.ctx.channelId);
             const ids = sortedChannelIds();
             if (!S.ctx.channelId || (S.ctx.channelId !== VOICE_CHANNEL_ID && !next[S.ctx.channelId])) {
                 const firstText = ids.find(id => (next[id].type || 'text') === 'text') || ids[0] || null;
@@ -1166,7 +1176,6 @@ function openServer(sid, channelId) {
         }, (err) => console.warn('channels', err));
     }
     if (channelId !== undefined && channelId !== null) S.ctx.channelId = channelId;
-    updateVoiceRosterWatch(sid, S.ctx.channelId);
     renderServerHead();
     renderChannels();
     showMembers(true);
@@ -1209,38 +1218,39 @@ function renderChannels() {
     const text = ids.filter(id => (S.channels[id].type || 'text') === 'text');
     const voiceChannels = ids.filter(id => S.channels[id].type === 'voice');
     const lounges = ids.filter(id => S.channels[id].type === 'lounge');
-    const col = (k) => S.prefs.collapsed[`${sid}:${k}`];
+    const col = (k) => Array.isArray(S.prefs.collapsed[`${sid}:${k}`]);
+    const hides = (k, id) => col(k) && S.prefs.collapsed[`${sid}:${k}`].includes(id);
+    const secN = (k, shown, total) => col(k) && total > shown ? `<b class="sec-n" aria-label="${total - shown} hidden">${total - shown}</b>` : '';
+    let shownText = 0, shownVoice = 0, shownLounge = 0;
     const voicePeopleHtml = channelId => {
-        const ids = S.voiceParticipants[sid]?.[channelId] || [];
-        if (!ids.length) {
-            const status = S.voiceRosterError === 'resource-exhausted' ? 'Roster paused · free quota reached'
-                : S.voiceRosterError === 'permission-denied' ? 'Roster not available'
-                : S.voiceRosterError ? 'Could not load members' : '';
-            return status ? `<div class="voice-roster-state">${esc(status)}</div>` : '';
-        }
+        const here = S.lounges[sid]?.[`v_${channelId}`] || {};
+        const ids = Object.keys(here);
+        if (!ids.length) return '';
         return `<div class="voice-channel-people">${ids.map(uid => {
-            const p = who(uid, sd?.members?.[uid] || {});
-            return `<div class="voice-channel-person" data-person="${uid}">${avatar(p, 22)}<span>${esc(p.username)}</span><span class="voice-member-live">LIVE</span></div>`;
+            const p = who(uid, sd?.members?.[uid] || here[uid]);
+            return `<div class="voice-channel-person" data-person="${uid}">${avatar(p, 22)}<span>${esc(p.username)}</span>${here[uid].m ? `<span class="vp-muted" data-tip="Microphone off">${ic('mic-off', 14)}</span>` : ''}</div>`;
         }).join('')}</div>`;
     };
-    const voiceRows = col('voice') ? '' : [
-        `<button type="button" class="ch-row voice-channel${S.ctx.channelId === VOICE_CHANNEL_ID ? ' is-active' : ''}" data-voice-channel aria-label="Open Voice Lounge"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">Voice Lounge</span><span class="voice-limit">8 max</span></button>${voicePeopleHtml(VOICE_CHANNEL_ID)}`,
-        ...voiceChannels.map(id => {
-            const ch = S.channels[id];
-            const active = S.ctx.channelId === id;
-            return `<div role="button" tabindex="0" class="ch-row voice-channel${active ? ' is-active' : ''}" data-ch="${esc(id)}"><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">${esc(ch.name)}</span><span class="voice-limit">8 max</span><span class="ch-tools">${owner ? `<button data-ch-edit="${esc(id)}" data-tip="Edit voice channel" aria-label="Edit voice channel">${ic('gear', 16)}</button>` : ''}</span></div>${voicePeopleHtml(id)}`;
-        })
-    ].join('');
+    const voiceRow = (id, name) => {
+        const n = Object.keys(S.lounges[sid]?.[`v_${id}`] || {}).length;
+        const active = S.ctx.channelId === id;
+        if ((id === VOICE_CHANNEL_ID ? col('voice') : hides('voice', id)) && !n && !active) return '';
+        shownVoice++;
+        return `<div role="button" tabindex="0" class="ch-row voice-channel${active ? ' is-active' : ''}${n ? ' live' : ''}" ${id === VOICE_CHANNEL_ID ? 'data-voice-channel' : `data-ch="${esc(id)}"`}><span class="ch-ico">${ic('sound', 16)}</span><span class="ch-name">${esc(name)}</span>${n ? `<span class="voice-limit">${n}/8</span>` : ''}<span class="ch-tools">${owner && id !== VOICE_CHANNEL_ID ? `<button data-ch-edit="${esc(id)}" data-tip="Edit voice channel" aria-label="Edit voice channel">${ic('gear', 16)}</button>` : ''}</span></div>${voicePeopleHtml(id)}`;
+    };
+    const voiceRows = voiceRow(VOICE_CHANNEL_ID, 'Voice Lounge') + voiceChannels.map(id => voiceRow(id, S.channels[id].name)).join('');
     const voiceFull = voiceChannels.length >= MAX_VOICE_CHANNELS;
     const textRows = text.map(id => {
         const ch = S.channels[id];
         const key = `s_${sid}_${id}`;
         const active = S.ctx.channelId === id;
-        if (col('text') && !active && !isUnread(key)) return '';
+        const unread = isUnread(key) && !isMuted(key);
+        if (hides('text', id) && !active && !unread) return '';
+        shownText++;
         const mentions = S.mentions[key] || 0;
-        return `<div role="button" tabindex="0" class="ch-row${active ? ' is-active' : ''}${isUnread(key) && !active ? ' unread' : ''}" data-ch="${id}">
+        return `<div role="button" tabindex="0" class="ch-row${active ? ' is-active' : ''}${unread && !active ? ' unread' : ''}${isMuted(key) ? ' is-muted' : ''}" data-ch="${id}">
             <span class="ch-ico">#</span><span class="ch-name">${esc(ch.name)}</span>
-            ${mentions ? `<span class="count" aria-label="${mentions} unread mention${mentions === 1 ? '' : 's'}" title="${mentions} unread mention${mentions === 1 ? '' : 's'}">${mentions}</span>` : ''}
+            ${badgeHtml(mentions, 'unread mention')}
             <span class="ch-tools">${owner ? `<button data-ch-invite="1" data-tip="Invite people" aria-label="Invite people">${ic('user-plus', 16)}</button><button data-ch-edit="${id}" data-tip="Edit channel" aria-label="Edit channel">${ic('gear', 16)}</button>` : ''}</span>
         </div>`;
     }).join('');
@@ -1250,7 +1260,8 @@ function renderChannels() {
         const act = S.loungeActs[sid]?.[id];
         const active = S.ctx.channelId === id;
         const pids = Object.keys(people);
-        if (col('lounge') && !pids.length && !active) return '';
+        if (hides('lounge', id) && !pids.length && !active) return '';
+        shownLounge++;
         return `<div role="button" tabindex="0" class="ch-row lounge${active ? ' is-active' : ''}${pids.length ? ' live' : ''}" data-ch="${id}">
             <span class="ch-ico">${act ? ic('gamepad', 16) : ic('lounge', 16)}</span><span class="ch-name">${esc(ch.name)}</span>
             <span class="ch-tools">${owner ? `<button data-ch-edit="${id}" data-tip="Edit lounge" aria-label="Edit lounge">${ic('gear', 16)}</button>` : ''}</span>
@@ -1262,12 +1273,12 @@ function renderChannels() {
         }).join('')}</div>` : ''}`;
     }).join('');
     $('#sideBody').innerHTML = `
-        <div class="sec-label toggle${col('text') ? ' collapsed' : ''}" data-sec="text"><span><span class="caret">${ic('chevron-down', 12)}</span> Text channels</span>${owner ? `<button data-add-ch="text" data-tip="Create channel" aria-label="Create channel">${ic('plus', 16)}</button>` : ''}</div>
-        ${textRows || (owner ? '' : '<p class="hint" style="margin:6px 8px">No text channels yet.</p>')}
-        <div class="sec-label toggle${col('voice') ? ' collapsed' : ''}" data-sec="voice"><span><span class="caret">${ic('chevron-down', 12)}</span> Voice channels</span>${owner ? `<button data-add-ch="voice" data-tip="${voiceFull ? 'Maximum of 8 voice channels' : 'Create voice channel'}" aria-label="Create voice channel" ${voiceFull ? 'disabled aria-disabled="true"' : ''}>${ic('plus', 16)}</button>` : ''}</div>
+        <div class="sec-label toggle${col('text') ? ' collapsed' : ''}" data-sec="text"><span><span class="caret">${ic('chevron-down', 12)}</span> Text channels${secN('text', shownText, text.length)}</span>${owner ? `<button data-add-ch="text" data-tip="Create channel" aria-label="Create channel">${ic('plus', 16)}</button>` : ''}</div>
+        ${textRows || text.length ? textRows : (owner ? '' : '<p class="hint" style="margin:6px 8px">No text channels yet.</p>')}
+        <div class="sec-label toggle${col('voice') ? ' collapsed' : ''}" data-sec="voice"><span><span class="caret">${ic('chevron-down', 12)}</span> Voice channels${secN('voice', shownVoice, voiceChannels.length + 1)}</span>${owner ? `<button data-add-ch="voice" data-tip="${voiceFull ? 'Maximum of 8 voice channels' : 'Create voice channel'}" aria-label="Create voice channel" ${voiceFull ? 'disabled aria-disabled="true"' : ''}>${ic('plus', 16)}</button>` : ''}</div>
         ${voiceRows}${voiceFull && owner ? '<p class="hint" style="margin:4px 8px">Maximum of 8 custom voice channels.</p>' : ''}
-        <div class="sec-label toggle${col('lounge') ? ' collapsed' : ''}" data-sec="lounge"><span><span class="caret">${ic('chevron-down', 12)}</span> Game lounges</span>${owner ? `<button data-add-ch="lounge" data-tip="Create lounge" aria-label="Create lounge">${ic('plus', 16)}</button>` : ''}</div>
-        ${loungeRows || '<p class="hint" style="margin:6px 8px">Lounges are where you hang out and play together. ' + (owner ? 'Press + to make one.' : 'The owner can add one.') + '</p>'}
+        <div class="sec-label toggle${col('lounge') ? ' collapsed' : ''}" data-sec="lounge"><span><span class="caret">${ic('chevron-down', 12)}</span> Game lounges${secN('lounge', shownLounge, lounges.length)}</span>${owner ? `<button data-add-ch="lounge" data-tip="Create lounge" aria-label="Create lounge">${ic('plus', 16)}</button>` : ''}</div>
+        ${loungeRows || lounges.length ? loungeRows : '<p class="hint" style="margin:6px 8px">Lounges are where you hang out and play together. ' + (owner ? 'Press + to make one.' : 'The owner can add one.') + '</p>'}
     `;
     // stop child buttons from being swallowed by the ch-row handler
     $$('#sideBody [data-add-ch]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); channelModal(sid, null, b.dataset.addCh); }));
@@ -1279,7 +1290,7 @@ function showChannel() {
     const ch = S.channels[cid];
     if (cid === VOICE_CHANNEL_ID || ch?.type === 'voice') {
         const channelName = cid === VOICE_CHANNEL_ID ? 'Voice Lounge' : ch.name;
-        setHead(`<span class="t-ico">${ic('sound', 20)}</span><span class="t-name">${esc(channelName)}</span><span class="t-topic">Audio channel · up to 8 members</span>`);
+        setHead(`<span class="t-ico">${ic('sound', 20)}</span><span class="t-name">${esc(channelName)}</span><span class="t-topic">Up to 8 people</span>`);
         $('#mainActions').innerHTML = '';
         Chat.close();
         Chat.renderVoiceChannel($('#viewVoice'), sid, cid, channelName);
@@ -1471,10 +1482,21 @@ async function joinServer(code) {
     } catch (e) { rulesToast(e, 'join that server'); return false; }
 }
 
+// "All messages / Only @mentions / Nothing" for a server, a channel or a conversation.
+function levelMenu(anchor, key, name) {
+    const n = notifyPrefs(), dm = key.startsWith('d_'), channel = key.startsWith('s_');
+    const own = (dm || channel ? n.chats : n.servers)[key];
+    const parent = channel ? n.servers[key.split('_')[1]] || n.messages : n.messages;
+    const set = level => { setLevel(key, level); emit('unread'); toast(`${name || 'Notifications'}: ${level ? LEVELS[level].toLowerCase() : `same as ${channel ? 'the server' : 'your settings'}`}.`); };
+    const pick = level => ({ label: LEVELS[level], icon: own === level ? 'check' : level === 'all' ? 'bell' : level === 'mentions' ? 'at' : 'sound-off', onClick: () => set(level) });
+    const opts = { side: 'right', label: 'Notifications' };
+    setTimeout(() => menu(anchor instanceof Element && !anchor.isConnected ? { x: innerWidth / 2, y: innerHeight / 3 } : anchor, dm
+        ? [{ label: 'Every message', icon: own === 'none' ? 'bell' : 'check', onClick: () => set(null) }, { ...pick('none'), label: 'Mute conversation' }]
+        : [{ label: channel ? 'Same as the server' : 'Same as my settings', sub: LEVELS[parent], icon: own ? 'bell' : 'check', onClick: () => set(null) }, pick('all'), pick('mentions'), pick('none')], opts), 0);
+}
 function serverMenu(sid, anchor) {
     const sd = S.serverDocs[sid] || {};
     const owner = sd.ownerId === S.user.uid;
-    const muted = !!S.prefs.mutedServers[sid];
     const order = orderedServerIds(), position = order.indexOf(sid);
     menu(anchor, [
         position > 0 && { label: 'Move server up', sub: 'Reorder your server list', onClick: () => moveServer(sid, -1) },
@@ -1482,12 +1504,12 @@ function serverMenu(sid, anchor) {
         order.length > 1 && 'sep',
         { label: 'Invite people', onClick: () => inviteModal(sid) },
         { label: 'Mark as read', onClick: () => Object.keys(S.lastMsg).filter(k => k.startsWith(`s_${sid}_`)).forEach(k => markRead(k, S.lastMsg[k])) },
-        { label: muted ? 'Unmute server' : 'Mute server', sub: muted ? 'Show unread dots again' : 'Hide unread dots, keep mentions', onClick: () => { S.prefs.mutedServers[sid] = !muted; if (muted) delete S.prefs.mutedServers[sid]; savePrefs(); renderRail(); } },
+        { label: 'Notifications', sub: LEVELS[notifyPrefs().servers[sid] || notifyPrefs().messages], icon: 'bell', onClick: () => levelMenu(anchor, sid, S.serverDocs[sid]?.name) },
         owner && 'sep',
         owner && { label: 'Server settings', onClick: () => serverSettings(sid) },
-        owner && { label: 'Create channel', onClick: () => channelModal(sid, null, 'text') },
-        owner && { label: 'Create voice channel', sub: Object.values(S.channels).filter(ch => ch.type === 'voice').length >= MAX_VOICE_CHANNELS ? 'Maximum of 8 custom voice channels' : 'Add another group voice room', disabled: Object.values(S.channels).filter(ch => ch.type === 'voice').length >= MAX_VOICE_CHANNELS, onClick: () => channelModal(sid, null, 'voice') },
-        owner && { label: 'Create lounge', onClick: () => channelModal(sid, null, 'lounge') },
+        owner && { label: 'Create channel', icon: 'hash', onClick: () => channelModal(sid, null, 'text') },
+        owner && { label: 'Create voice channel', icon: 'sound', sub: Object.values(S.channels).filter(ch => ch.type === 'voice').length >= MAX_VOICE_CHANNELS ? 'You already have 8' : '', disabled: Object.values(S.channels).filter(ch => ch.type === 'voice').length >= MAX_VOICE_CHANNELS, onClick: () => channelModal(sid, null, 'voice') },
+        owner && { label: 'Create lounge', icon: 'lounge', onClick: () => channelModal(sid, null, 'lounge') },
         'sep',
         !owner && { label: 'Leave server', danger: true, onClick: () => leaveServer(sid) },
         owner && { label: 'Delete server', danger: true, onClick: () => deleteServer(sid) }
@@ -1520,59 +1542,118 @@ function inviteModal(sid) {
     });
 }
 
-function serverSettings(sid) {
+const BANNERS = ['#f2a65a', '#e8615a', '#d4548c', '#8d6fe0', '#4f7fe8', '#2f9bb8', '#2f9e73', '#8a9a3b', '#5b6472', '#2b2d31'];
+function serverSettings(sid, tab = 'profile') {
     const sd = S.serverDocs[sid];
     if (!sd) return;
-    let icon = sd.icon || 'g:controller', color = sd.color || '#5865f2';
-    const m = modal({
-        title: 'Server settings', left: true, wide: true,
-        body: `
-            <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
-                <span class="rail-face" id="ssPrev" style="width:80px;height:80px;font-size:40px;border-radius:24px;background:${color}">${glyph(glyphKey(icon) || 'controller', 48)}</span>
-                <div style="flex:1;min-width:240px">
-                    <label class="field"><span>Server name</span><input id="ssName" maxlength="40" value="${esc(sd.name)}"></label>
-                    <div class="field"><span>Icon</span><div class="emoji-grid" id="ssIcons">${SERVER_GLYPHS.map(k => `<button data-i="g:${k}" aria-label="${k}" class="${glyphKey(icon) === k ? 'on' : ''}">${glyph(k, 24)}</button>`).join('')}</div></div>
-                    <div class="field"><span>Colour</span><div class="swatches" id="ssColors">${ACCENTS.map(c => `<button class="swatch${c === color ? ' on' : ''}" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
-                </div>
-            </div>
-            <h3 style="font-size:13px;color:var(--muted);margin:18px 0 8px">Invite code</h3>
-            <div style="display:flex;gap:8px;align-items:center"><code class="md-code" style="font-size:16px;letter-spacing:.1em" id="ssCode">${esc(sd.inviteCode)}</code><button class="btn btn-ghost btn-sm" id="ssRegen">Make a new code</button></div>
-            <p class="hint" style="margin-top:6px">A new code stops the old one from working.</p>
-            <h3 style="font-size:13px;color:var(--muted);margin:18px 0 8px">Members: ${Object.keys(sd.members || {}).length}</h3>
-            <div style="max-height:220px;overflow:auto">${Object.entries(sd.members || {}).map(([uid, mm]) => {
-                const p = who(uid, { name: mm.name, avatarEmoji: mm.avatarEmoji, profileColor: mm.profileColor });
-        return `<div class="f-row" style="cursor:default"><span class="av-wrap">${avatar(p, 32)}</span><div class="f-text"><div class="f-name">${esc(p.username)}${uid === sd.ownerId ? ` <span class="owner-crown">${ic('crown', 14)}</span>` : ''}</div></div>${uid !== sd.ownerId ? `<button class="btn btn-sm btn-ghost" data-kick="${uid}">Remove</button>` : ''}</div>`;
-            }).join('')}</div>`,
-        foot: `<button class="btn btn-danger left" data-a="del">Delete server</button><button class="btn btn-ghost" data-a="no">Cancel</button><button class="btn btn-primary" data-a="save">Save changes</button>`
+    const saved = { name: sd.name, icon: sd.icon || 'g:controller', color: sd.color || '#5865f2', banner: sd.banner || null };
+    const draft = { ...saved };
+    const members = () => Object.entries(S.serverDocs[sid]?.members || {});
+    const made = toMs(sd.createdAt) || Math.min(...members().map(([, mm]) => toMs(mm.joinedAt)).filter(Boolean));
+    const node = settingsShell({
+        label: 'Server settings',
+        head: `<span class="set-me"><span class="set-srv" data-live-icon></span><span><b data-live-name></b><small>Server settings</small></span></span>`,
+        groups: [
+            ['Server', [['profile', 'building', 'Server profile', 'name icon colour banner'], ['members', 'users', 'Members', 'people remove kick'], ['invites', 'link', 'Invites', 'code link invite']]],
+            ['Yours', [['alerts', 'bell', 'Notifications', 'mute pings']]],
+            ['', [['delete', 'trash', 'Delete server', 'remove', 'danger']]]
+        ],
+        aside: `<aside class="srv-card" aria-label="Preview"><div class="srv-banner" data-live-banner></div><span class="srv-icon" data-live-icon></span><b data-live-name></b><p class="srv-facts"><span><i class="on"></i>${members().filter(([uid]) => statusOf(uid) !== 'offline').length} online</span><span><i></i>${members().length} ${members().length === 1 ? 'member' : 'members'}</span></p>${Number.isFinite(made) && made ? `<small>Since ${new Date(made).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</small>` : ''}</aside>`
     });
-    m.body.querySelector('#ssIcons').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; icon = b.dataset.i; m.body.querySelectorAll('#ssIcons button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#ssPrev').innerHTML = glyph(icon, 48); });
-    m.body.querySelector('#ssColors').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; color = b.dataset.col; m.body.querySelectorAll('#ssColors button').forEach(x => x.classList.toggle('on', x === b)); m.body.querySelector('#ssPrev').style.background = color; });
-    m.body.querySelector('#ssRegen').addEventListener('click', async () => {
-        try {
-            const code = genCode(6);
-            await setDoc(doc(db, 'serverInvites', code), { serverId: sid });
-            await updateDoc(doc(db, 'servers', sid), { inviteCode: code });
-            deleteDoc(doc(db, 'serverInvites', sd.inviteCode)).catch(() => {});
-            m.body.querySelector('#ssCode').textContent = code;
-            toast('New invite code made. The old one no longer works.', 'success');
-        } catch (e) { rulesToast(e, 'change the invite code'); }
-    });
-    m.body.addEventListener('click', async (e) => {
-        const k = e.target.closest('[data-kick]');
-        if (k && await kickMember(sid, k.dataset.kick)) k.closest('.f-row').remove();
-    });
-    m.foot.querySelector('[data-a="no"]').addEventListener('click', () => m.close());
-    m.foot.querySelector('[data-a="del"]').addEventListener('click', () => { m.close(); deleteServer(sid); });
-    m.foot.querySelector('[data-a="save"]').addEventListener('click', async () => {
-        const name = m.body.querySelector('#ssName').value.trim();
-        if (!name) { toast('The server needs a name.'); return; }
-        try {
-            await updateDoc(doc(db, 'servers', sid), { name, icon, color });
-            await setDoc(doc(db, 'users', S.user.uid, 'servers', sid), { name, icon, color }, { merge: true });
-            m.close();
-            toast('Server saved.', 'success');
-        } catch (e) { rulesToast(e, 'save the server'); }
-    });
+    document.getElementById('layer').appendChild(node);
+    const pane = node.querySelector('#setPane');
+    const live = () => {
+        node.querySelectorAll('[data-live-name]').forEach(x => { x.textContent = draft.name.trim() || 'Server'; });
+        node.querySelectorAll('[data-live-icon]').forEach(x => { x.style.background = draft.color; x.innerHTML = glyph(glyphKey(draft.icon) || 'controller', x.classList.contains('srv-icon') ? 42 : 24); });
+        node.querySelector('[data-live-banner]').style.background = draft.banner || draft.color;
+    };
+    let bar = null;
+    const dirty = () => {
+        live();
+        const changed = Object.keys(saved).some(k => draft[k] !== saved[k]);
+        if (!changed) { bar?.remove(); bar = null; return; }
+        if (bar) return;
+        bar = el('<div class="save-bar"><span>You have unsaved changes.</span><button class="btn btn-ghost btn-sm" data-r>Reset</button><button class="btn btn-ok btn-sm" data-s>Save changes</button></div>');
+        node.querySelector('.settings-win').appendChild(bar);
+        bar.querySelector('[data-r]').onclick = () => { Object.assign(draft, saved); show(cur); dirty(); };
+        bar.querySelector('[data-s]').onclick = async () => {
+            const name = draft.name.trim();
+            if (!name) { toast('The server needs a name.'); return; }
+            try {
+                await updateDoc(doc(db, 'servers', sid), { name, icon: draft.icon, color: draft.color, banner: draft.banner });
+                await setDoc(doc(db, 'users', S.user.uid, 'servers', sid), { name, icon: draft.icon, color: draft.color }, { merge: true });
+                Object.assign(saved, draft, { name }); draft.name = name;
+                dirty();
+                toast('Server saved.', 'success');
+            } catch (e) { rulesToast(e, 'save the server'); }
+        };
+    };
+    const close = () => {
+        if (bar) { bar.animate([{ transform: 'none' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 300 }); return; }
+        removeEventListener('keydown', onKey, true);
+        node.leave();
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-back')) { e.stopPropagation(); close(); } };
+    addEventListener('keydown', onKey, true);
+    node.querySelector('.settings-close').onclick = close;
+    node.addEventListener('mousedown', e => { if (e.target === node) close(); });
+    let cur = tab;
+    const show = (t) => {
+        if (t === 'delete') { deleteServer(sid).then(() => { if (!S.servers[sid] || S.ctx?.id !== sid) { bar = null; close(); } }); return; }
+        cur = t;
+        node.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+        node.querySelector('.settings-win').classList.toggle('has-aside', t === 'profile');
+        pane.onchange = null;
+        if (t === 'profile') {
+            pane.innerHTML = `<h2>Server profile</h2>
+                <label class="field"><span>Name</span><input id="ssName" maxlength="40" value="${esc(draft.name)}"></label>
+                <div class="field"><span>Icon</span><div class="pick-grid" id="ssIcons">${SERVER_GLYPHS.map(k => `<button data-i="g:${k}" aria-label="${k}" class="${glyphKey(draft.icon) === k ? 'on' : ''}">${glyph(k, 24)}</button>`).join('')}</div></div>
+                <div class="field"><span>Icon colour</span><div class="swatches" id="ssColors">${ACCENTS.map(c => `<button class="swatch${c === draft.color ? ' on' : ''}" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
+                <div class="field"><span>Banner</span><div class="banner-grid" id="ssBanner"><button data-ban="" class="${draft.banner ? '' : 'on'}" style="background:${draft.color}" aria-label="Same as the icon">Same as icon</button>${BANNERS.map(c => `<button data-ban="${c}" class="${draft.banner === c ? 'on' : ''}" style="background:${c}" aria-label="Banner ${c}"></button>`).join('')}</div></div>`;
+            const mark = (box, b) => box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+            pane.querySelector('#ssName').oninput = e => { draft.name = e.target.value; dirty(); };
+            pane.querySelector('#ssIcons').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { draft.icon = b.dataset.i; mark(e.currentTarget, b); dirty(); } };
+            pane.querySelector('#ssColors').onclick = e => { const b = e.target.closest('[data-col]'); if (b) { draft.color = b.dataset.col; mark(e.currentTarget, b); pane.querySelector('[data-ban=""]').style.background = draft.color; dirty(); } };
+            pane.querySelector('#ssBanner').onclick = e => { const b = e.target.closest('[data-ban]'); if (b) { draft.banner = b.dataset.ban || null; mark(e.currentTarget, b); dirty(); } };
+        } else if (t === 'members') {
+            const draw = (find = '') => {
+                pane.querySelector('#ssMembers').innerHTML = members().map(([uid, mm]) => [uid, who(uid, { name: mm.name, avatarEmoji: mm.avatarEmoji, profileColor: mm.profileColor }), mm])
+                    .filter(([, p]) => p.username.toLowerCase().includes(find)).sort((a, b) => (b[0] === sd.ownerId) - (a[0] === sd.ownerId) || a[1].username.localeCompare(b[1].username))
+                    .map(([uid, p, mm]) => `<div class="set-person"><span class="av-wrap">${avatar(p, 36)}<span class="status-dot ${statusOf(uid)}"></span></span><div><b>${esc(p.username)}</b>${uid === sd.ownerId ? `<span class="owner-crown" data-tip="Owner">${ic('crown', 14)}</span>` : ''}<small>${toMs(mm.joinedAt) ? `Joined ${new Date(toMs(mm.joinedAt)).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</small></div>${uid !== sd.ownerId ? `<button class="btn btn-sm btn-ghost" data-kick="${esc(uid)}">Remove</button>` : ''}</div>`).join('') || '<p class="hint">Nobody by that name.</p>';
+            };
+            pane.innerHTML = `<h2>Members</h2><label class="field"><span>${members().length} in this server</span><input id="ssFind" placeholder="Search members" autocomplete="off"></label><div id="ssMembers"></div>`;
+            pane.querySelector('#ssFind').oninput = e => draw(e.target.value.trim().toLowerCase());
+            draw();
+            pane.querySelector('#ssMembers').onclick = async e => { const k = e.target.closest('[data-kick]'); if (k && await kickMember(sid, k.dataset.kick)) k.closest('.set-person').remove(); };
+        } else if (t === 'invites') {
+            const code = () => S.serverDocs[sid]?.inviteCode || sd.inviteCode, link = () => `${location.origin}${location.pathname}?join=${code()}`;
+            pane.innerHTML = `<h2>Invites</h2><p class="set-lead">Anyone with this link or code can join.</p>
+                <div class="field"><span>Invite link</span><div class="copy-row"><input readonly value="${esc(link())}" aria-label="Invite link"><button class="btn btn-primary btn-sm" id="ssCopy">Copy</button></div></div>
+                <div class="field"><span>Invite code</span><div class="copy-row"><code id="ssCode">${esc(code())}</code><button class="btn btn-ghost btn-sm" id="ssRegen">Make a new code</button></div></div>
+                <p class="hint">A new code stops the old one from working.</p>
+                <button class="btn btn-ghost" id="ssFriends">${ic('user-plus', 18)} Invite friends</button>`;
+            pane.querySelector('#ssCopy').onclick = async e => { if (await copyText(link())) { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); } };
+            pane.querySelector('#ssFriends').onclick = () => inviteModal(sid);
+            pane.querySelector('#ssRegen').onclick = async () => {
+                try {
+                    const fresh = genCode(6), old = code();
+                    await setDoc(doc(db, 'serverInvites', fresh), { serverId: sid });
+                    await updateDoc(doc(db, 'servers', sid), { inviteCode: fresh });
+                    deleteDoc(doc(db, 'serverInvites', old)).catch(() => {});
+                    sd.inviteCode = fresh;
+                    show('invites');
+                    toast('New invite code made.', 'success');
+                } catch (e) { rulesToast(e, 'change the invite code'); }
+            };
+        } else if (t === 'alerts') {
+            const n = notifyPrefs();
+            pane.innerHTML = `<h2>Notifications</h2><p class="set-lead">Only for you. Other members keep their own choice.</p><div class="toggle-row"><div><b>Tell me about</b><small>Pop-ups, sounds and the dot beside the server.</small></div>${levelSelect(sid, n.servers[sid], `Same as all servers (${LEVELS[n.messages].toLowerCase()})`)}</div>`;
+            pane.onchange = e => { setLevel(sid, e.target.value || null); emit('unread'); };
+        }
+    };
+    node.querySelector('.settings-nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); });
+    live();
+    show(tab);
 }
 
 async function kickMember(sid, uid) {
@@ -1669,8 +1750,7 @@ async function deleteChannel(sid, cid) {
     if (!await confirmBox({ title: `Delete ${title}`, text, confirm: 'Delete', danger: true })) return;
     try {
         if (isVoice) {
-            const calls = await getDocs(query(collection(db, 'servers', sid, 'voiceCalls'), where('active', '==', true), limit(20)));
-            if (calls.docs.some(item => (item.data().channelId || VOICE_CHANNEL_ID) === cid)) {
+            if (Object.keys(S.lounges[sid]?.[`v_${cid}`] || {}).length) {
                 toast('End the active call in this voice channel before deleting it.');
                 return;
             }
@@ -1809,6 +1889,90 @@ function applyLook() {
     try { localStorage.setItem('hub.compact', S.prefs.compact ? '1' : '0'); localStorage.setItem('hub.fontScale', S.prefs.fontScale || 1); } catch {}
 }
 
+// The window both kinds of settings live in: groups on the left, a page on the right.
+// groups: [[heading, [[id, icon, label, search words, class], ...]], ...]
+function settingsShell({ label, head, groups, aside = '' }) {
+    const node = el(`<div class="settings" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="settings-win${aside ? ' has-aside' : ''}">
+        <nav class="settings-nav" aria-label="${esc(label)}">
+            <div class="set-head">${head}</div>
+            <label class="set-find">${ic('search', 16)}<input type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off"></label>
+            <div class="set-list">${groups.map(([title, items]) => `<section>${title ? `<h4>${title}</h4>` : ''}${items.map(([id, icon, name, words, cls = '']) => `<button data-t="${id}" class="${cls}" data-words="${esc(`${name} ${words}`.toLowerCase())}"><span class="set-ico">${ic(icon, 18)}</span>${name}</button>`).join('')}</section>`).join('')}<p class="set-none" hidden>Nothing matches that.</p></div>
+        </nav>
+        <div class="settings-main"><div id="setPane"></div></div>${aside}
+        <button class="settings-close" aria-label="Close settings" data-tip="Close">${ic('x', 18)}</button>
+    </div></div>`);
+    const find = node.querySelector('.set-find input');
+    const filter = () => {
+        const words = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        let any = false;
+        node.querySelectorAll('.set-list section').forEach(s => {
+            let n = 0;
+            s.querySelectorAll('[data-t]').forEach(b => { b.hidden = !words.every(w => b.dataset.words.includes(w)); if (!b.hidden) n++; });
+            s.hidden = !n;
+            if (n) any = true;
+        });
+        node.querySelector('.set-none').hidden = any;
+    };
+    find.addEventListener('input', filter);
+    find.addEventListener('keydown', e => {
+        if (e.key === 'Enter') node.querySelector('.set-list section:not([hidden]) [data-t]:not([hidden])')?.click();
+        if (e.key === 'Escape' && find.value) { e.stopPropagation(); find.value = ''; filter(); }
+    });
+    node.leave = () => { node.classList.add('is-leaving'); setTimeout(() => node.remove(), 150); };
+    return node;
+}
+
+const levelSelect = (key, value, inherit) => `<select class="lvl" data-level="${esc(key)}" aria-label="Notify me about">${inherit ? `<option value="">${esc(inherit)}</option>` : ''}${Object.entries(LEVELS).map(([k, n]) => `<option value="${k}"${value === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+
+function renderNotificationSettings(pane) {
+    const n = notifyPrefs();
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    const row = (id, title, text, on, off) => `<div class="toggle-row"><div><b>${title}</b><small>${text}</small></div><label class="switch"><input type="checkbox" data-n="${id}" aria-label="${title}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span></span></label></div>`;
+    const servers = orderedServerIds().map(id => [id, S.serverDocs[id]?.name || S.servers[id]?.name || 'Server', S.serverDocs[id]?.icon || S.servers[id]?.icon, S.serverDocs[id]?.color || S.servers[id]?.color]);
+    const chats = Object.entries(n.chats).filter(([k]) => k.startsWith('s_') ? S.servers[k.split('_')[1]] : S.dms[k.slice(2)]);
+    const chatName = k => k.startsWith('d_') ? who(S.dms[k.slice(2)].otherUid, { name: S.dms[k.slice(2)].otherName }).username
+        : `${S.ctx?.id === k.split('_')[1] && S.channels[k.split('_').slice(2).join('_')] ? '#' + S.channels[k.split('_').slice(2).join('_')].name : 'A channel'} in ${S.serverDocs[k.split('_')[1]]?.name || S.servers[k.split('_')[1]]?.name}`;
+    pane.innerHTML = `<h2>Notifications</h2>
+        ${S.me?.status === 'dnd' ? '<p class="set-note">Do not disturb is on, so nothing below pops up or makes a sound until you change your status.</p>' : ''}
+        <h3>How you are told</h3>
+        ${row('popups', 'Pop-ups in the app', 'A card in the corner, or in the top bar while you are in a game.', n.popups)}
+        ${row('desktop', 'Desktop pop-ups', perm === 'denied' ? 'Your browser is blocking them. Allow notifications for this site in the address bar.' : perm === 'unsupported' ? 'This browser does not have them.' : 'Shown by your computer while you are on another tab.', S.prefs.desktop && perm === 'granted', perm === 'denied' || perm === 'unsupported')}
+        ${row('sound', 'Sounds', 'A short sound with each pop-up.', S.prefs.sound)}
+        ${row('tabCount', 'Number on the browser tab', 'Counts pings, direct messages and friend requests. A dot means other new messages.', n.tabCount)}
+        ${row('tabFlash', 'Flash the tab title', 'The tab shows who it was until you come back.', n.tabFlash)}
+        ${row('preview', 'Show what was written', 'Turn off to see only who wrote, not the message.', n.preview)}
+        <button class="btn btn-ghost btn-sm" id="nTry">Send a test pop-up</button>
+        <h3>What you are told about</h3>
+        ${row('dm', 'Direct messages', 'Every message a friend sends you.', n.dm)}
+        ${row('mention', 'Pings', 'When someone writes @you, @everyone or @here.', n.mention)}
+        ${row('friend', 'Friend requests', 'New requests, and when yours is accepted.', n.friend)}
+        ${row('game', 'Games in your servers', 'When someone starts a game in a lounge, with a Join button.', n.game)}
+        <h3>Servers</h3>
+        <div class="toggle-row"><div><b>All servers</b><small>Used by every server without its own choice.</small></div>${levelSelect('*', n.messages)}</div>
+        ${servers.map(([id, name, icon, color]) => `<div class="toggle-row"><span class="set-srv" style="background:${color || hashColor(name)}">${glyphKey(icon) ? glyph(icon, 18) : esc(name[0])}</span><div><b>${esc(name)}</b></div>${levelSelect(id, n.servers[id], 'Same as all servers')}</div>`).join('') || '<p class="hint">You are not in a server yet.</p>'}
+        ${chats.length ? `<h3>Channels and conversations</h3>${chats.map(([k, v]) => `<div class="toggle-row"><div><b>${esc(chatName(k))}</b></div>${k.startsWith('d_') ? `<select class="lvl" data-level="${esc(k)}" aria-label="Notify me about"><option value="">Every message</option><option value="none" selected>Muted</option></select>` : levelSelect(k, v, 'Same as the server')}</div>`).join('')}` : '<p class="hint">Right-click a channel or a conversation to change it on its own.</p>'}`;
+    pane.onchange = async (e) => {
+        const key = e.target.dataset.level;
+        if (key) {
+            if (key === '*') { n.messages = e.target.value; savePrefs(); } else setLevel(key, e.target.value || null);
+            emit('unread');
+            return;
+        }
+        const id = e.target.dataset.n, on = e.target.checked;
+        if (!id) return;
+        if (id === 'desktop') {
+            if (on) e.target.checked = await turnOnDesktop(); else { S.prefs.desktop = false; savePrefs(); }
+            if (on && !e.target.checked) renderNotificationSettings(pane);
+            return;
+        }
+        if (id === 'sound') S.prefs.sound = on; else n[id] = on;
+        savePrefs();
+        emit('unread');
+        renderMe();
+    };
+    pane.querySelector('#nTry').onclick = () => notify('test', { key: 'test', title: S.me.username || 'Player', text: 'This is what a pop-up looks like.', person: { uid: S.user.uid, ...S.me }, open: () => {} });
+}
+
 function openSettings(tab = 'profile') {
     closePopover();
     const draft = {
@@ -1818,23 +1982,15 @@ function openSettings(tab = 'profile') {
         theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null,
         appColors: { ...(S.me.appColors || {}) }
     };
-    const node = el(`<div class="settings" role="dialog" aria-modal="true" aria-label="Settings">
-        <nav class="settings-nav"><div>
-            <h4>Your account</h4>
-            <button data-t="profile">Profile</button>
-            <button data-t="account">Account</button>
-            <button data-t="cosmetics">Cosmetics shop</button>
-            <h4>App</h4>
-            <button data-t="appearance">Appearance</button>
-            <button data-t="notifications">Notifications</button>
-            <button data-t="games">Games and activity</button>
-            <button data-t="keys">Keyboard shortcuts</button>
-            <h4></h4>
-            <button data-t="logout" class="danger">Sign out</button>
-        </div></nav>
-        <div class="settings-main"><div id="setPane"></div></div>
-        <button class="settings-close" aria-label="Close settings">${ic('x', 16)} Esc</button>
-    </div>`);
+    const node = settingsShell({
+        label: 'Settings',
+        head: `<button class="set-me" data-t="profile">${avatar(S.me, 40)}<span><b>${esc(S.me.username || 'Player')}</b><small>Edit profile</small></span></button>`,
+        groups: [
+            ['Your account', [['profile', 'user', 'Profile', 'username name about me bio avatar banner colour picture'], ['account', 'shield', 'Account', 'email password host tokens user id'], ['cosmetics', 'chest', 'Cosmetics shop', 'shop shards decorations card backs dice']]],
+            ['App', [['appearance', 'palette', 'Appearance', 'theme dark light accent colour compact text size'], ['notifications', 'bell', 'Notifications', 'pop-ups sounds desktop pings mentions direct messages tab mute'], ['voice', 'mic', 'Voice', 'microphone speaker volume test noise echo'], ['games', 'gamepad', 'Games and activity', 'share playing invites host'], ['keys', 'keyboard', 'Keyboard shortcuts', 'keys shortcuts']]],
+            ['', [['logout', 'signout', 'Sign out', 'log out leave', 'danger']]]
+        ]
+    });
     document.getElementById('layer').appendChild(node);
     const pane = node.querySelector('#setPane');
     let saveBar = null;
@@ -1848,7 +2004,7 @@ function openSettings(tab = 'profile') {
             || JSON.stringify(draft.appColors) !== JSON.stringify(S.me.appColors || {});
         if (changed && !saveBar) {
             saveBar = el(`<div class="save-bar"><span>You have unsaved changes.</span><button class="btn btn-ghost btn-sm" data-r>Reset</button><button class="btn btn-ok btn-sm" data-s>Save changes</button></div>`);
-            node.appendChild(saveBar);
+            node.querySelector('.settings-win').appendChild(saveBar);
             saveBar.querySelector('[data-r]').addEventListener('click', () => {
                 Object.assign(draft, { username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' }, bannerColor: S.me.bannerColor || null, profileBodyColor: S.me.profileBodyColor || null, theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null, appColors: { ...(S.me.appColors || {}) } });
                 applyDraftLook(); show(cur); dirty();
@@ -1883,15 +2039,16 @@ function openSettings(tab = 'profile') {
         } catch (e) { rulesToast(e, 'save your settings'); }
     };
     const close = () => {
-        if (saveBar) { saveBar.animate([{ transform: 'translateX(-50%)' }, { transform: 'translateX(calc(-50% - 8px))' }, { transform: 'translateX(calc(-50% + 8px))' }, { transform: 'translateX(-50%)' }], { duration: 300 }); return; }
+        if (saveBar) { saveBar.animate([{ transform: 'none' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 300 }); return; }
         applyLook();
         cosmeticsCleanup();
-        node.remove();
         removeEventListener('keydown', esc2, true);
+        node.leave();
     };
-    const esc2 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const esc2 = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-back')) { e.stopPropagation(); close(); } };
     addEventListener('keydown', esc2, true);
     node.querySelector('.settings-close').addEventListener('click', close);
+    node.addEventListener('mousedown', e => { if (e.target === node) close(); });
     let cur = tab;
     const colorInputs = (key, val) => `
         <div class="seg" style="margin-bottom:10px"><button data-${key}-mode="solid" class="${(key === 'ban' ? val && val.type !== 'gradient' : val?.type !== 'gradient') ? 'on' : ''}">Solid</button><button data-${key}-mode="gradient" class="${val?.type === 'gradient' ? 'on' : ''}">Gradient</button>${key === 'ban' ? `<button data-ban-mode="none" class="${!val ? 'on' : ''}">Match profile colour</button>` : ''}</div>
@@ -1909,6 +2066,7 @@ function openSettings(tab = 'profile') {
                 if (!ok) { show('profile'); return; }
                 Dock.closeActivity(true);
                 Dock.leaveLounge();
+                dropAllLive();
                 remove(ref(rtdb, `chatPresence/${S.user.uid}`)).catch(() => {});
                 node.remove();
                 signOut(auth);
@@ -1996,19 +2154,9 @@ function openSettings(tab = 'profile') {
             pane.querySelector('#spCompact').addEventListener('change', e => { S.prefs.compact = e.target.checked; savePrefs(); applyLook(); applyDraftLook(); });
             pane.querySelector('#spFont').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (!b) return; S.prefs.fontScale = Number(b.dataset.fs); savePrefs(); applyLook(); applyDraftLook(); show('appearance'); });
         } else if (t === 'notifications') {
-            const perm = 'Notification' in window ? Notification.permission : 'unsupported';
-            pane.innerHTML = `<h2>Notifications</h2>
-                <div class="toggle-row"><div><b>Sounds</b><small>A short sound for new direct messages and mentions.</small></div><label class="switch"><input type="checkbox" id="spSnd" ${S.prefs.sound ? 'checked' : ''}><span></span></label></div>
-                <div class="toggle-row"><div><b>Desktop notifications</b><small>${perm === 'denied' ? 'Blocked by your browser. Allow notifications for this site in the browser settings.' : perm === 'unsupported' ? 'This browser does not support them.' : 'Show a pop-up for mentions and direct messages while this tab is in the background.'}</small></div><label class="switch"><input type="checkbox" id="spDesk" ${S.prefs.desktop && perm === 'granted' ? 'checked' : ''} ${perm === 'denied' || perm === 'unsupported' ? 'disabled' : ''}><span></span></label></div>
-                <p class="hint" style="margin-top:16px">Do not disturb (in your status menu) silences everything without changing these.</p>`;
-            pane.querySelector('#spSnd').addEventListener('change', e => { S.prefs.sound = e.target.checked; savePrefs(); renderMe(); });
-            pane.querySelector('#spDesk').addEventListener('change', async e => {
-                if (e.target.checked && Notification.permission !== 'granted') {
-                    const r = await Notification.requestPermission();
-                    if (r !== 'granted') { e.target.checked = false; show('notifications'); return; }
-                }
-                S.prefs.desktop = e.target.checked; savePrefs();
-            });
+            renderNotificationSettings(pane);
+        } else if (t === 'voice') {
+            cosmeticsCleanup = renderVoiceSettings(pane, () => Chat.applyVoicePrefs());
         } else if (t === 'games') {
             pane.innerHTML = `<h2>Games and activity</h2>
                 <div class="toggle-row"><div><b>Share what I'm playing</b><small>Friends and server members see "Playing Dutch" and can join your lobby.</small></div><label class="switch"><input type="checkbox" id="spShare" ${S.prefs.hideActivity ? '' : 'checked'}><span></span></label></div>
@@ -2021,7 +2169,7 @@ function openSettings(tab = 'profile') {
             pane.innerHTML = `<h2>Keyboard shortcuts</h2>${k('Find a conversation or channel', 'Ctrl + K')}${k('Previous / next channel', 'Alt + ↑ / ↓')}${k('Mark channel as read', 'Esc')}${k('Edit your last message', '↑ in an empty message box')}${k('New line', 'Shift + Enter')}${k('Close a window', 'Esc')}`;
         }
     };
-    node.querySelector('.settings-nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); });
+    node.querySelector('.settings-nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { show(b.dataset.t); node.querySelector('.settings-main').scrollTop = 0; } });
     show(tab);
 }
 

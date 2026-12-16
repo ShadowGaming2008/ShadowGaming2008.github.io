@@ -4,7 +4,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebas
 import {
     getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, addDoc,
     query, orderBy, serverTimestamp, getDocs, deleteDoc, where, limit, limitToLast,
-    endBefore, writeBatch, Timestamp, runTransaction, deleteField, arrayUnion, arrayRemove
+    endBefore, writeBatch, Timestamp, runTransaction, deleteField, arrayUnion, arrayRemove, getCountFromServer
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import {
     getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
@@ -34,7 +34,7 @@ export const googleProvider = new GoogleAuthProvider();
 export {
     doc, setDoc, getDoc, updateDoc, onSnapshot, collection, addDoc, query, orderBy,
     serverTimestamp, getDocs, deleteDoc, where, limit, limitToLast, endBefore, writeBatch,
-    Timestamp, runTransaction, deleteField, arrayUnion, arrayRemove,
+    Timestamp, runTransaction, deleteField, arrayUnion, arrayRemove, getCountFromServer,
     onAuthStateChanged, signInWithPopup, signOut, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail,
     ref, set, update, push, onDisconnect, onValue, remove, get, rtdbNow, rtdbQuery,

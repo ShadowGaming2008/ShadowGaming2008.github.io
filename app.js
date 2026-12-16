@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
     getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion,
-    collection, addDoc, query, orderBy, limit, getDocs, deleteField, serverTimestamp,
+    collection, addDoc, query, orderBy, limit, limitToLast, getDocs, deleteField, serverTimestamp,
     runTransaction, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import {
@@ -4911,12 +4911,13 @@ document.getElementById("leaderboardModal").addEventListener("click", (e) => {
 // ==========================================
 let chatUnsub = null;         // Firestore listener for the room's chat subcollection
 let chatOpen = false;         // whether the full panel is open
-let chatHasUnread = false;    // unread badge tracking
 let chatPresenceMap = null; // last presence snapshot, so the member list can repaint when players change
 let chatMembersUnsub = null;  // RTDB presence listener feeding the member list
 let chatMembersVisible = true; // member sidebar shown/hidden inside the open panel
 let chatLastGroupSenderId = null; // for message grouping (consecutive same-sender)
-let chatLastGroupEl = null;
+let chatLastGroupAt = 0;         // time of the last line, so a long gap starts a new block
+let chatUnreadCount = 0;
+const CHAT_GROUP_GAP_MS = 5 * 60 * 1000;
 
 const chatLauncher = document.getElementById('chat-launcher');
 const chatPanel = document.getElementById('party-chat-panel');
@@ -4932,7 +4933,7 @@ const chatMembersList = document.getElementById('chat-members-list');
 const chatMembersHeading = document.getElementById('chat-members-heading');
 
 // Only show the launcher/panel when a game room is active
-function showChatPanel() { chatLauncher.classList.remove('is-hidden'); }
+function showChatPanel() { if (!chatOpen) chatLauncher.classList.remove('is-hidden'); }
 function hideChatPanel() {
     chatLauncher.classList.add('is-hidden');
     chatPanel.classList.add('chat-collapsed');
@@ -4943,8 +4944,7 @@ function openChatPanel() {
     chatOpen = true;
     chatPanel.classList.remove('chat-collapsed');
     chatLauncher.classList.add('is-hidden');
-    chatBadge.classList.remove('has-new');
-    chatHasUnread = false;
+    setChatUnread(0);
     requestAnimationFrame(() => { chatMessages.scrollTop = chatMessages.scrollHeight; });
     chatInput.focus();
 }
@@ -4961,6 +4961,19 @@ chatToggle.addEventListener('click', (e) => {
     if (chatOpen) closeChatPanel(); else openChatPanel();
 });
 chatLauncher.addEventListener('click', openChatPanel);
+chatLauncher.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChatPanel(); }
+});
+chatPanel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); closeChatPanel(); chatLauncher.focus(); }
+});
+
+function setChatUnread(n) {
+    chatUnreadCount = n;
+    chatBadge.classList.toggle('has-new', n > 0);
+    chatBadge.textContent = n > 9 ? '9+' : n || '';
+    chatLauncher.setAttribute('aria-label', n ? `Party chat, ${n} new` : 'Party chat');
+}
 chatCloseBtn.addEventListener('click', closeChatPanel);
 
 chatMembersToggleBtn.addEventListener('click', () => {
@@ -5004,7 +5017,7 @@ function getPlayerAvatarInfo(pid, fallbackName) {
     };
 }
 
-function appendChatMessage({ senderId, senderName, text, ts }) {
+function appendChatMessage({ senderId, senderName, text, ts }, quiet = false) {
     const isMe = senderId === localPlayerId;
 
     // Remove "no messages" placeholder
@@ -5016,18 +5029,20 @@ function appendChatMessage({ senderId, senderName, text, ts }) {
     const avatar = buildAvatarStyle(info.name, info.avatarEmoji, info.photoURL);
     const timeStr = formatChatTime(ts);
 
-    // Group consecutive messages from the same sender, Discord-style
-    if (chatLastGroupSenderId === senderId && chatLastGroupEl) {
-        const line = document.createElement('div');
-        line.className = 'chat-msg-solo';
-        line.innerHTML = `
+    const at = ts?.toMillis ? ts.toMillis() : Date.now();
+    const nearBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 60;
+
+    // Lines from the same person stack under their first one. Each line is its own
+    // row in the list, so a long run never squeezes into columns.
+    const row = document.createElement('div');
+    if (chatLastGroupSenderId === senderId && at - chatLastGroupAt < CHAT_GROUP_GAP_MS) {
+        row.className = 'chat-msg-solo';
+        row.innerHTML = `
             <span class="chat-msg-hover-time">${timeStr}</span>
             <span class="chat-msg-line">${escapeHtml(text)}</span>`;
-        chatLastGroupEl.appendChild(line);
     } else {
-        const group = document.createElement('div');
-        group.className = 'chat-msg-group';
-        group.innerHTML = `
+        row.className = 'chat-msg-group';
+        row.innerHTML = `
             <div class="chat-group-avatar" style="${avatar.bg}">${avatar.html}</div>
             <div class="chat-group-body">
                 <div class="chat-group-headline">
@@ -5036,22 +5051,15 @@ function appendChatMessage({ senderId, senderName, text, ts }) {
                 </div>
                 <div class="chat-msg-line">${escapeHtml(text)}</div>
             </div>`;
-        chatMessages.appendChild(group);
-        chatLastGroupEl = group;
-        chatLastGroupSenderId = senderId;
     }
+    chatMessages.appendChild(row);
+    chatLastGroupSenderId = senderId;
+    chatLastGroupAt = at;
 
-    // Auto-scroll only when already near the bottom or if it's our own message
-    const nearBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 60;
-    if (nearBottom || isMe) {
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
+    // Keep the newest line in view unless the reader has scrolled up to read back
+    if (nearBottom || isMe) chatMessages.scrollTop = chatMessages.scrollHeight;
 
-    // Show unread badge if panel is closed and message isn't ours
-    if (!chatOpen && !isMe) {
-        chatBadge.classList.add('has-new');
-        chatHasUnread = true;
-    }
+    if (!chatOpen && !isMe && !quiet) setChatUnread(chatUnreadCount + 1);
 }
 
 function escapeHtml(str) {
@@ -5072,27 +5080,28 @@ function subscribeChatForRoom(code) {
     chatMessages.appendChild(chatEmpty);
     chatEmpty.style.display = '';
     chatLastGroupSenderId = null;
-    chatLastGroupEl = null;
+    chatLastGroupAt = 0;
+    setChatUnread(0);
 
     const chatRef = collection(db, 'rooms', code, 'chat');
-    const chatQuery = query(chatRef, orderBy('ts', 'asc'), limit(80));
+    const chatQuery = query(chatRef, orderBy('ts', 'asc'), limitToLast(80));
 
     let firstLoad = true;
     chatUnsub = onSnapshot(chatQuery, (snap) => {
         if (roomCode !== code) return;
         if (firstLoad) {
             // On first load, render all existing messages without unread badges
-            snap.docs.forEach(d => appendChatMessage(d.data()));
+            snap.docs.forEach(d => appendChatMessage(d.data({ serverTimestamps: 'estimate' }), true));
             firstLoad = false;
         } else {
             // Incremental: only process new messages
             snap.docChanges().forEach(change => {
                 if (change.type === 'added') {
-                    appendChatMessage(change.doc.data());
+                    appendChatMessage(change.doc.data({ serverTimestamps: 'estimate' }));
                 }
             });
         }
-    });
+    }, (err) => console.warn('Chat listener stopped:', err));
 }
 
 function unsubscribeChat() {
@@ -5200,13 +5209,13 @@ function onChatRoomLeft() {
     chatPanel.classList.remove('members-hidden');
     chatMembersVisible = true;
     chatMembersToggleBtn.classList.add('is-active');
-    chatBadge.classList.remove('has-new');
+    setChatUnread(0);
     chatMessages.innerHTML = '';
     chatMessages.appendChild(chatEmpty);
     chatMembersList.innerHTML = '';
     chatMembersHeading.textContent = 'Players: 0';
     chatLastGroupSenderId = null;
-    chatLastGroupEl = null;
+    chatLastGroupAt = 0;
 }
 
 

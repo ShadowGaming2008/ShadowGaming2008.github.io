@@ -20,9 +20,12 @@ const SHARD = '<img class="shard-icon" src="/assets/img/cosmetics/shard-icon.svg
 const QUESTS = [
     { id: 'messages-5', kind: 'messages', threshold: 5, reward: 5, field: 'quest5At', name: 'Say hello', description: 'Send 5 messages today.' },
     { id: 'dutch-finish', kind: 'game', gameId: 'dutch', threshold: 1, reward: 5, field: 'quest5At', name: 'Finish a Dutch game', description: 'Finish one Dutch game today.' },
+    { id: 'skyhop-finish', kind: 'game', gameId: 'skyhop', threshold: 1, reward: 5, field: 'quest5At', name: 'Fly a Skyhop race', description: 'Finish one Skyhop match today.' },
     { id: 'messages-20', kind: 'messages', threshold: 20, reward: 15, field: 'quest20At', name: 'Keep chatting', description: 'Send 20 messages today.' },
-    { id: 'diceup-finish', kind: 'game', gameId: 'diceup', threshold: 1, reward: 15, field: 'quest20At', name: 'Finish a DiceUp game', description: 'Finish one DiceUp game today.' }
+    { id: 'diceup-finish', kind: 'game', gameId: 'diceup', threshold: 1, reward: 15, field: 'quest20At', name: 'Finish a DiceUp game', description: 'Finish one DiceUp game today.' },
+    { id: 'landlord-finish', kind: 'game', gameId: 'landlord', threshold: 1, reward: 15, field: 'quest20At', name: 'Finish a Landlord match', description: 'Finish one Landlord match today.' }
 ];
+const QUEST_GAMES = ['dutch', 'diceup', 'landlord', 'skyhop'];
 const WALLET_ID = 'wallet';
 const TOKEN_CAP = 5000;
 let quotaBlocked = false;
@@ -37,11 +40,10 @@ function questState(uid) {
         if (saved?.day === day) return {
             day,
             messages: Math.max(0, Math.min(20, Number(saved.messages) || 0)),
-            dutchGames: Math.max(0, Math.min(20, Number(saved.dutchGames) || 0)),
-            diceupGames: Math.max(0, Math.min(20, Number(saved.diceupGames) || 0))
+            ...Object.fromEntries(QUEST_GAMES.map(g => [`${g}Games`, Math.max(0, Math.min(20, Number(saved[`${g}Games`]) || 0))]))
         };
     } catch {}
-    return { day, messages: 0, dutchGames: 0, diceupGames: 0 };
+    return { day, messages: 0, ...Object.fromEntries(QUEST_GAMES.map(g => [`${g}Games`, 0])) };
 }
 function questProgress(progress, quest) {
     return quest.kind === 'messages' ? progress.messages : progress[`${quest.gameId}Games`] || 0;
@@ -61,7 +63,7 @@ export function recordSentMessage(uid) {
     saveQuestState(uid, progress);
 }
 export function recordCompletedGame(uid, gameId, completionKey = '') {
-    if (!uid || !['dutch', 'diceup'].includes(gameId)) return;
+    if (!uid || !QUEST_GAMES.includes(gameId)) return;
     if (completionKey) {
         const key = `chatloop.quest.completions.${uid}.${gameId}`;
         let saved = [];
@@ -99,9 +101,9 @@ function cooldownText(value) {
 function quotaMessage(error) {
     if (error?.code === 'resource-exhausted') {
         quotaBlocked = true;
-        return 'Firebase reached its free daily quota. Cosmetic changes are paused for this session; try again after the quota resets.';
+        return 'The site has used up its free saves for today. Buying and equipping work again tomorrow.';
     }
-    if (error?.code === 'permission-denied') return 'Cosmetics rules need to be published in Firebase before this action can be saved.';
+    if (error?.code === 'permission-denied') return 'The site owner still has to publish an update before this can be saved.';
     return 'Could not save that right now. Check your connection and try again.';
 }
 function byId(id) { return COSMETICS.find(item => item.id === id); }
@@ -220,7 +222,9 @@ const TYPES = ['decoration', 'name', 'cardback', 'dice'];
 const QUEST_LOOK = {
     messages: { art: '/assets/img/cosmetics/shop-aurora.svg', icon: '/assets/img/chatloop-icon.png', brand: 'ChatLoop', kind: 'Chat quest', go: '#/friends', goText: 'Open chats' },
     dutch: { art: '/assets/img/dutch-cover-v2.webp', icon: '/assets/img/dutch-icon-v2.svg', brand: 'Dutch', kind: 'Dutch quest', go: '#/games', goText: 'Play Dutch' },
-    diceup: { art: '/assets/img/diceup-cover-v2.webp', icon: '/assets/img/diceup-icon-v2.png', brand: 'DiceUp', kind: 'DiceUp quest', go: '#/games', goText: 'Play DiceUp' }
+    diceup: { art: '/assets/img/diceup-cover-v2.webp', icon: '/assets/img/diceup-icon-v2.png', brand: 'DiceUp', kind: 'DiceUp quest', go: '#/games', goText: 'Play DiceUp' },
+    landlord: { art: '/games/landlord/cover.webp', icon: '/games/landlord/icon.png', brand: 'Landlord', kind: 'Landlord quest', go: '#/games', goText: 'Play Landlord' },
+    skyhop: { art: '/games/skyhop/cover.webp', icon: '/games/skyhop/icon.png', brand: 'Skyhop', kind: 'Skyhop quest', go: '#/games', goText: 'Play Skyhop' }
 };
 const view = { types: new Set(), owned: false, afford: false, colour: null, theme: null, sort: 'featured', filters: innerWidth > 1050, questTab: 'all' };
 function untilReset() {
@@ -290,7 +294,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             container.innerHTML = `<div class="store cosmetics-page" data-active-section="${isQuests ? 'quests' : 'shop'}">
                 <nav class="store-bar"><div class="store-tabs">${tabs}</div>${admin ? '<span class="cos-owner" title="Every item is unlocked for you. Turn this off by deleting admins/your-uid in Firebase.">Owner mode</span>' : ''}<div class="cos-balance" title="Your shards">${SHARD}<b>${wallet.tokens || 0}</b></div></nav>
                 ${isQuests ? `<section class="store-main quests-main">
-                    <div class="store-head"><h2>${view.questTab === 'claimed' ? 'Claimed today' : 'Available quests'}</h2><p>Claim one small and one big reward each day. Every Dutch round and DiceUp game pays Shards too: ${earnedToday(wallet)} of ${PER_DAY_MAX} earned today. <span class="quest-count">${quests.messages} of 20 messages sent</span></p></div>
+                    <div class="store-head"><h2>${view.questTab === 'claimed' ? 'Claimed today' : 'Available quests'}</h2><p>Claim one small and one big reward each day. Every game you finish pays Shards too: ${earnedToday(wallet)} of ${PER_DAY_MAX} earned today. <span class="quest-count">${quests.messages} of 20 messages sent</span></p></div>
                     <div class="qgrid">${shownQuests.map(questCard).join('') || '<p class="cos-muted">Nothing claimed yet today.</p>'}</div>
                 </section>`
                 : `<div class="store-body${view.filters ? '' : ' no-filters'}"><section class="store-main">
@@ -303,7 +307,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     <div class="active-filters" hidden></div>
                     <div class="sgrid cosmetic-grid">${itemsHtml}</div>
                     <p class="cos-empty" hidden>No items match these filters. <button class="link-btn" type="button" data-clear-filters>Clear filters</button></p>
-                    <p class="cos-foot">Earn Shards by playing Dutch and DiceUp and from <a href="#/quests">daily quests</a>. They are separate from DiceUp host tokens.</p>
+                    <p class="cos-foot">Earn Shards by playing any game and from <a href="#/quests">daily quests</a>. They are separate from DiceUp host tokens.</p>
                 </section>
                 <aside class="store-filters" aria-label="Filters">
                     <h4>Item type</h4>${TYPES.map(t => check('data-f-type', t, TYPE_PLURAL[t], view.types.has(t))).join('')}
@@ -311,7 +315,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     <h4>Colour</h4><div class="sf-swatches">${Object.entries(COLOURS).map(([k, c]) => `<button type="button" class="sf-swatch" style="--c:${c}" data-f-colour="${k}" aria-label="${k}" aria-pressed="${view.colour === k}"></button>`).join('')}</div>
                     <h4>Theme</h4><div class="sf-chips">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="sf-chip" data-f-theme="${k}" aria-pressed="${view.theme === k}">${t}</button>`).join('')}</div>
                 </aside></div>`}
-                ${quotaBlocked ? '<p class="cos-foot" role="status">The free Firebase quota ran out for today. Buying, claiming and equipping are paused until it resets.</p>' : ''}
+                ${quotaBlocked ? '<p class="cos-foot" role="status">The site has used up its free saves for today. Buying, claiming and equipping work again tomorrow.</p>' : ''}
             </div>`;
             const applyView = () => {
                 const grid = container.querySelector('.sgrid');
@@ -428,9 +432,10 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
         container._cosmeticCleanup = () => window.removeEventListener('chatloop:quest-progress', updateProgress);
         return container._cosmeticCleanup;
     } catch (e) {
-        const message = quotaMessage(e);
+        console.error('store', e);
+        const message = e?.code ? quotaMessage(e).replace('Could not save that right now. ', '') : 'Something on this page broke. Reload it, and tell the site owner if it keeps happening.';
         container.removeAttribute('aria-busy');
-        container.innerHTML = `<div class="store-main cosmetics-error" role="alert"><h2>The shop didn’t load</h2><p>${esc(message)}</p>${quotaBlocked ? '' : '<button class="btn btn-ghost" data-retry>Try again</button>'}</div>`;
+        container.innerHTML = `<div class="store-main cosmetics-error" role="alert"><h2>${activeSection === 'quests' ? 'Quests' : 'The shop'} didn’t load</h2><p>${esc(message)}</p>${quotaBlocked ? '' : '<button class="btn btn-ghost" data-retry>Try again</button>'}</div>`;
         container.querySelector('[data-retry]')?.addEventListener('click', () => renderCosmetics(container, uid, profile, onProfileChange));
         return () => {};
     }
