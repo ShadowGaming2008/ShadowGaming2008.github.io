@@ -12,11 +12,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;800&family=Nunito+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../shared/room.css?v=1">
 <link rel="stylesheet" href="landlord.css?v=1">
+<!-- Asks about cookies, then loads Microsoft Clarity if allowed. The mask setting on the body tag hides page text from it. -->
+<script src="/assets/js/consent.js?v=1" defer></script>
 </head>
-<body>
+<body data-clarity-mask="true">
 <main id="root"><div class="loading">Loading Landlord…</div></main>
 <div id="overlay"></div>
 <div id="toasts" role="status" aria-live="polite"></div>
-<script type="module" src="game.js?v=1"></script>
+<script type="module" src="game.js?v=2"></script>
 </body>
 </html>

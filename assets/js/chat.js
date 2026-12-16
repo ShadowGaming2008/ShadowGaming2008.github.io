@@ -12,6 +12,7 @@ import { S, on, emit, ctxKey, markRead, who, statusOf } from './state.js';
 import { menu, popover, closePopover, togglePopover, confirmBox, modal } from './ui.js';
 import { emojiPicker, emojiBrowser, loadEmoji, findEmoji, emojiByName, toned, usedEmoji } from './emoji.js';
 import { GAMES, STATUS_LABEL } from './activities.js';
+import { burst, burstFrom } from './fx.js';
 import { profileCard, rulesToast, toggleMembers, membersVisible, watchProfile, go, jumpToKey, openSettings } from './main.js';
 import * as Dock from './dock.js';
 import { ic } from './icons.js';
@@ -122,7 +123,7 @@ export function open(c) {
     replyTo = null; editingId = null;
     const key = ctxKey(c);
     readBoundary = S.read[key] || 0;
-    msgsEl().innerHTML = `<div class="msgs-intro"><p>Loading messages…</p></div>`;
+    msgsEl().innerHTML = `<p class="sr-only" role="status">Loading messages</p>${[62, 38, 80, 51].map(w => `<div class="msg-skel" aria-hidden="true"><i></i><div><i style="width:110px"></i><i style="width:${w}%"></i></div></div>`).join('')}`;
     input().placeholder = c.type === 'dm' ? `Message @${c.name}` : `Message #${c.name}`;
     input().disabled = firestoreWriteQuotaReached;
     input().value = drafts[key] || '';
@@ -279,6 +280,12 @@ function rerender(force) {
     if (keepEdit != null) { const ta = m.querySelector('.edit-box textarea'); if (ta) { ta.value = keepEdit; ta.focus(); } }
 }
 
+// The new reaction is drawn a moment after you pick it, so burst where it will be.
+function reactBurst(msg, em) {
+    const row = msgsEl().querySelector(`[data-mid="${CSS.escape(msg.id)}"]`); if (!row) return;
+    const b = (row.querySelector('.reactions') || row).getBoundingClientRect();
+    burst(b.left + 80, b.bottom - 10, em);
+}
 function introHtml() {
     if (cur.type === 'dm') {
         const p = who(cur.otherUid, { name: cur.name });
@@ -411,9 +418,9 @@ function onMsgClick(e) {
     const retry = t.closest('[data-retry]'); if (retry) { const p = pending.get(retry.dataset.retry); if (p) { pending.delete(retry.dataset.retry); sendRaw(p.data.text, p.extra); } return; }
     const disc = t.closest('[data-discard]'); if (disc) { pending.delete(disc.dataset.discard); rerender(true); return; }
     if (!msg) return;
-    const r = t.closest('[data-react]'); if (r) { toggleReaction(msg, r.dataset.react); return; }
+    const r = t.closest('[data-react]'); if (r) { if (!r.classList.contains('mine')) burstFrom(r, r.dataset.react); toggleReaction(msg, r.dataset.react); return; }
     const q = t.closest('[data-quick]'); if (q) { toggleReaction(msg, q.dataset.quick); return; }
-    if (t.closest('[data-react-add]')) { row.querySelector('.m-tools')?.classList.add('open'); emojiPicker(t.closest('button'), em => toggleReaction(msg, em), { side: 'left' }); return; }
+    if (t.closest('[data-react-add]')) { row.querySelector('.m-tools')?.classList.add('open'); emojiPicker(t.closest('button'), em => { reactBurst(msg, em); toggleReaction(msg, em); }, { side: 'left' }); return; }
     if (t.closest('[data-reply]')) { startReply(msg); return; }
     if (t.closest('[data-edit]')) { startEdit(msg.id); return; }
     if (t.closest('[data-edit-cancel]')) { editingId = null; rerender(true); return; }
@@ -437,7 +444,7 @@ function moreMenu(msg, anchor) {
     const owner = sd?.ownerId === S.user.uid;
     const canPin = cur.type === 'dm' || owner || mine;
     menu(anchor, [
-        { label: 'Add reaction', onClick: () => emojiPicker(anchor instanceof Element ? anchor : document.querySelector(`[data-mid="${msg.id}"]`), em => toggleReaction(msg, em), { side: 'left' }) },
+        { label: 'Add reaction', onClick: () => emojiPicker(anchor instanceof Element ? anchor : document.querySelector(`[data-mid="${msg.id}"]`), em => { reactBurst(msg, em); toggleReaction(msg, em); }, { side: 'left' }) },
         { label: 'Reply', onClick: () => startReply(msg) },
         mine && d.kind !== 'activity' && d.kind !== 'gif' && !giphyMediaUrl(d.gifUrl || d.text) && { label: 'Edit message', onClick: () => startEdit(msg.id) },
         canPin && { label: d.pinned ? 'Unpin message' : 'Pin message', onClick: () => togglePin(msg) },

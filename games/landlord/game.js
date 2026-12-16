@@ -1,5 +1,6 @@
 // Landlord: draws the table and sends moves. All rules live in engine.js.
 import * as E from './engine.js';
+import { reveal } from '../../assets/js/fx.js';
 import { startGame, lobbyHtml, popout, closePop, toast, note, isMuted, random, now, reducedMotion, $, $$, esc, avatar, ic } from '../shared/room.js';
 
 const SUIT = { s: '\u2660\uFE0E', h: '\u2665\uFE0E', c: '\u2663\uFE0E', d: '\u2666\uFE0E' };
@@ -285,6 +286,7 @@ function drawMid() {
     if (el.dataset.k === html) return;
     el.dataset.k = html;
     el.innerHTML = html;
+    reveal($('.result h2', el));
     if (r.status === 'finished' && r.results?.length && r.finishedAt) G.payOut($('#pay'), E.payout(r, me()), `landlord-${r.code}-${r.finishedAt}`);
 }
 

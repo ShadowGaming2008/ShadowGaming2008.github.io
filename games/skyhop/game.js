@@ -1,6 +1,7 @@
 // Skyhop: draws the flight, the lobby and the results. The rules and the physics live in engine.js.
 import * as E from './engine.js';
 import * as Art from './art.js';
+import { reveal, confetti } from '../../assets/js/fx.js';
 import { startGame, lobbyHtml, closePop, note, isMuted, now, reducedMotion, $, $$, esc, avatar, ic } from '../shared/room.js';
 
 let G = null, ctx = null, canvas = null, view = { scale: 1, w: 1000 };
@@ -308,7 +309,9 @@ function results() {
         <div class="sheet-acts">${done ? `${host ? '<button class="btn primary" id="rematch">Fly again</button>' : ''}<button class="btn" data-leave>Leave</button>` : '<button class="btn primary" id="next">Next flight</button><span id="nextIn"></span>'}</div></div>`;
     $('#next')?.addEventListener('click', () => G.act(E.nextRound, newSeed(), now()));
     $('#rematch')?.addEventListener('click', () => G.act(E.rematch, me()));
+    reveal($('#panel h2'));
     if (!done) return;
+    if (win === me() && !alone) confetti(['#f2c14e', '#d9735a', '#fff6e3', '#5b6aa8']);
     (win === me() ? [523, 659, 784, 1046] : [392, 440]).forEach((n, i) => note(n, { len: .18, gain: .045, at: i * .11 }));
     if (r.finishedAt) G.payOut($('#pay'), E.payout(r, me()), `skyhop-${r.code}-${r.finishedAt}`);
 }

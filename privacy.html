@@ -19,15 +19,18 @@
     ul { padding-left: 22px; }
     li { margin: 4px 0; }
     .back { display: inline-block; margin-bottom: 26px; font-size: 14px; }
+    .choice { font: inherit; font-size: 15px; padding: 7px 14px; border: 0; border-radius: 8px; background: #404249; color: #fff; cursor: pointer; }
+    .choice:hover { background: #4e5058; }
 </style>
+<script src="/assets/js/consent.js?v=1" defer></script>
 </head>
-<body>
+<body data-clarity-mask="true">
 <main>
     <a class="back" href="./">Back to ChatLoop</a>
     <h1>Privacy policy</h1>
-    <p class="updated">Last updated 4 December 2026</p>
+    <p class="updated">Last updated 16 December 2026</p>
 
-    <p>This policy covers ChatLoop (this website) and the games on it, Dutch and DiceUp. It explains what we store, why, and the choices you have.</p>
+    <p>This policy covers ChatLoop (this website) and the games on it: Dutch, DiceUp, Landlord and Skyhop. It explains what we store, why, and the choices you have.</p>
 
     <h2>What we store</h2>
     <ul>
@@ -35,7 +38,7 @@
         <li><strong>Your profile.</strong> Your username, profile picture, game stats, host tokens and settings are saved in Google Firebase so they follow you between devices.</li>
         <li><strong>Messages.</strong> Messages you send in servers and direct messages are saved so the people in that chat can read them. Server and direct messages are deleted automatically after at most 31 days. Game room chat is deleted with the room.</li>
         <li><strong>Online status.</strong> While the site is open we record that you are online, typing, or in a game or lounge, so friends can see it. This is removed when you leave.</li>
-        <li><strong>Game rooms.</strong> Dutch and DiceUp keep the state of each game (names, cards, money, moves) while the room is open. You can play Dutch as a guest without an account.</li>
+        <li><strong>Game rooms.</strong> The games keep the state of each game (names, cards, money, moves) while the room is open. You can play Dutch as a guest without an account.</li>
         <li><strong>On your device.</strong> We use your browser's local storage for small things like sound, tips and theme settings.</li>
     </ul>
     <p>We do not sell your data. Data is stored by Google Firebase, which may process it in other countries. See <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase's privacy information</a>.</p>
@@ -49,6 +52,12 @@
         <li>To learn how Google uses information from sites that use its services, see <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">How Google uses information from sites or apps that use our services</a>.</li>
     </ul>
     <p>If you are in the European Economic Area, the UK or Switzerland, you will be asked for consent before personalised ads are shown.</p>
+
+    <h2>How the site is used</h2>
+    <p>If you allow it, we use Microsoft Clarity to see how people use the site, so we can find bugs and confusing parts. Clarity uses cookies and similar technology to record clicks, scrolling, mouse movement and page layout, along with device and browser details. We have set it to hide the text on our pages, so names and messages are not meant to appear in those recordings. Microsoft handles this data as described in the <a href="https://privacy.microsoft.com/privacystatement" rel="noopener">Microsoft Privacy Statement</a>.</p>
+
+    <p>Clarity only loads after you choose Allow. If you decline, the site works the same. You can change your answer at any time.</p>
+    <p><button type="button" class="choice" data-cookie-choice>Change your cookie choice</button></p>
 
     <h2>Other services</h2>
     <p>Pages load fonts from Google Fonts, which receives your IP address when the font is downloaded.</p>

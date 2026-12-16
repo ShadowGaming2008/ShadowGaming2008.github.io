@@ -21,6 +21,7 @@ import { notify, notifyMessage, notifyPrefs, levelFor, setLevel, isMuted, LEVELS
 import { dropAllLive } from './live.js';
 import { renderVoiceSettings } from './voice-settings.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
+import { spread, working, ticked, fxWanted, setFx } from './fx.js';
 
 const shellIcons = { meSettings: 'gear', openSide: 'menu', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
 for (const [id, name] of Object.entries(shellIcons)) {
@@ -1532,7 +1533,7 @@ function inviteModal(sid) {
         </div>
         <p class="hint">Invite code: <b style="color:var(--text);letter-spacing:.08em">${esc(sd.inviteCode)}</b></p>`
     });
-    m.body.querySelector('#cpInv').addEventListener('click', async (e) => { if (await copyText(link)) { e.target.textContent = 'Copied'; e.target.classList.add('btn-ok'); } });
+    m.body.querySelector('#cpInv').addEventListener('click', async (e) => { if (await copyText(link)) { e.target.textContent = 'Copied'; e.target.classList.add('btn-ok'); ticked(e.target); } });
     m.body.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-inv]');
         if (!b) return;
@@ -1632,7 +1633,7 @@ function serverSettings(sid, tab = 'profile') {
                 <div class="field"><span>Invite code</span><div class="copy-row"><code id="ssCode">${esc(code())}</code><button class="btn btn-ghost btn-sm" id="ssRegen">Make a new code</button></div></div>
                 <p class="hint">A new code stops the old one from working.</p>
                 <button class="btn btn-ghost" id="ssFriends">${ic('user-plus', 18)} Invite friends</button>`;
-            pane.querySelector('#ssCopy').onclick = async e => { if (await copyText(link())) { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); } };
+            pane.querySelector('#ssCopy').onclick = async e => { if (await copyText(link())) { e.target.textContent = 'Copied'; ticked(e.target); setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); } };
             pane.querySelector('#ssFriends').onclick = () => inviteModal(sid);
             pane.querySelector('#ssRegen').onclick = async () => {
                 try {
@@ -2024,6 +2025,7 @@ function openSettings(tab = 'profile') {
     const save = async () => {
         const name = draft.username.trim();
         if (!name) { toast('Your username cannot be empty.'); return; }
+        const btn = saveBar?.querySelector('[data-s]'); working(btn);
         try {
             await updateDoc(doc(db, 'users', S.user.uid), {
                 username: name, usernameLower: name.toLowerCase(), bio: draft.bio.trim().slice(0, 190),
@@ -2033,10 +2035,10 @@ function openSettings(tab = 'profile') {
             setDoc(doc(db, 'leaderboard', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
             setDoc(doc(db, 'leaderboard_monopoly', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
             Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor, theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors });
-            saveBar?.remove(); saveBar = null;
-            toast('Settings saved.', 'success');
+            const bar = saveBar; saveBar = null;
+            if (btn) { ticked(btn, 900); setTimeout(() => bar?.remove(), 800); } else toast('Settings saved.', 'success');
             show(cur);
-        } catch (e) { rulesToast(e, 'save your settings'); }
+        } catch (e) { btn?.classList.remove('fx-work'); rulesToast(e, 'save your settings'); }
     };
     const close = () => {
         if (saveBar) { saveBar.animate([{ transform: 'none' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 300 }); return; }
@@ -2132,15 +2134,16 @@ function openSettings(tab = 'profile') {
                 return rgb?.length >= 3 ? '#' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('') : '#313338';
             };
             pane.innerHTML = `<h2>Appearance</h2>
-                <h3>Theme</h3><div class="seg" id="spTheme">${[['dark', 'Dusk'], ['midnight', 'Midnight'], ['light', 'Daylight']].map(([k, n]) => `<button data-th="${k}" class="${draft.theme === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+                <h3>Theme</h3><div class="seg" id="spTheme">${[['dark', 'Dusk'], ['midnight', 'Midnight'], ['light', 'Daylight']].map(([k, n]) => `<button data-th="${k}" class="${draft.theme === k ? 'on' : ''}"><span class="th-ico ${k === 'light' ? 'sun' : ''}">${ic(k === 'light' ? 'sun' : 'moon', 16)}</span>${n}</button>`).join('')}</div>
                 <h3>Accent colour</h3><div class="swatches" id="spAcc">${ACCENTS.map(c => `<button class="swatch${(draft.accentColor || '#5865f2') === c ? ' on' : ''}" data-acc="${c}" style="background:${c}" aria-label="Accent ${c}"></button>`).join('')}<input type="color" id="spAccC" value="${draft.accentColor || '#5865f2'}" aria-label="Custom accent" style="width:32px;height:32px;border:0;background:none;padding:0"></div>
                 <h3>App colours</h3><p class="hint">Choose the chat area, channel sidebar and server rail colours. Leave a colour as-is to use the selected theme.</p>
                 <div class="surface-colors">${[['chat', 'Chat area'], ['side', 'Channel sidebar'], ['rail', 'Server rail']].map(([key, label]) => `<label class="surface-color"><span>${label}</span><input type="color" data-surface="${key}" value="${draft.appColors[key] || currentSurface(key)}" aria-label="${label} colour"></label>`).join('')}</div>
                 <button class="btn btn-ghost btn-sm" id="spResetColors" style="margin-top:8px">Use theme colours</button>
                 <h3>Message display</h3>
                 <div class="toggle-row"><div><b>Compact mode</b><small>Fit more messages on screen, no avatars.</small></div><label class="switch"><input type="checkbox" id="spCompact" ${S.prefs.compact ? 'checked' : ''}><span></span></label></div>
+                <div class="toggle-row"><div><b>Moving effects</b><small>Sliding tabs, tilting cards, light and bursts. Turn this off on this device if it feels slow.</small></div><label class="switch"><input type="checkbox" id="spFx" ${fxWanted() ? 'checked' : ''}><span></span></label></div>
                 <h3>Text size</h3><div class="seg" id="spFont">${[[0.9, 'Small'], [1, 'Default'], [1.1, 'Large'], [1.2, 'Larger']].map(([v, n]) => `<button data-fs="${v}" class="${(S.prefs.fontScale || 1) == v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-            pane.querySelector('#spTheme').addEventListener('click', e => { const b = e.target.closest('[data-th]'); if (!b) return; draft.theme = b.dataset.th; applyDraftLook(); show('appearance'); dirty(); });
+            pane.querySelector('#spTheme').addEventListener('click', e => { const b = e.target.closest('[data-th]'); if (!b) return; if (draft.theme === b.dataset.th) return; draft.theme = b.dataset.th; const at = b.getBoundingClientRect(); spread(at.left + at.width / 2, at.top + at.height / 2, () => { applyDraftLook(); show('appearance'); dirty(); }); });
             pane.querySelector('#spAcc').addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; draft.accentColor = b.dataset.acc === '#5865f2' ? null : b.dataset.acc; applyDraftLook(); show('appearance'); dirty(); });
             pane.querySelector('#spAccC').addEventListener('input', e => { draft.accentColor = e.target.value; applyDraftLook(); dirty(); });
             pane.querySelectorAll('[data-surface]').forEach(input => input.addEventListener('input', () => {
@@ -2151,6 +2154,7 @@ function openSettings(tab = 'profile') {
                 draft.appColors = {};
                 applyDraftLook(); show('appearance'); dirty();
             });
+            pane.querySelector('#spFx').addEventListener('change', e => setFx(e.target.checked));
             pane.querySelector('#spCompact').addEventListener('change', e => { S.prefs.compact = e.target.checked; savePrefs(); applyLook(); applyDraftLook(); });
             pane.querySelector('#spFont').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (!b) return; S.prefs.fontScale = Number(b.dataset.fs); savePrefs(); applyLook(); applyDraftLook(); show('appearance'); });
         } else if (t === 'notifications') {
@@ -2161,8 +2165,10 @@ function openSettings(tab = 'profile') {
             pane.innerHTML = `<h2>Games and activity</h2>
                 <div class="toggle-row"><div><b>Share what I'm playing</b><small>Friends and server members see "Playing Dutch" and can join your lobby.</small></div><label class="switch"><input type="checkbox" id="spShare" ${S.prefs.hideActivity ? '' : 'checked'}><span></span></label></div>
                 <div class="toggle-row"><div><b>Post invites when I host</b><small>When you start a game from a channel or DM, an invite card with a Join button is posted there.</small></div><label class="switch"><input type="checkbox" id="spAuto" ${S.prefs.noAutoInvite ? '' : 'checked'}><span></span></label></div>
+                <div class="toggle-row"><div><b>Allow usage cookies</b><small>Lets Microsoft Clarity show us how the site is used, with page text hidden.</small></div><label class="switch"><input type="checkbox" id="spCookies" ${window.cookieChoice?.get() === 'yes' ? 'checked' : ''}><span></span></label></div>
                 <h3>Your games</h3><div class="lib-grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${Object.values(GAMES).map(g => `<div class="game-mini"><img src="${g.icon}" alt=""><div><b>${g.name}</b><small>${g.players}</small></div></div>`).join('')}</div>`;
             pane.querySelector('#spShare').addEventListener('change', e => { S.prefs.hideActivity = !e.target.checked; savePrefs(); refreshPresence(); });
+            pane.querySelector('#spCookies').addEventListener('change', e => window.cookieChoice?.set(e.target.checked));
             pane.querySelector('#spAuto').addEventListener('change', e => { S.prefs.noAutoInvite = !e.target.checked; savePrefs(); });
         } else if (t === 'keys') {
             const k = (a, b) => `<div class="toggle-row"><div><b>${a}</b></div><code class="md-code">${b}</code></div>`;

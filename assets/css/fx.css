@@ -1,0 +1,105 @@
+/* Effects shared by the hub and the games. Scripts in assets/js/fx.js. */
+:root{--fx-spring:cubic-bezier(.34,1.56,.64,1);--fx-out:cubic-bezier(.23,1,.32,1)}
+
+/* Pills that slide between tabs: the highlight is its own layer, so it can move. */
+.seg button,.f-tab,.gif-tab,.emo .pk-cats button,.set-list button,.nav-row,.store-tabs a,.store-tabs button{position:relative;isolation:isolate}
+.seg button.on::before,.f-tab.is-active:not(.add)::before,.gif-tab.active::before,.emo .pk-cats button.on::before,.set-list button.on::before,.nav-row.is-active::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--active);transform-origin:0 0;width:auto;height:auto}
+.seg button.on,[data-theme="light"] .seg button.on,.f-tab.is-active:not(.add),.gif-tab.active,.emo .pk-cats button.on,.settings-nav .set-list button.on,.nav-row.is-active{background:none}
+.seg button.on::before{background:#404249}[data-theme="light"] .seg button.on::before{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.store-tabs .on,.store-tabs a.on{border-bottom-color:transparent}
+.store-tabs .on::before{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:currentColor;transform-origin:0 0}
+
+/* Light along the gaps between cards */
+.lg-grid,.sgrid,.qgrid{position:relative}
+.fx-light{position:absolute!important;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .6s ease}
+.fx-light.is-on{opacity:1}
+.fx-edges{position:absolute;inset:0;overflow:hidden;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.fx-edges i{position:absolute;left:-190px;top:-190px;width:380px;height:380px;border-radius:50%;will-change:transform}
+.fx-edges .warm{background:radial-gradient(closest-side,#fff1e0,#f6c9a0 24%,rgba(214,150,170,.5) 52%,transparent)}
+.fx-edges .cool{background:radial-gradient(closest-side,#eef1ff,#aab8ff 24%,rgba(120,120,235,.5) 52%,transparent)}
+.fx-edges .hand{background:radial-gradient(closest-side,#fff,color-mix(in srgb,var(--accent,#8f99ff) 70%,#fff) 34%,transparent);opacity:0;transition:transform .18s var(--fx-out),opacity .3s ease}
+.fx-light>b{position:absolute;left:-16px;top:-16px;width:32px;height:32px;will-change:transform;opacity:.28}
+.fx-light>b.warm{background:radial-gradient(closest-side,#ffe9d2,rgba(255,206,165,.3) 30%,transparent)}
+.fx-light>b.cool{background:radial-gradient(closest-side,#dfe4ff,rgba(165,178,255,.3) 30%,transparent)}
+[data-theme="light"] .fx-edges .warm{background:radial-gradient(closest-side,#e8834a,rgba(232,131,74,.4) 50%,transparent)}
+[data-theme="light"] .fx-edges .cool{background:radial-gradient(closest-side,#5865f2,rgba(88,101,242,.4) 50%,transparent)}
+[data-theme="light"] .fx-light>b{display:none}
+
+/* Tilt and lean */
+.lg-game,.sitem{transition:transform .35s var(--fx-out),background-color .15s ease,border-color .15s ease}
+.fx-tilt{transition:transform .08s linear!important;z-index:1}
+.lg-game,.sitem,.cf-card{position:relative}
+.fx .lg-game::after,.fx .sitem::after,.fx .cf-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s ease;background:radial-gradient(220px circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.16),transparent 70%)}
+.fx .fx-tilt::after{opacity:1}
+.fx-pull{transition:translate .25s var(--fx-out),transform .16s var(--fx-out),background-color .15s ease}
+
+
+/* Theme change */
+.fx-theme::view-transition-old(root),.fx-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.th-ico{display:inline-grid;margin:-2px 6px -2px -2px;vertical-align:middle;transition:transform .5s var(--fx-spring)}
+.on .th-ico{transform:rotate(-18deg) scale(1.12)}.on .th-ico.sun{transform:rotate(90deg) scale(1.12)}
+
+/* Buttons: spinner, then tick */
+.fx-work,.fx-tick{position:relative;color:transparent!important;pointer-events:none}
+.fx-work>*,.fx-tick>:not(.fx-check){opacity:0}
+.fx-work::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:fx-spin .6s linear infinite}
+.fx-tick{background:var(--success,#248046)!important}
+.fx-check{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.fx .fx-check{animation:fx-pop .42s var(--fx-spring)}
+.fx-check path{stroke-dasharray:1;animation:fx-draw .34s .06s var(--fx-out) backwards}
+@keyframes fx-spin{to{transform:rotate(1turn)}}
+@keyframes fx-pop{from{transform:scale(.4)}}
+@keyframes fx-draw{from{stroke-dashoffset:1}}
+
+/* Sliders: filled track, knob that squeezes while you drag */
+input[type=range]{--fill:50%;-webkit-appearance:none;appearance:none;height:26px;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(var(--accent,#e0a63a),var(--accent,#e0a63a)) 0/var(--fill) 100% no-repeat,color-mix(in srgb,currentColor 20%,transparent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:11px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:transform .3s var(--fx-spring)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.3,.86)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:color-mix(in srgb,currentColor 20%,transparent)}
+input[type=range]::-moz-range-progress{height:8px;border-radius:4px;background:var(--accent,#e0a63a)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:11px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+
+/* Loading messages */
+.msg-skel{display:flex;gap:16px;padding:10px 16px;opacity:0;animation:fx-fade .2s .12s forwards}
+.msg-skel i{display:block;flex:none;border-radius:6px;background:var(--hover);height:14px}
+.msg-skel>i{width:40px;height:40px;border-radius:50%}.msg-skel div{flex:1;display:grid;gap:8px;padding-top:2px}
+.fx .msg-skel i{background:linear-gradient(100deg,var(--hover) 40%,var(--active) 50%,var(--hover) 60%) 0 0/300% 100%;animation:fx-shine 1.4s linear infinite}
+@keyframes fx-shine{to{background-position:-150% 0}}@keyframes fx-fade{to{opacity:1}}
+
+/* Waiting: a radar sweep while a lobby is open, rings while people are in voice */
+.lg-radar{position:relative;display:inline-block;width:34px;height:34px;flex:none;border-radius:50%;color:var(--online);background:radial-gradient(circle,currentColor 0 2px,transparent 3px);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 45%,transparent),inset 0 0 0 9px transparent,inset 0 0 0 10px color-mix(in srgb,currentColor 25%,transparent)}
+.lg-radar::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 62%,color-mix(in srgb,currentColor 75%,transparent))}
+.fx .lg-radar::before{animation:fx-spin 2.4s linear infinite}
+.fx .voice-faces{position:relative;isolation:isolate}
+.fx .voice-faces::before,.fx .voice-faces::after{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:96px;height:96px;margin:-48px;border-radius:50%;border:2px solid var(--online);animation:fx-ring 3.2s var(--fx-out) infinite}
+.fx .voice-faces::after{animation-delay:1.6s}
+@keyframes fx-ring{from{transform:scale(.8);opacity:.5}to{transform:scale(2.1);opacity:0}}
+
+/* Somebody is typing */
+.typing .dots{display:inline-flex;gap:3px;margin-right:4px}.typing .dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.5}
+.fx .typing .dots i{animation:fx-dot 1.1s ease-in-out infinite}.fx .typing .dots i:nth-child(2){animation-delay:.14s}.fx .typing .dots i:nth-child(3){animation-delay:.28s}
+@keyframes fx-dot{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+
+/* Game library: covers you flick through */
+.cf{max-width:1040px;margin:max(0px,(100vh - 760px)/3) auto 0;display:grid;justify-items:center}
+.cf-stage{position:relative;width:100%;height:clamp(120px,37vh,400px);perspective:1100px;touch-action:pan-y}
+.cf-stage .cf-card{position:absolute;left:50%;top:0;height:100%;aspect-ratio:16/10;margin-left:calc(clamp(120px,37vh,400px)*-.8);padding:0;border-radius:14px;background:var(--rail) center/cover;box-shadow:0 14px 34px rgba(0,0,0,.45);overflow:hidden;transition:transform .55s var(--fx-out),filter .4s ease}
+.cf-card:not(.is-mid){filter:brightness(.5)}.cf-card:not(.is-mid):hover{filter:brightness(.75)}
+.cf-nav{position:absolute;z-index:20;top:50%;margin-top:-20px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--pop);color:var(--text-strong);box-shadow:0 4px 14px rgba(0,0,0,.35);transition:transform .16s var(--fx-out),opacity .2s ease}
+.cf-nav:active{transform:scale(.9)}.cf-nav:disabled{opacity:0;pointer-events:none}.cf-prev{left:4px}.cf-next{right:4px}.cf-prev svg{transform:rotate(180deg)}
+.cf-info{width:min(640px,100%);margin-top:20px;display:grid;gap:10px;justify-items:center;text-align:center}
+.cf-info .gl-title h3{font-size:24px}.cf-info p{margin:0;max-width:60ch;line-height:1.5}.cf-info .gl-facts{gap:24px}.cf-info .gl-facts div{flex-direction:row;gap:6px;align-items:baseline}
+.cf-info .gl-acts{justify-content:center;margin:0}.cf-info .gl-shop{margin:0 0 0 4px}
+.fx .cf-info.is-new>*{animation:cf-in .32s var(--fx-out) backwards}.cf-info.is-new>:nth-child(2){animation-delay:.04s!important}.cf-info.is-new>:nth-child(3){animation-delay:.08s!important}.cf-info.is-new>:nth-child(n+4){animation-delay:.12s!important}
+@keyframes cf-in{from{opacity:0;transform:translateY(10px)}}
+
+@media(prefers-reduced-motion:reduce){.cf-card,.lg-game,.sitem,.th-ico,.fx-pull{transition:none!important}.msg-skel{animation-duration:.01ms}}
+
+@media(max-height:480px){.lib.gl{padding:10px 16px}.cf-info{margin-top:10px;gap:5px}.cf-info .gl-title h3{font-size:18px}.cf-info .gl-title img{width:26px;height:26px}.cf-info p{font-size:13px;line-height:1.35}.cf-stage{height:32vh}.cf-stage .cf-card{margin-left:-25.6vh}}
+.cf-faces{position:absolute;right:10px;bottom:10px;display:flex}.cf-faces>*{box-shadow:0 0 0 2px #1a1b1e;border-radius:50%}.cf-faces>*+*{margin-left:-6px}
+.cf-info .gl-live{color:var(--text)}
+@media(max-height:660px){.cf{margin-top:0}.lib.gl{padding-block:14px}.cf-info{margin-top:14px;gap:8px}}
+
+/* Cookie question, once signed in: a card beside the chat, above the message box */
+body:not(:has(.gate:not([hidden]))) .cookie-ask{left:auto;right:16px;bottom:76px;width:300px;display:block;padding:14px}body:not(:has(.gate:not([hidden]))) .cookie-ask div{margin-top:10px}

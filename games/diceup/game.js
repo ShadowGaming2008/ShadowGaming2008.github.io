@@ -1,5 +1,6 @@
 // DiceUp client: Firebase sync, screens and animation. All rules live in
 // engine.js and every move runs inside a Firestore transaction.
+import { confetti } from '../../assets/js/fx.js';
 import {
     db, auth, rtdb, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, addDoc, query,
     orderBy, limitToLast, serverTimestamp, runTransaction, onAuthStateChanged,
@@ -1274,11 +1275,7 @@ async function showWinner(quiet) {
     const w = s.players[s.winner];
     if (!quiet) {
         sfx('win');
-        const conf = document.createElement('div');
-        conf.className = 'confetti';
-        conf.innerHTML = Array.from({ length: 80 }, () => `<i style="left:${Math.random() * 100}%;background:${E.PLAYER_COLORS[Math.floor(Math.random() * 6)]};animation-duration:${2 + Math.random() * 2}s;animation-delay:${Math.random()}s"></i>`).join('');
-        document.body.appendChild(conf);
-        setTimeout(() => conf.remove(), 5000);
+        confetti(E.PLAYER_COLORS);
     }
     const d = dialog(`<div class="winner"><div class="crown">${glyph('crown', 54)}</div><h2>${s.winner === user.uid ? 'You win!' : `${esc(w?.name || 'Nobody')} wins!`}</h2>
         <div class="ranks">${ranked.map((u, k) => `<div><span>${k + 1}. <span class="token-disc small" style="--pc:${s.players[u].color}">${tokenHtml(s.players[u].token, 16)}</span> ${esc(s.players[u].name)}</span><b>${s.players[u].bankrupt ? 'Bankrupt' : money(E.netWorth(s, u))}</b></div>`).join('')}</div>

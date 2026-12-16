@@ -386,7 +386,7 @@ export function renderLoungeView(host, sid, cid) {
         ${act && g ? `<section class="lg-now">
             <div class="lg-now-art" style="background-image:url('${g.art}')"></div>
             <div class="lg-now-text"><h3>${esc(g.name)}</h3><p>${esc(act.hostName)} is hosting. ${act.st === 'lobby' ? 'Waiting for players.' : esc(STATUS_LABEL[act.st] || '') + '.'}</p><p class="lg-code">Room <b>${esc(act.c)}</b>${act.n > 1 ? `, ${act.n} players` : ''}</p></div>
-            ${mineAct ? '<button class="btn btn-ghost" data-l-open>Open game</button>' : `<button class="btn btn-ok" data-l-join>${act.st === 'lobby' ? 'Join game' : 'Try to join'}</button>`}
+            ${act.st === 'lobby' ? '<span class="lg-radar" aria-hidden="true"></span>' : ''}${mineAct ? '<button class="btn btn-ghost" data-l-open>Open game</button>' : `<button class="btn btn-ok" data-l-join>${act.st === 'lobby' ? 'Join game' : 'Try to join'}</button>`}
         </section>` : ''}
         <section class="lg-games"><h3>${act ? 'Start something else' : 'Start a game'}</h3>
             <div class="lg-grid">${Object.values(GAMES).map(gg => `<button class="lg-game" data-l-start="${gg.id}" aria-label="Start ${esc(gg.name)}"><span class="lg-art"><img src="${gg.art}" alt="" loading="lazy"></span><span class="lg-cap"><b>${esc(gg.name)}</b><small>${esc(gg.players)}</small></span></button>`).join('')}</div>
@@ -409,31 +409,54 @@ export function renderLoungeView(host, sid, cid) {
 // ─────────────────────────────────────────────────────────────────
 // Game library
 // ─────────────────────────────────────────────────────────────────
+let shownGame = 0;
+const CF_ARROW = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 export function renderLibrary(host) {
     const friendsPlaying = Object.entries(S.friends).filter(([uid, f]) => f.state === 'friends' && S.presence[uid]?.act);
     const SHOP_LINK = { dutch: 'Card backs for Dutch', diceup: 'Dice for DiceUp' };
+    const games = Object.values(GAMES);
+    const info = (g) => {
+        const here = friendsPlaying.filter(([uid]) => S.presence[uid].act.g === g.id);
+        return `<div class="gl-title"><img src="${g.icon}" alt=""><h3>${esc(g.name)}</h3></div>
+            <p>${esc(g.blurb)}</p>
+            <dl class="gl-facts"><div><dt>Players</dt><dd>${esc(g.players.replace(/ players?/, ''))}</dd></div><div><dt>Game length</dt><dd>${esc(g.length)}</dd></div></dl>
+            ${here.slice(0, 3).map(([uid, f]) => { const p = who(uid, { name: f.name }), act = S.presence[uid].act, open = act.st === 'lobby'; return `<div class="gl-live">${avatar(p, 24)}<span>${esc(p.username)} is ${open ? 'waiting in a lobby' : 'playing'}</span>${open ? `<button class="btn btn-ok btn-sm" data-lib-joinf="${esc(act.c)}" data-g="${esc(act.g)}">Join</button>` : ''}</div>`; }).join('')}
+            <div class="gl-acts"><button class="btn btn-primary" data-lib-host="${g.id}">Host a game</button><button class="btn btn-ghost" data-lib-join="${g.id}">Join with code</button>${SHOP_LINK[g.id] ? `<a class="gl-shop" href="#/shop">${SHOP_LINK[g.id]}</a>` : ''}</div>`;
+    };
     host.innerHTML = `<div class="lib gl">
-        <header class="gl-head"><h2>Game library</h2><p>Host a game and your friends get a join card, or type a room code to join.</p></header>
-        <div class="gl-list">${Object.values(GAMES).map(g => {
-            const here = friendsPlaying.filter(([uid]) => S.presence[uid].act.g === g.id);
-            const faces = here.slice(0, 4).map(([uid, f]) => avatar(who(uid, { name: f.name }), 24)).join('');
-            return `<article class="gl-game">
-                <div class="gl-art" style="background-image:url('${g.art}')"></div>
-                <div class="gl-body">
-                    <div class="gl-title"><img src="${g.icon}" alt=""><h3>${esc(g.name)}</h3></div>
-                    <p>${esc(g.blurb)}</p>
-                    <dl class="gl-facts"><div><dt>Players</dt><dd>${esc(g.players.replace(/ players?/, ''))}</dd></div><div><dt>Game length</dt><dd>${esc(g.length)}</dd></div></dl>
-                    ${here.length ? `<div class="gl-live"><span class="gl-faces">${faces}</span>${here.length === 1 ? `${esc(who(here[0][0], { name: here[0][1].name }).username)} is playing` : `${here.length} friends are playing`}</div>` : ''}
-                    <div class="gl-acts"><button class="btn btn-primary" data-lib-host="${g.id}">Host a game</button><button class="btn btn-ghost" data-lib-join="${g.id}">Join with code</button>${SHOP_LINK[g.id] ? `<a class="gl-shop" href="#/shop">${SHOP_LINK[g.id]}</a>` : ''}</div>
-                </div>
-            </article>`;
-        }).join('')}</div>
-        ${friendsPlaying.length ? `<section class="gl-friends"><h3>Friends playing now</h3>${friendsPlaying.map(([uid, f]) => {
-            const p = who(uid, { name: f.name }); const a = S.presence[uid].act;
-            return `<div class="gl-friend"><span class="av-wrap">${avatar(p, 32)}</span><div class="gl-friend-text"><b>${nameHtml(p)}</b><small>${esc(GAMES[a.g]?.name || 'Game')}, ${esc((STATUS_LABEL[a.st] || '').toLowerCase())}</small></div>${a.st === 'lobby' ? `<button class="btn btn-primary btn-sm" data-lib-joinf="${esc(a.c)}" data-g="${esc(a.g)}">Join</button>` : ''}</div>`;
-        }).join('')}</section>` : ''}
+        <h2 class="sr-only">Game library</h2>
+        <div class="cf" role="group" aria-label="Games">
+            <div class="cf-stage">${games.map((g, i) => `<button class="cf-card" data-cf="${i}" aria-label="${esc(g.name)}" style="background-image:url('${g.art}')"><span class="cf-faces">${friendsPlaying.filter(([uid]) => S.presence[uid].act.g === g.id).slice(0, 4).map(([uid, f]) => avatar(who(uid, { name: f.name }), 26)).join('')}</span></button>`).join('')}
+                <button class="cf-nav cf-prev" data-cf-step="-1" aria-label="Previous game">${CF_ARROW}</button><button class="cf-nav cf-next" data-cf-step="1" aria-label="Next game">${CF_ARROW}</button></div>
+            <div class="cf-info" aria-live="polite"></div>
+        </div>
     </div>`;
+    // Covers sit in a row in depth. The one in the middle is the one you read about.
+    const turn = (to, fresh) => {
+        shownGame = Math.max(0, Math.min(games.length - 1, to));
+        host.querySelectorAll('[data-cf]').forEach((c, i) => {
+            const off = i - shownGame, side = Math.sign(off);
+            c.classList.toggle('is-mid', !off); c.classList.remove('fx-tilt');
+            c.style.zIndex = 10 - Math.abs(off); c.tabIndex = off ? -1 : 0;
+            c.style.transform = off ? `translateX(${side * (46 + Math.abs(off) * 17)}%) translateZ(${-120 - Math.abs(off) * 60}px) rotateY(${side * -48}deg)` : 'translateX(0%)';
+            c._fxRest = c.style.transform;
+        });
+        host.querySelector('[data-cf-step="-1"]').disabled = !shownGame;
+        host.querySelector('[data-cf-step="1"]').disabled = shownGame === games.length - 1;
+        const box = host.querySelector('.cf-info');
+        box.innerHTML = info(games[shownGame]); box.classList.toggle('is-new', !!fresh);
+    };
+    turn(shownGame, false);
+    const stage = host.querySelector('.cf-stage');
+    stage.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); turn(shownGame + d, true); host.querySelector('.cf-card.is-mid').focus(); } };
+    let dragX = null;
+    stage.onpointerdown = (e) => { dragX = e.clientX; };
+    stage.onpointerup = (e) => { const d = dragX === null ? 0 : e.clientX - dragX; dragX = null; if (Math.abs(d) > 40) { stage._dragged = true; turn(shownGame - Math.sign(d), true); setTimeout(() => { stage._dragged = false; }, 0); } };
     host.onclick = async (e) => {
+        const arrow = e.target.closest('[data-cf-step]');
+        if (arrow) { turn(shownGame + Number(arrow.dataset.cfStep), true); return; }
+        const cover = e.target.closest('[data-cf]');
+        if (cover) { if (!stage._dragged && Number(cover.dataset.cf) !== shownGame) turn(Number(cover.dataset.cf), true); return; }
         const h = e.target.closest('[data-lib-host]');
         if (h) { openActivity(h.dataset.libHost, { host: true }); return; }
         const j = e.target.closest('[data-lib-join]');

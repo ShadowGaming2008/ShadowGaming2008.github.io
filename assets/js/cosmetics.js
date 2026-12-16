@@ -1,3 +1,4 @@
+import { burstFrom, working } from './fx.js';
 import { db, doc, getDoc, setDoc, collection, getDocs, runTransaction, updateDoc, serverTimestamp } from './firebase.js';
 import { avatar, colorCss, esc, hashColor, toast, toMs, nameHtml, levelFromXP } from './util.js';
 import { DECORATIONS, NAME_STYLES, CARD_BACKS, DICE_SKINS, PRICES, TYPE_LABEL, TYPE_PLURAL, itemIdFor, cardBackSrc, dieFace } from './cosmetic-art.js';
@@ -364,10 +365,11 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             container.querySelectorAll('[data-qtab]').forEach(b => b.addEventListener('click', () => { view.questTab = b.dataset.qtab; draw(); }));
             container.querySelectorAll('[data-buy]').forEach(button => button.addEventListener('click', async () => {
                 const item = byId(button.dataset.buy);
-                button.disabled = true;
+                button.disabled = true; working(button);
                 try {
                     await buy(uid, item);
                     wallet.tokens -= item.price; owned.add(item.id); wallet.lastPurchase = item.id;
+                    burstFrom(button, [COLOURS[item.colour] || '#8f6bff', '#f2c14e', '#ffffff'], { n: 18, spread: 100 });
                     toast(`${item.name} added to your collection.`, 'success'); draw();
                 } catch (e) {
                     toast(e.message === 'not-enough-tokens' ? 'You need more Shards for that.' : e.message === 'already-owned' ? 'You already own this cosmetic.' : quotaMessage(e), 'error');
@@ -376,7 +378,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             }));
             container.querySelectorAll('[data-equip]').forEach(button => button.addEventListener('click', async () => {
                 const item = byId(button.dataset.equip);
-                button.disabled = true;
+                button.disabled = true; working(button);
                 try {
                     const on = await equip(uid, item, profile);
                     onProfileChange();
@@ -395,11 +397,12 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             }));
             container.querySelectorAll('[data-claim]').forEach(button => button.addEventListener('click', async () => {
                 const quest = QUESTS.find(q => q.id === button.dataset.claim);
-                button.disabled = true;
+                button.disabled = true; working(button);
                 try {
                     await claim(uid, quest);
                     wallet.tokens = (wallet.tokens || 0) + quest.reward;
                     wallet[quest.field] = new Date();
+                    burstFrom(button, ['#8fb4ff', '#f2c14e', '#ffffff'], { n: 18, spread: 100 });
                     toast(`Quest complete: +${quest.reward} Shards.`, 'success'); draw();
                 } catch (e) {
                     toast(e.message === 'quest-cooldown' ? 'You have claimed this quest reward within the last 24 hours.' : e.message === 'wallet-full' ? 'Your Shard wallet is full. Spend some Shards before earning more.' : quotaMessage(e), 'error');

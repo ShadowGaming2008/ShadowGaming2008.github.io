@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://dutch-card-game-60d1c-default-rtdb.europe-west1.firebasedatabase.app">
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/cosmetics.css?v=1216">
+<link rel="stylesheet" href="assets/css/fx.css?v=1218">
 <script type="importmap">{"imports":{"https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js":"/_preview/fb-app.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js":"/_preview/fb-firestore.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js":"/_preview/fb-auth.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js":"/_preview/fb-database.js"}}</script>
 <noscript><style>.boot{display:none}</style></noscript>
 <script>
@@ -37,8 +38,10 @@
         if (fs) document.documentElement.style.setProperty('--font-scale', fs);
     } catch (e) {}
 </script>
+<!-- Asks about cookies, then loads Microsoft Clarity if allowed. The mask setting on the body tag hides page text from it. -->
+<script src="/assets/js/consent.js?v=1" defer></script>
 </head>
-<body>
+<body data-clarity-mask="true">
 
 <!-- ── Sign in ─────────────────────────────────────────── -->
 <div id="gate" class="gate">
