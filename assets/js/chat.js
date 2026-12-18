@@ -19,6 +19,8 @@ import { ic } from './icons.js';
 import { recordSentMessage } from './cosmetics.js';
 import { isImageAttachment, prepareImageAttachment } from './image-attachments.js';
 import { createImageBudget } from './image-budget.js';
+import { DISCORD_BRIDGE_SENDER, discordBridgeMessage, discordAvatar, sameMessageSender } from './discord-message.js';
+import { openImageViewer } from './image-viewer.js';
 import { GIPHY_API_KEY, GIPHY_STICKERS_API_KEY, KLIPY_API_KEY, VOICE_TOKEN_URL } from './config.js';
 
 const MAX_LEN = 2000;
@@ -32,7 +34,6 @@ const GIF_LOCAL_LIMIT = { giphy: 5, klipy: 20 };
 const GIF_TIMEOUT_MS = 6000;
 const GIF_NAME = { giphy: 'GIPHY', klipy: 'KLIPY' };
 const GIPHY_WINDOW_MS = 60 * 60 * 1000;
-const DISCORD_BRIDGE_SENDER = '__chatloop_discord_bridge__';
 let memoryGiphyCalls = [];
 const VOICE_ROOM_LIMIT = 8;
 let voiceRoom = null;
@@ -110,6 +111,12 @@ export function init() {
     $('#jumpNew').addEventListener('click', () => scrollToBottom(true));
     msgsEl().addEventListener('scroll', onScroll, { passive: true });
     msgsEl().addEventListener('click', onMsgClick);
+    msgsEl().addEventListener('keydown', e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('img[data-img]')) {
+            e.preventDefault();
+            openImageViewer(e.target);
+        }
+    });
     msgsEl().addEventListener('contextmenu', onMsgContext);
     on('profiles', () => cur && rerender(true));
     on('presence', () => cur && rerenderActivityCards());
@@ -263,6 +270,8 @@ function nameFor(uid) {
 }
 
 function senderOf(d) {
+    const bridge = discordBridgeMessage(d);
+    if (bridge) return { uid: d.senderId, username: bridge.name, name: bridge.name };
     const sd = cur?.type === 'server' ? S.serverDocs[cur.id] : null;
     const mem = sd?.members?.[d.senderId];
     return who(d.senderId, {
@@ -271,6 +280,15 @@ function senderOf(d) {
         avatarDecoration: mem?.avatarDecoration ?? d.senderAvatarDecoration,
         nameStyle: mem?.nameStyle ?? d.senderNameStyle
     });
+}
+
+function messageAvatar(d, size = 40) {
+    return discordBridgeMessage(d) ? discordAvatar(size) : avatar(senderOf(d), size);
+}
+
+function replySender(d) {
+    const bridge = discordBridgeMessage(d);
+    return bridge ? { username: bridge.name } : who(d.senderId, { name: d.senderName });
 }
 
 function rerender(force) {
@@ -293,7 +311,7 @@ function rerender(force) {
         if (!sepDone && readBoundary && t > readBoundary && d.senderId !== S.user.uid && !msg.local) {
             html.push(`<div class="new-sep">New</div>`); sepDone = true; prev = null;
         }
-        const grouped = prev && prev.data.senderId === d.senderId && !d.replyTo && d.kind !== 'activity' && prev.data.kind !== 'activity'
+        const grouped = prev && sameMessageSender(prev.data, d) && !d.replyTo && d.kind !== 'activity' && prev.data.kind !== 'activity'
             && t - (toMs(prev.data.ts) || Date.now()) < GROUP_MS;
         html.push(msgHtml(msg, !grouped));
         prev = msg;
@@ -325,7 +343,7 @@ function giphyMediaUrl(value) {
 }
 function messageSnippetHtml(data) {
     if (data.kind === 'gif' || giphyMediaUrl(data.gifUrl || data.text)) return '<span class="gif-text-placeholder">GIF</span>';
-    return renderMarkdown(data.text, { nameFor, meUid: S.user.uid }).html;
+    return renderMarkdown(discordBridgeMessage(data)?.text ?? data.text, { nameFor, meUid: S.user.uid }).html;
 }
 function replyPreviewText(value) {
     const text = String(value || '');
@@ -348,17 +366,18 @@ function msgHtml(msg, head) {
 function buildMessageHtml(msg, head) {
     const d = msg.data;
     const p = senderOf(d);
+    const bridge = discordBridgeMessage(d);
     const t = toMs(d.ts) || Date.now();
-    const rawText = String(d.text || '');
+    const rawText = bridge?.text ?? String(d.text || '');
     const mediaUrl = giphyMediaUrl(d.gifUrl || rawText);
     const gifMessage = d.kind === 'gif' || !!giphyMediaUrl(rawText);
     const uploadedImage = isImageAttachment(d.imageData) ? d.imageData : '';
     const imageOnly = uploadedImage && rawText === '[Image]';
-    const { html, images, mentionsMe, jumbo } = renderMarkdown(gifMessage || imageOnly ? '' : d.text, { nameFor, meUid: S.user.uid });
+    const { html, images, mentionsMe, jumbo } = renderMarkdown(gifMessage || imageOnly ? '' : rawText, { nameFor, meUid: S.user.uid });
     const mine = d.senderId === S.user.uid;
     const sd = cur.type === 'server' ? S.serverDocs[cur.id] : null;
     const canDelete = mine || sd?.ownerId === S.user.uid;
-    const reply = d.replyTo ? `<div class="m-reply" data-jump="${esc(d.replyTo.msgId || '')}">${avatar(who(d.replyTo.senderId, { name: d.replyTo.senderName }), 16)}<b>${esc(who(d.replyTo.senderId, { name: d.replyTo.senderName }).username)}</b><span>${esc(replyPreviewText(d.replyTo.text))}</span></div>` : '';
+    const reply = d.replyTo ? `<div class="m-reply" data-jump="${esc(d.replyTo.msgId || '')}">${messageAvatar(d.replyTo, 16)}<b>${esc(replySender(d.replyTo).username)}</b><span>${esc(replyPreviewText(discordBridgeMessage(d.replyTo)?.text ?? d.replyTo.text))}</span></div>` : '';
     const reactions = Object.entries(d.reactions || {}).filter(([, u]) => u && Object.keys(u).length).map(([em, u]) => {
         const n = Object.keys(u).length;
         const names = Object.keys(u).slice(0, 6).map(nameFor).join(', ');
@@ -366,12 +385,12 @@ function buildMessageHtml(msg, head) {
     }).join('');
     const body = d.kind === 'activity' ? activityCardHtml(d) : gifMessage ? (mediaUrl ? '' : '<div class="m-body gif-unavailable">GIF preview unavailable.</div>') : imageOnly ? '' : `<div class="m-body${jumbo ? ' jumbo' : ''}">${html}${d.editedAt ? '<span class="m-edited" title="' + esc(fmtStamp(d.editedAt)) + '">(edited)</span>' : ''}</div>`;
     const editBox = editingId === msg.id ? `<div class="edit-box"><textarea rows="2" maxlength="${MAX_LEN}">${esc(d.text)}</textarea><div class="edit-hint">Esc to <button data-edit-cancel>cancel</button>, Enter to <button data-edit-save>save</button></div></div>` : '';
-    const imgs = (d.kind === 'activity' ? '' : gifMessage ? (mediaUrl ? `<div class="m-images gif-message-media"><img src="${esc(mediaUrl)}" alt="GIF from ${esc(p.username)}" loading="lazy" data-img></div>` : '') : images.length ? `<div class="m-images">${images.map(u => `<img src="${esc(u)}" alt="Image from ${esc(p.username)}" loading="lazy" data-img>`).join('')}</div>` : '')
-        + (uploadedImage ? `<div class="m-images"><img src="${esc(uploadedImage)}" alt="Image uploaded by ${esc(p.username)}" loading="lazy" data-img></div>` : '');
-    const cls = ['msg', head ? 'head' : '', mentionsMe && !mine ? 'mentioned' : '', msg.local ? (msg.failed ? 'failed' : 'pending') : ''].join(' ');
+    const imgs = (d.kind === 'activity' ? '' : gifMessage ? (mediaUrl ? `<div class="m-images gif-message-media"><img src="${esc(mediaUrl)}" alt="GIF from ${esc(p.username)}" loading="lazy" data-img tabindex="0" role="button"></div>` : '') : images.length ? `<div class="m-images">${images.map(u => `<img src="${esc(u)}" alt="Image from ${esc(p.username)}" loading="lazy" data-img tabindex="0" role="button">`).join('')}</div>` : '')
+        + (uploadedImage ? `<div class="m-images"><img src="${esc(uploadedImage)}" alt="Image uploaded by ${esc(p.username)}" loading="lazy" data-img tabindex="0" role="button"></div>` : '');
+    const cls = ['msg', head ? 'head' : '', bridge ? 'from-discord' : '', mentionsMe && !mine ? 'mentioned' : '', msg.local ? (msg.failed ? 'failed' : 'pending') : ''].join(' ');
     return `<div class="${cls}" data-mid="${msg.id}" ${msg.local ? 'data-local="1"' : ''}>
-        ${head ? `<span class="m-av" ${d.senderId === DISCORD_BRIDGE_SENDER ? '' : `data-user="${esc(d.senderId)}"`}>${avatar(p, 40)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
-        ${head ? `${reply}<div class="m-top"><span class="m-name" ${d.senderId === DISCORD_BRIDGE_SENDER ? '' : `data-user="${esc(d.senderId)}"`}>${nameHtml(p)}</span>${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
+        ${head ? `<span class="m-av" ${bridge ? '' : `data-user="${esc(d.senderId)}"`}>${messageAvatar(d)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
+        ${head ? `${reply}<div class="m-top"><span class="m-name" ${bridge ? '' : `data-user="${esc(d.senderId)}"`}>${nameHtml(p)}</span>${bridge ? '<span class="m-origin" title="Message from Discord">Discord</span>' : ''}${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
         ${editingId === msg.id ? editBox : body}
         ${imgs}
         ${msg.failed ? `<div class="m-edited" style="color:var(--danger)">Not sent. <button class="link-btn" data-retry="${msg.id}">Try again</button> or <button class="link-btn" data-discard="${msg.id}">delete it</button>.</div>` : ''}
@@ -431,9 +450,7 @@ function onMsgClick(e) {
     const sp = t.closest('.md-spoiler'); if (sp) { sp.classList.add('shown'); return; }
     const img = t.closest('[data-img]');
     if (img) {
-        const lb = el(`<div class="lightbox" role="dialog" aria-label="Image"><img src="${esc(img.src)}" alt=""></div>`);
-        lb.addEventListener('click', () => lb.remove());
-        document.getElementById('layer').appendChild(lb);
+        openImageViewer(img);
         return;
     }
     const j = t.closest('[data-jump]');
@@ -553,7 +570,7 @@ async function deleteMsg(msg) {
 
 // ── Reply ─────────────────────────────────────────────────────────
 function startReply(msg) {
-    replyTo = { msgId: msg.id, senderId: msg.data.senderId, senderName: senderOf(msg.data).username, text: replyPreviewText(msg.data.gifUrl || msg.data.text).slice(0, 100) };
+    replyTo = { msgId: msg.id, senderId: msg.data.senderId, senderName: senderOf(msg.data).username, text: replyPreviewText(discordBridgeMessage(msg.data)?.text ?? msg.data.gifUrl ?? msg.data.text).slice(0, 100) };
     renderReply();
     input().focus();
 }
@@ -1305,7 +1322,7 @@ async function pinsPanel(anchor) {
         const items = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() })).sort((a, b) => toMs(b.data.ts) - toMs(a.data.ts));
         node.querySelector('.sp-body').innerHTML = items.length ? items.map(m => {
             const p = senderOf(m.data);
-            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${messageSnippetHtml(m.data)}</div></div>`;
+            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${messageAvatar(m.data, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${messageSnippetHtml(m.data)}</div></div>`;
         }).join('') : `<p class="sp-empty">Nothing is pinned yet. Open the ⋯ menu on a message and choose Pin message.</p>`;
         node.querySelector('.sp-body').addEventListener('click', e => { const it = e.target.closest('[data-go]'); if (it) { closePopover(); jumpTo(it.dataset.go); } });
     } catch (e) { node.querySelector('.sp-body').innerHTML = `<p class="sp-empty">Could not load pins.</p>`; }
@@ -1326,7 +1343,7 @@ async function searchPanel(term, anchor) {
         const items = [...found.values()].sort((a, b) => compareMessages(b, a)).slice(0, 50);
         const results = items.map(m => {
             const p = senderOf(m.data);
-            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${avatar(p, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${messageSnippetHtml(m.data)}</div></div>`;
+            return `<div class="sp-item" data-go="${m.id}"><div class="sp-top">${messageAvatar(m.data, 20)}<b>${esc(p.username)}</b><small>${fmtStamp(m.data.ts)}</small></div><div class="sp-text">${messageSnippetHtml(m.data)}</div></div>`;
         }).join('');
         const status = state ? `<p class="sp-empty">${esc(state)}</p>` : '';
         const more = !exhausted ? `<button class="btn btn-ghost btn-sm" data-search-older ${searching ? 'disabled' : ''}>${searching ? 'Searching older messages…' : 'Search older messages'}</button>` : '';

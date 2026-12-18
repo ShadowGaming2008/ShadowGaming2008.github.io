@@ -3,6 +3,10 @@ import { db, doc, getDoc, setDoc, collection, getDocs, runTransaction, updateDoc
 import { avatar, colorCss, esc, hashColor, toast, toMs, nameHtml, levelFromXP } from './util.js';
 import { DECORATIONS, NAME_STYLES, CARD_BACKS, DICE_SKINS, PRICES, TYPE_LABEL, TYPE_PLURAL, itemIdFor, cardBackSrc, dieFace } from './cosmetic-art.js';
 import { PER_DAY_MAX, earnedToday } from './shards.js';
+import { S, who } from './state.js';
+import { modal } from './ui.js';
+import { ic } from './icons.js';
+import { purchaseCosmeticGift } from './cosmetic-gifts.js';
 
 // One list for the shop. `id` is the shop id (what you own); `ref` is the value saved on your profile.
 const entry = (type, x) => ({ ...x, type, ref: x.id, id: itemIdFor(type, x.id), price: PRICES[type], description: x.blurb });
@@ -185,6 +189,75 @@ async function buy(uid, item) {
         tx.set(itemRef, { ownedAt: serverTimestamp(), type: item.type });
     });
 }
+
+function openGiftDialog(uid, item, ownerMode, wallet, onComplete) {
+    const friends = Object.entries(S.friends).filter(([id, f]) => id !== uid && f.state === 'friends')
+        .map(([id, f]) => ({ id, person: who(id, { name: f.name }) }));
+    let selected = null;
+    const m = modal({
+        title: `Gift ${item.name}`, left: true,
+        sub: ownerMode ? 'Owner mode covers the cost of this gift.' : `This gift costs ${item.price} Shards.`,
+        body: `<div class="gift-picker">
+            <label class="field"><span>Find a friend or enter a user ID</span><input data-gift-search maxlength="128" placeholder="Name or user ID" autocomplete="off"></label>
+            <div class="gift-find"><button class="btn btn-ghost btn-sm" type="button" data-gift-find>Find by ID</button></div>
+            <div class="gift-results" data-gift-results></div><p class="gift-status" data-gift-status role="status"></p>
+        </div>`,
+        foot: `<button class="btn btn-ghost" type="button" data-gift-cancel>Cancel</button><button class="btn btn-primary" type="button" data-gift-confirm disabled>${ic('gift', 18)} ${ownerMode ? 'Send free gift' : `Gift for ${item.price} Shards`}</button>`
+    });
+    const search = m.body.querySelector('[data-gift-search]');
+    const results = m.body.querySelector('[data-gift-results]');
+    const status = m.body.querySelector('[data-gift-status]');
+    const confirm = m.foot.querySelector('[data-gift-confirm]');
+    const canAfford = ownerMode || Number(wallet.tokens) >= item.price;
+    function drawResults() {
+        const term = search.value.trim().toLowerCase();
+        const matches = friends.filter(({ id, person }) => id.toLowerCase().includes(term) || person.username.toLowerCase().includes(term));
+        results.innerHTML = matches.length ? matches.map(({ id, person }) => `<button type="button" class="gift-person${selected?.id === id ? ' selected' : ''}" data-gift-person="${esc(id)}" aria-pressed="${selected?.id === id}">${avatar(person, 32)}<span>${esc(person.username)}</span></button>`).join('')
+            : '<p class="gift-empty">No matching friends. You can find someone by their user ID.</p>';
+    }
+    function select(id, person) {
+        selected = { id, person };
+        status.textContent = canAfford ? `Gift to ${person.username}` : 'You need more Shards to send this gift.';
+        confirm.disabled = !canAfford;
+        drawResults();
+    }
+    search.addEventListener('input', drawResults);
+    results.addEventListener('click', e => {
+        const id = e.target.closest('[data-gift-person]')?.dataset.giftPerson;
+        const friend = friends.find(f => f.id === id);
+        if (friend) select(friend.id, friend.person);
+    });
+    m.body.querySelector('[data-gift-find]').addEventListener('click', async () => {
+        const id = search.value.trim();
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || id === uid) { status.textContent = 'Enter another player’s user ID.'; return; }
+        status.textContent = 'Looking up player…';
+        try {
+            const snap = await getDoc(doc(db, 'users', id));
+            if (!m.node.isConnected) return;
+            if (!snap.exists()) { status.textContent = 'No player found with that ID.'; return; }
+            select(id, who(id, { name: snap.data().username || 'Player' }));
+        } catch { if (m.node.isConnected) status.textContent = 'Could not find that player right now.'; }
+    });
+    m.foot.querySelector('[data-gift-cancel]').onclick = () => m.close();
+    confirm.onclick = async () => {
+        if (!selected || !canAfford) return;
+        confirm.disabled = true;
+        status.textContent = 'Sending gift…';
+        try {
+            await purchaseCosmeticGift({ db, doc, runTransaction, serverTimestamp, levelFromXP }, uid, selected.id, item, ownerMode);
+            m.close();
+            toast(`${item.name} gifted to ${selected.person.username}.`, 'success');
+            onComplete();
+        } catch (e) {
+            status.textContent = e.message === 'already-owned' ? 'This player already owns that item.'
+                : e.message === 'not-enough-tokens' ? 'You need more Shards for this gift.'
+                : e.message === 'recipient-missing' ? 'That player could not be found.'
+                : 'The gift could not be saved. Please try again later.';
+            confirm.disabled = false;
+        }
+    };
+    drawResults();
+}
 async function claim(uid, quest) {
     const wallet = walletRef(uid);
     await ensureWallet(uid);
@@ -285,7 +358,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     <button class="sitem-art" type="button" data-preview="${item.id}" aria-label="Preview ${esc(item.name)}">${itemArt(item, profile)}</button>
                     ${equipped ? '<span class="sitem-flag">Equipped</span>' : isOwned ? `<span class="sitem-flag dim">${esc(why)}</span>` : ''}
                     <div class="sitem-foot"><h3>${esc(item.name)}</h3><div class="sitem-price">${isOwned ? TYPE_LABEL[item.type] : `${SHARD}${item.price}`}</div>
-                        <div class="sitem-acts">${action}<button class="btn btn-ghost sitem-eye" data-preview="${item.id}" aria-label="Preview ${esc(item.name)}" title="Preview">${'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'}</button></div></div>
+                        <div class="sitem-acts">${action}<button class="btn btn-ghost sitem-eye" type="button" data-gift="${item.id}" aria-label="Gift ${esc(item.name)}" title="Gift item">${ic('gift', 18)}</button><button class="btn btn-ghost sitem-eye" type="button" data-preview="${item.id}" aria-label="Preview ${esc(item.name)}" title="Preview">${ic('eye', 18)}</button></div></div>
                 </article>`;
             }).join('');
             const check = (attr, value, label, on) => `<label class="sf-check"><input type="checkbox" ${attr}="${value}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
@@ -375,6 +448,14 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     toast(e.message === 'not-enough-tokens' ? 'You need more Shards for that.' : e.message === 'already-owned' ? 'You already own this cosmetic.' : quotaMessage(e), 'error');
                     draw();
                 }
+            }));
+            container.querySelectorAll('[data-gift]').forEach(button => button.addEventListener('click', () => {
+                const item = byId(button.dataset.gift);
+                if (!item) return;
+                openGiftDialog(uid, item, admin, wallet, () => {
+                    if (!admin) { wallet.tokens -= item.price; wallet.lastPurchase = item.id; }
+                    draw();
+                });
             }));
             container.querySelectorAll('[data-equip]').forEach(button => button.addEventListener('click', async () => {
                 const item = byId(button.dataset.equip);

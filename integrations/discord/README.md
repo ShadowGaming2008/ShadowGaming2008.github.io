@@ -1,26 +1,101 @@
 # ChatLoop Discord bridge
 
-This cog runs inside the existing Python Discord bot. It uses the bot's existing
-Firestore connection and Discord session. ChatLoop members do not need Discord
-accounts. One ChatLoop text channel is linked to one Discord text channel.
+This cog runs inside the existing Python Discord bot. It uses the existing
+Discord session. ChatLoop members do not need Discord accounts. One ChatLoop
+text channel is linked to one Discord text channel.
 
 The connected project was checked on 18 December 2026. Its default Firestore
 database is Standard edition, is eligible for the free tier, and has real-time
 updates enabled. The site's existing server, channel and message paths were
 also found. The bot host's live connection and image uploads still need testing.
 
-Messages are copied in both directions. The bridge preserves the author's name
-in the message text. It ignores bot and webhook messages on Discord and its own
-ChatLoop messages to prevent loops. Edits, deletions, reactions, games, GIFs and
-image files are not synchronized. Image captions are forwarded as text, and
-image-only messages get an attachment label. The bridge never downloads remote media.
+Messages are copied in both directions. ChatLoop messages appear as Discord
+embeds with the sender's name, message and a ChatLoop footer. The bot's
+Discord header remains visible. It ignores bot and webhook messages on Discord and its own
+ChatLoop messages to prevent loops. Edits, deletions, reactions and games are
+not synchronized. Images and GIFs can be forwarded with the limits below.
+
+## Images and GIFs
+
+The website accepts PNG, JPEG, WebP and GIF uploads. Still images are resized
+in the browser. Uploaded GIFs retain their animation and must be at most
+96 KiB. The GIF picker continues to use its provider's links.
+
+The bot displays ChatLoop uploads inside Discord embeds. It can import up to four
+Discord image attachments per message, with three imports per rolling hour shared
+by this running bridge. Still images are converted to WebP. Animations are
+converted to GIF when needed. Each stored attachment is limited to 96 KiB.
+Sources over 15 MB, unsupported animations, spoilers and items that cannot be
+reduced are skipped with an attachment notice. The hourly count resets when
+the bot restarts. It does not guarantee the project stays within free quotas.
+
+Direct GIF links from Discord embeds are forwarded when Discord supplies one.
+Provider links still depend on that provider being reachable. The bridge does
+not proxy external GIFs. GIF picker messages are displayed as embed images
+when Discord can load their links.
+
+Install the free Pillow package in the bot environment for Discord image
+conversion. Add `Pillow>=10` to the bot repository's existing requirements.
+Keep `chatloop_bridge_media.py` alongside the other bridge modules.
+
+## Updating the running bot
+
+The running bot may contain Firebase connection changes absent from this
+website copy. Obtain its current `chatloop_bridge.py` and
+`chatloop_bridge_text.py` from the bot repository for a merge. Preserve the
+live connection code and environment settings. The media update also needs
+`chatloop_bridge_media.py` and Pillow. Publish the merged files through the
+existing bot deployment process, then test both directions with a small image
+and GIF.
+
+## Optional linked mentions and reply previews
+
+The bridge can match a ChatLoop user ID to a Discord user ID. No Discord login
+is needed on ChatLoop. Add the optional `CHATLOOP_DISCORD_MENTIONS` setting to
+the bot's existing environment file. Use a JSON object with both IDs as strings.
+The following example contains fictional IDs.
+
+```ini
+CHATLOOP_DISCORD_MENTIONS='{"chatloopUser123":"123456789012345678"}'
+```
+
+Use one unique pair per person. In ChatLoop, select the person from the
+`@` autocomplete list. Discord can notify the linked user when that mention
+is forwarded. Discord user mentions for linked accounts become ChatLoop mentions.
+Unlinked mentions are displayed as text. Role and channel mentions and custom
+emoji are shown as readable text. The bridge does not send mass or role pings.
+
+ChatLoop's mention inbox also requires the existing optional
+`CHATLOOP_DATABASE_URL` to point to the website's Realtime Database URL.
+Without it, linked mentions can appear in the channel but the bridge cannot
+create inbox entries or update the unread marker.
+
+Replies are shown as previews in both directions. Discord receives a quoted
+preview in the forwarded message, and ChatLoop displays its reply preview.
+Edits, deletions, and reactions remain unsynchronized.
+
+Keep `chatloop_bridge_text.py`, `chatloop_bridge_media.py` and
+`chatloop_bridge.py` paired when updating the bot.
 
 ## Before installing
 
-The bot must already be connected to the same Firestore project as ChatLoop.
-The supplied bot uses `firebase_store._get_db()`. The bridge checks its project
-ID against `dutch-card-game-60d1c` before starting. If ChatLoop moves projects,
-set `CHATLOOP_FIREBASE_PROJECT_ID` to the new site project ID.
+The bot and ChatLoop can use different Firebase projects. If they match, the
+bridge reuses `firebase_store._get_db()`. Otherwise it opens a separate named
+Firebase app for ChatLoop. The default ChatLoop project ID is
+`dutch-card-game-60d1c`. Set `CHATLOOP_FIREBASE_PROJECT_ID` if the website moves.
+
+For separate projects, the named app uses the host's default application
+identity. That identity must already be configured to access the ChatLoop
+project. The website's public Firebase configuration does not supply a
+server-side connection. Have the project administrator arrange that connection
+on the bot host before starting the bridge. Keep credentials out of the website
+and source repository. The bridge does not change Firebase access settings.
+
+### Updating an installed bridge
+
+For the current update, follow the merge instructions above. Keep the bot's
+existing `firebase_store.py` and `bot.py`. After deployment, look for
+`ChatLoop bridge started` in the logs.
 
 The bridge uses an internal sender label for imported messages. It does not
 require a separate ChatLoop account. Existing installations can remove the old
@@ -40,8 +115,8 @@ message history and send messages there.
    these instructions.
 2. Push the changes to the branch used by GitHub Pages. Wait for its deployment
    to finish, then reload ChatLoop.
-3. The image button should appear in the chat composer. Select a PNG, JPEG or
-   WebP and send it to a test conversation.
+3. Select a PNG, JPEG, WebP or small GIF in the chat composer and send it to a
+   test conversation.
 
 ## Get the channel IDs
 
@@ -81,7 +156,7 @@ python3 /path/to/package/install_bridge.py /home/ubuntu/bot --check
 python3 /path/to/package/install_bridge.py /home/ubuntu/bot
 ```
 
-The installer copies the two cog files, adds the startup hook, and saves
+The installer copies the bridge modules, adds the startup hook, and saves
 `bot.py.chatloop-backup`. It stops if a different cog or backup would be
 overwritten. The included `bot.py.patch` is an alternative for applying the
 startup change in the bot's Git repository. Keep the cog files and startup
@@ -122,8 +197,8 @@ but before saving its checkpoint can produce a duplicate.
 
 ## Cost and limits
 
-The bridge uses the bot's existing host and Firestore connection. It adds no
-hosting subscription. It consumes Firestore reads and writes, including one
+The bridge uses the bot's existing host. It adds no hosting subscription.
+It consumes Firestore reads and writes, including one
 checkpoint write per forwarded message. Keep the Firebase project on Spark and
 the existing host on its current plan to avoid new paid services. If the free
 quotas are exhausted, synchronization can pause or fail until capacity returns.
@@ -134,10 +209,10 @@ side, and targets 64 KiB with a 96 KiB maximum. Browsers without WebP encoding
 may use PNG. Images are stored with the message in Firestore and use its storage
 and download allowance. Older attachments up to 200 KiB remain readable.
 
-The app offers six image sends per rolling hour for each account in each browser.
+The app offers three image sends per rolling hour for each account in each browser.
 This local allowance resets if browser data is cleared and is independent across
 devices. It cannot guarantee that the whole project stays within its free quota.
-Animated uploads are not supported. The bridge still uses the channel IDs in the
+GIF uploads must already be at most 96 KiB. The bridge still uses the channel IDs in the
 service configuration. The requested owner-only channel-link toggle is not yet
 implemented.
 

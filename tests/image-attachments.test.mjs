@@ -4,6 +4,8 @@ import { isImageAttachment, MAX_IMAGE_BYTES, prepareImageAttachment } from '../a
 
 test('accepts bounded image data URLs and rejects other sources', () => {
     assert.equal(isImageAttachment('data:image/webp;base64,YWJj'), true);
+    assert.equal(isImageAttachment('data:image/gif;base64,YWJj'), true);
+    assert.equal(isImageAttachment('data:image/gif;base64,' + 'A'.repeat(150 * 1024)), false);
     assert.equal(isImageAttachment('https://example.com/image.png'), false);
     assert.equal(isImageAttachment('data:image/svg+xml;base64,YWJj'), false);
     assert.equal(isImageAttachment('data:image/png;base64,' + 'A'.repeat(200 * 1024)), true);
@@ -11,8 +13,22 @@ test('accepts bounded image data URLs and rejects other sources', () => {
 });
 
 test('rejects unsupported and oversized source files', async () => {
-    await assert.rejects(prepareImageAttachment({ type: 'image/gif', size: 10 }), /PNG, JPEG, or WebP/);
+    await assert.rejects(prepareImageAttachment({ type: 'image/svg+xml', size: 10 }), /PNG, JPEG, WebP, or GIF/);
+    await assert.rejects(prepareImageAttachment({ type: 'image/gif', size: MAX_IMAGE_BYTES + 1 }), /96 KiB/);
     await assert.rejects(prepareImageAttachment({ type: 'image/png', size: 16 * 1024 * 1024 }), /15 MB/);
+});
+
+test('keeps a small GIF animated without converting it to a still', async t => {
+    const oldReader = globalThis.FileReader;
+    t.after(() => { globalThis.FileReader = oldReader; });
+    globalThis.FileReader = class {
+        async readAsDataURL(blob) {
+            this.result = 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64');
+            this.onload();
+        }
+    };
+    const result = await prepareImageAttachment(new Blob(['GIF89a'], { type: 'image/gif' }));
+    assert.equal(result, 'data:image/gif;base64,R0lGODlh');
 });
 
 test('resizes and reduces an image to the attachment limit', async t => {

@@ -1,21 +1,53 @@
 """A discord.py cog that links one Discord channel to one ChatLoop channel."""
 
 import asyncio
+from collections import deque
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 import logging
 import os
 import time
 
 import discord
 from discord.ext import commands
+import firebase_admin
+from firebase_admin import firestore as firebase_firestore
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 
 import firebase_store
-from chatloop_bridge_text import after_cursor, chatloop_posts, discord_posts
+from chatloop_bridge_text import (
+    after_cursor, chatloop_cards, CHAT_MENTION, discord_message_content,
+    discord_posts, discord_reply_data, mention_links,
+)
+from chatloop_bridge_media import (
+    IMAGES_PER_HOUR, MAX_SOURCE_BYTES, decode_chatloop_image, discord_gif_link,
+    is_media_attachment, prepare_discord_image,
+)
 
 log = logging.getLogger(__name__)
 BRIDGE_SENDER_ID = "__chatloop_discord_bridge__"
+CHATLOOP_APP_NAME = "chatloop-bridge"
+
+
+def chatloop_firestore(project):
+    """Reuse the bot's database when possible, otherwise open a named app."""
+    if not project:
+        raise ValueError("CHATLOOP_FIREBASE_PROJECT_ID must not be empty.")
+    bot_db = firebase_store._get_db()
+    if bot_db is not None and bot_db.project == project:
+        return bot_db, None
+
+    try:
+        app = firebase_admin.get_app(CHATLOOP_APP_NAME)
+    except ValueError:
+        app = firebase_admin.initialize_app(options={"projectId": project}, name=CHATLOOP_APP_NAME)
+    if app.project_id != project:
+        raise RuntimeError("The named ChatLoop Firebase app uses a different project.")
+    db = firebase_firestore.client(app=app)
+    if db.project != project:
+        raise RuntimeError("The ChatLoop Firestore client uses a different project.")
+    return db, app
 
 
 def required_setting(name):
@@ -32,6 +64,7 @@ class ChatLoopBridge(commands.Cog):
         self.channel_id = required_setting("CHATLOOP_CHANNEL_ID")
         self.discord_id = int(required_setting("DISCORD_CHANNEL_ID"))
         self.bridge_uid = BRIDGE_SENDER_ID
+        self.mention_links = mention_links(os.environ.get("CHATLOOP_DISCORD_MENTIONS", ""))
         self.database_url = os.environ.get("CHATLOOP_DATABASE_URL", "").strip()
         self._task = None
         self._watch = None
@@ -41,6 +74,9 @@ class ChatLoopBridge(commands.Cog):
         self._out_cursor = None
         self._in_id = None
         self._marker_warning = False
+        self._inbox_warning = False
+        self._media_times = deque()
+        self._chatloop_app = None
 
     async def cog_load(self):
         self._task = asyncio.create_task(self._run(), name="chatloop-bridge")
@@ -69,12 +105,8 @@ class ChatLoopBridge(commands.Cog):
         while True:
             tasks = []
             try:
-                self._db = await asyncio.to_thread(firebase_store._get_db)
-                if self._db is None:
-                    raise RuntimeError("The bot's Firestore connection is unavailable.")
                 project = os.environ.get("CHATLOOP_FIREBASE_PROJECT_ID", "dutch-card-game-60d1c").strip()
-                if self._db.project != project:
-                    raise RuntimeError("The bot's Firestore project does not match ChatLoop.")
+                self._db, self._chatloop_app = await asyncio.to_thread(chatloop_firestore, project)
                 self._messages = (self._db.collection("servers").document(self.server_id)
                                   .collection("channels").document(self.channel_id).collection("messages"))
                 key = "_".join((self.server_id, self.channel_id, str(self.discord_id)))
@@ -129,9 +161,8 @@ class ChatLoopBridge(commands.Cog):
     async def _replace_watch(self):
         await self._stop_watch()
         timestamp, document_id = self._out_cursor
-        # The bridge only needs text. Avoid downloading image payloads.
-        query = (self._messages.select(["ts", "senderId", "senderName", "text", "kind"])
-                 .order_by("ts").order_by("__name__"))
+        # Firestore's live watch does not support field selection.
+        query = self._messages.order_by("ts").order_by("__name__")
         if document_id:
             query = query.start_after({"ts": timestamp, "__name__": self._messages.document(document_id)})
         else:
@@ -176,15 +207,35 @@ class ChatLoopBridge(commands.Cog):
                 timestamp = data.get("ts")
                 if not after_cursor(timestamp, snapshot.id, self._out_cursor):
                     continue
-                posts = [] if data.get("senderId") == self.bridge_uid else chatloop_posts(data)
+                media = decode_chatloop_image(data.get("imageData"))
+                cards = ([] if data.get("senderId") == self.bridge_uid else
+                         chatloop_cards(data, self.mention_links, has_media=bool(media)))
                 sent = 0
                 delay = 1
                 while True:
                     try:
-                        if sent < len(posts):
+                        if sent < len(cards):
                             channel = await self._channel()
-                            while sent < len(posts):
-                                await channel.send(posts[sent], allowed_mentions=discord.AllowedMentions.none())
+                            while sent < len(cards):
+                                card = cards[sent]
+                                users = card["mentions"]
+                                mentions = (discord.AllowedMentions(
+                                    everyone=False, roles=False, replied_user=False,
+                                    users=[discord.Object(id=int(uid)) for uid in users]
+                                ) if users else discord.AllowedMentions.none())
+                                embed = discord.Embed(description=card["description"] or None, color=0x786BFF)
+                                embed.set_author(name=card["author"])
+                                embed.set_footer(text="ChatLoop")
+                                if card["image_url"]:
+                                    embed.set_image(url=card["image_url"])
+                                ping_text = " ".join("<@" + uid + ">" for uid in users) or None
+                                if sent == 0 and media:
+                                    embed.set_image(url="attachment://" + media[0])
+                                    with BytesIO(media[1]) as buffer:
+                                        await channel.send(ping_text, embed=embed, allowed_mentions=mentions,
+                                                           file=discord.File(buffer, filename=media[0]))
+                                else:
+                                    await channel.send(ping_text, embed=embed, allowed_mentions=mentions)
                                 sent += 1
                         await asyncio.to_thread(
                             self._state.set, {"outTs": timestamp, "outId": snapshot.id}, merge=True
@@ -214,7 +265,9 @@ class ChatLoopBridge(commands.Cog):
                     latest = message.id
                     if message.author.bot or message.webhook_id:
                         continue
-                    await asyncio.to_thread(self._write_chatloop, message)
+                    reply = await self._reply_for(message, channel)
+                    media, skipped = await self._media_for(message)
+                    await asyncio.to_thread(self._write_chatloop, message, reply, media, skipped)
                     await asyncio.to_thread(self._state.set, {"inId": str(latest)}, merge=True)
                     self._in_id = latest
                 if latest > self._in_id:
@@ -230,14 +283,65 @@ class ChatLoopBridge(commands.Cog):
                 log.exception("Discord to ChatLoop delivery failed; retrying.")
                 await asyncio.sleep(15)
 
-    def _write_chatloop(self, message):
-        posts = discord_posts(message.author.display_name, message.clean_content)
+    async def _reply_for(self, message, channel):
+        reference = getattr(message, "reference", None)
+        if not reference or not reference.message_id or reference.channel_id != self.discord_id:
+            return None
+        original = getattr(reference, "resolved", None)
+        if not getattr(original, "author", None):
+            try:
+                original = await channel.fetch_message(reference.message_id)
+            except Exception:
+                log.debug("Discord reply preview could not be loaded.")
+                return None
+        return discord_reply_data(original, self.mention_links, self.bridge_uid,
+                                  getattr(self.bot.user, "id", None))
+
+    async def _media_for(self, message):
+        images, skipped = [], 0
+        for attachment in getattr(message, "attachments", []):
+            if not is_media_attachment(attachment.filename, attachment.content_type):
+                continue
+            now = time.monotonic()
+            while self._media_times and self._media_times[0] <= now - 3600:
+                self._media_times.popleft()
+            if (len(images) >= 4 or len(self._media_times) >= IMAGES_PER_HOUR
+                    or attachment.size > MAX_SOURCE_BYTES or attachment.is_spoiler()):
+                skipped += 1
+                continue
+            try:
+                raw = await attachment.read()
+                image = await asyncio.to_thread(prepare_discord_image, raw)
+            except Exception:
+                image = None
+            if image:
+                images.append(image)
+                self._media_times.append(time.monotonic())
+            else:
+                skipped += 1
+        return images, skipped
+
+    def _write_chatloop(self, message, reply=None, media=None, skipped=0):
+        content, mentioned = discord_message_content(message, self.mention_links)
+        gif_link = discord_gif_link(message)
+        if gif_link and gif_link not in content:
+            content = (content + "\n" if content else "") + gif_link
+        media = media or []
+        if skipped:
+            content = (content + "\n" if content else "") + "[Image attachment unavailable]"
+        posts = discord_posts(message.author.display_name, content)
+        if media and not posts:
+            posts = discord_posts(message.author.display_name, "[Image]")
+        text_count = len(posts)
+        if media:
+            for _ in media[1:]:
+                posts.extend(discord_posts(message.author.display_name, "[Image]"))
         if not posts:
             return
         batch = self._db.batch()
         for index, text in enumerate(posts):
             ref = self._messages.document("discord_" + str(message.id) + "_" + str(index))
-            batch.create(ref, {
+            data = {
                 "senderId": self.bridge_uid,
                 "senderName": "Discord Bridge",
                 "senderAvatarEmoji": None,
@@ -249,22 +353,46 @@ class ChatLoopBridge(commands.Cog):
                 "ts": firestore.SERVER_TIMESTAMP,
                 "expireAt": datetime.now(timezone.utc) + timedelta(days=30),
                 "nonce": "discord_" + str(message.id) + "_" + str(index),
-            })
+            }
+            if reply and index == 0:
+                data["replyTo"] = reply
+            image_index = 0 if index == 0 else index - text_count + 1
+            if media and (index == 0 or index >= text_count):
+                data["imageData"] = media[image_index]
+            batch.create(ref, data)
         try:
             batch.commit()
         except AlreadyExists:
             return  # The previous attempt committed before its checkpoint was saved.
         if self.database_url:
+            options = {"url": self.database_url}
+            if self._chatloop_app is not None:
+                options["app"] = self._chatloop_app
             try:
                 from firebase_admin import db as realtime_db
                 path = "lastMsg/s/" + self.server_id + "/" + self.channel_id
-                realtime_db.reference(path, url=self.database_url).set({
+                realtime_db.reference(path, **options).set({
                     "t": int(time.time() * 1000), "by": self.bridge_uid
                 })
             except Exception:
                 if not self._marker_warning:
                     log.warning("ChatLoop unread markers could not be updated.")
                     self._marker_warning = True
+            if mentioned:
+                try:
+                    from firebase_admin import db as realtime_db
+                    preview = CHAT_MENTION.sub("@member", posts[0])[:140]
+                    for uid in mentioned:
+                        realtime_db.reference("inbox/" + uid + "/discord_" + str(message.id), **options).set({
+                            "k": "s_" + self.server_id + "_" + self.channel_id,
+                            "n": "Discord bridge", "from": self.bridge_uid,
+                            "fromName": message.author.display_name, "text": preview,
+                            "t": int(time.time() * 1000),
+                        })
+                except Exception:
+                    if not self._inbox_warning:
+                        log.warning("ChatLoop mention inbox entries could not be updated.")
+                        self._inbox_warning = True
 
 
 async def setup(bot):

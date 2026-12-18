@@ -8,6 +8,7 @@ function storage() {
 }
 
 test('limits each browser account over a rolling hour', () => {
+    assert.equal(IMAGE_UPLOADS_PER_HOUR, 3);
     const store = storage(), budget = createImageBudget(() => store);
     const now = 1_800_000_000_000;
     for (let i = 0; i < IMAGE_UPLOADS_PER_HOUR; i++) assert.ok(budget.reserve('one', now + i));

@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 
 HERE = Path(__file__).resolve().parent
-MODULES = ("chatloop_bridge.py", "chatloop_bridge_text.py")
+MODULES = ("chatloop_bridge.py", "chatloop_bridge_text.py", "chatloop_bridge_media.py")
 ANCHOR = b"        _config_task = asyncio.create_task(config_sync_loop())"
 MARKER = b"            await bot.add_cog(chatloop_bridge.ChatLoopBridge(bot))"
 BLOCK = (

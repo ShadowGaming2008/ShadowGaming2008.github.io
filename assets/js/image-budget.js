@@ -1,6 +1,6 @@
 // A local, rolling allowance for normal image use in this browser.
 // It does not measure the project's total Firestore usage.
-export const IMAGE_UPLOADS_PER_HOUR = 6;
+export const IMAGE_UPLOADS_PER_HOUR = 3;
 export const IMAGE_BUDGET_WINDOW_MS = 60 * 60 * 1000;
 
 export function createImageBudget(getStorage = () => globalThis.localStorage) {

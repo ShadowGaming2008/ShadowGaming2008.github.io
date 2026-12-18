@@ -4,12 +4,12 @@ const MAX_EXISTING_IMAGE_BYTES = 200 * 1024;
 const TARGET_IMAGE_BYTES = 64 * 1024;
 const MAX_IMAGE_DIMENSION = 1280;
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
-const SOURCE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const SOURCE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 export function isImageAttachment(value) {
-    return typeof value === 'string'
-        && value.length <= Math.ceil(MAX_EXISTING_IMAGE_BYTES / 3) * 4 + 32
-        && /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+    if (typeof value !== 'string' || value.length > Math.ceil(MAX_EXISTING_IMAGE_BYTES / 3) * 4 + 32) return false;
+    const match = /^data:image\/(webp|png|jpeg|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    return !!match && (match[1] !== 'gif' || match[2].length <= Math.ceil(MAX_IMAGE_BYTES / 3) * 4);
 }
 
 function loadImage(file) {
@@ -36,7 +36,13 @@ function asDataUrl(blob) {
 }
 
 export async function prepareImageAttachment(file) {
-    if (!file || !SOURCE_TYPES.has(file.type)) throw new Error('Choose a PNG, JPEG, or WebP image.');
+    if (!file || !SOURCE_TYPES.has(file.type)) throw new Error('Choose a PNG, JPEG, WebP, or GIF image.');
+    if (file.type === 'image/gif') {
+        if (file.size > MAX_IMAGE_BYTES) throw new Error('Choose a GIF smaller than 96 KiB, or use the GIF picker.');
+        const data = await asDataUrl(file);
+        if (isImageAttachment(data)) return data;
+        throw new Error('This GIF could not be read.');
+    }
     if (file.size > MAX_SOURCE_BYTES) throw new Error('Choose an image smaller than 15 MB.');
     const image = await loadImage(file);
     if (!image.naturalWidth || !image.naturalHeight) throw new Error('This image has no dimensions.');
