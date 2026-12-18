@@ -1,0 +1,15 @@
+--- a/bot.py
++++ b/bot.py
+@@ -2384,6 +2384,12 @@
+             print("Krillion cog loaded.")
+         except Exception as e:  # noqa: BLE001
+             print(f"Krillion cog failed to load (/krillion won't work): {e!r}")
++        try:
++            import chatloop_bridge
++            await bot.add_cog(chatloop_bridge.ChatLoopBridge(bot))
++            print("ChatLoop bridge loaded.")
++        except Exception as e:
++            print(f"ChatLoop bridge failed to load: {e!r}")
+         _config_task = asyncio.create_task(config_sync_loop())
+ 
+     if not _global_command_snapshot:

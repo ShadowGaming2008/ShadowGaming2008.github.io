@@ -17,6 +17,8 @@ import { profileCard, rulesToast, toggleMembers, membersVisible, watchProfile, g
 import * as Dock from './dock.js';
 import { ic } from './icons.js';
 import { recordSentMessage } from './cosmetics.js';
+import { isImageAttachment, prepareImageAttachment } from './image-attachments.js';
+import { createImageBudget } from './image-budget.js';
 import { GIPHY_API_KEY, GIPHY_STICKERS_API_KEY, KLIPY_API_KEY, VOICE_TOKEN_URL } from './config.js';
 
 const MAX_LEN = 2000;
@@ -30,6 +32,7 @@ const GIF_LOCAL_LIMIT = { giphy: 5, klipy: 20 };
 const GIF_TIMEOUT_MS = 6000;
 const GIF_NAME = { giphy: 'GIPHY', klipy: 'KLIPY' };
 const GIPHY_WINDOW_MS = 60 * 60 * 1000;
+const DISCORD_BRIDGE_SENDER = '__chatloop_discord_bridge__';
 let memoryGiphyCalls = [];
 const VOICE_ROOM_LIMIT = 8;
 let voiceRoom = null;
@@ -53,6 +56,10 @@ let oldestLoaded = null; // QueryDocumentSnapshot used by Firestore cursor pagin
 const olderPages = [];
 const pending = new Map(); // local id -> {data, failed}
 const drafts = {};
+const imageSelections = new Map();
+const imageBudget = createImageBudget();
+let imageRequest = 0;
+let imagePreparing = false;
 let draftsOwner = null;
 const persistDraftsSoon = debounce(() => {
     if (!draftsOwner) return;
@@ -63,6 +70,7 @@ function loadDrafts() {
     const uid = S.user?.uid;
     if (!uid || draftsOwner === uid) return;
     Object.keys(drafts).forEach(k => delete drafts[k]);
+    imageSelections.clear();
     draftsOwner = uid;
     try { Object.assign(drafts, JSON.parse(localStorage.getItem(`hub.drafts.${uid}`) || '{}')); } catch {}
 }
@@ -78,6 +86,17 @@ export function init() {
     $('#compEmoji').addEventListener('click', (e) => emojiPicker(e.currentTarget, (em) => insertAtCursor(em), { keepOpen: false }));
     $('#compGame').addEventListener('click', (e) => gameMenu(e.currentTarget));
     $('#compGif').addEventListener('click', (e) => gifPicker(e.currentTarget));
+    $('#compImage').addEventListener('click', () => {
+        if (cur && !input().disabled && imageAllowanceAvailable()) $('#imageAttachmentInput').click();
+    });
+    $('#imageAttachmentInput').addEventListener('change', onImageSelected);
+    $('#sendImageAttachment').addEventListener('click', send);
+    $('#removeImageAttachment').addEventListener('click', () => {
+        imageRequest++;
+        if (cur) imageSelections.delete(ctxKey(cur));
+        renderImageSelection();
+        input().focus();
+    });
     // A picture grows the chat when it arrives. Stay at the newest message if that is where you were.
     document.addEventListener('load', (e) => {
         const m = msgsEl();
@@ -127,7 +146,7 @@ export function open(c) {
     input().placeholder = c.type === 'dm' ? `Message @${c.name}` : `Message #${c.name}`;
     input().disabled = firestoreWriteQuotaReached;
     input().value = drafts[key] || '';
-    autoSize(); updateCount(); renderReply();
+    autoSize(); updateCount(); renderReply(); renderImageSelection();
     subscribe();
     subscribeTyping();
     markRead(key, S.lastMsg[key] || Date.now());
@@ -135,6 +154,8 @@ export function open(c) {
 }
 
 export function close() {
+    imageRequest++;
+    imagePreparing = false;
     voiceRedraw = null;
     if (cur) {
         const key = ctxKey(cur);
@@ -146,6 +167,7 @@ export function close() {
     unsubTyping?.(); unsubTyping = null;
     $('#typing').innerHTML = '';
     cur = null;
+    renderImageSelection();
     lastRenderKey = '';
     $('#mentionPop').hidden = true;
 }
@@ -174,7 +196,7 @@ function subscribe() {
         else if (snap.docChanges().some(ch => ch.type === 'added' && !snap.metadata.hasPendingWrites)) $('#jumpNew').hidden = false;
         const key = ctxKey(c);
         if (document.visibilityState === 'visible' && atBottom) markRead(key, S.lastMsg[key] || Date.now());
-        messages.forEach(m => watchProfile(m.data.senderId));
+        messages.forEach(m => { if (m.data.senderId !== DISCORD_BRIDGE_SENDER) watchProfile(m.data.senderId); });
     }, (err) => {
         console.warn('messages', err);
         if (err.code === 'resource-exhausted') firestoreReadQuotaReached = true;
@@ -314,11 +336,12 @@ function msgHtml(msg, head) {
     const key = `${ctxKey(cur)}:${msg.id}`;
     const server = cur.type === 'server' ? S.serverDocs[cur.id] : null;
     const activity = d.kind === 'activity' ? [S.presence[d.senderId]?.act?.c, S.presence[d.senderId]?.act?.st, S.activity?.code] : null;
-    const signature = JSON.stringify([head, d, msg.local, msg.failed, server?.ownerId, server?.members?.[d.senderId], S.profiles[d.senderId], activity]);
+    const { imageData, ...details } = d;
+    const signature = JSON.stringify([head, details, msg.local, msg.failed, server?.ownerId, server?.members?.[d.senderId], S.profiles[d.senderId], activity]);
     const cached = messageHtmlCache.get(key);
-    if (cached?.signature === signature) return cached.html;
+    if (cached?.signature === signature && cached.imageData === imageData) return cached.html;
     const html = buildMessageHtml(msg, head);
-    messageHtmlCache.set(key, { signature, html });
+    messageHtmlCache.set(key, { signature, imageData, html });
     if (messageHtmlCache.size > 1200) messageHtmlCache.delete(messageHtmlCache.keys().next().value);
     return html;
 }
@@ -329,7 +352,9 @@ function buildMessageHtml(msg, head) {
     const rawText = String(d.text || '');
     const mediaUrl = giphyMediaUrl(d.gifUrl || rawText);
     const gifMessage = d.kind === 'gif' || !!giphyMediaUrl(rawText);
-    const { html, images, mentionsMe, jumbo } = renderMarkdown(gifMessage ? '' : d.text, { nameFor, meUid: S.user.uid });
+    const uploadedImage = isImageAttachment(d.imageData) ? d.imageData : '';
+    const imageOnly = uploadedImage && rawText === '[Image]';
+    const { html, images, mentionsMe, jumbo } = renderMarkdown(gifMessage || imageOnly ? '' : d.text, { nameFor, meUid: S.user.uid });
     const mine = d.senderId === S.user.uid;
     const sd = cur.type === 'server' ? S.serverDocs[cur.id] : null;
     const canDelete = mine || sd?.ownerId === S.user.uid;
@@ -339,13 +364,14 @@ function buildMessageHtml(msg, head) {
         const names = Object.keys(u).slice(0, 6).map(nameFor).join(', ');
         return `<button class="react${u[S.user.uid] ? ' mine' : ''}" data-react="${esc(em)}" data-tip="${esc(names)}${n > 6 ? ' and others' : ''}">${esc(em)}<span class="n">${n}</span></button>`;
     }).join('');
-    const body = d.kind === 'activity' ? activityCardHtml(d) : gifMessage ? (mediaUrl ? '' : '<div class="m-body gif-unavailable">GIF preview unavailable.</div>') : `<div class="m-body${jumbo ? ' jumbo' : ''}">${html}${d.editedAt ? '<span class="m-edited" title="' + esc(fmtStamp(d.editedAt)) + '">(edited)</span>' : ''}</div>`;
+    const body = d.kind === 'activity' ? activityCardHtml(d) : gifMessage ? (mediaUrl ? '' : '<div class="m-body gif-unavailable">GIF preview unavailable.</div>') : imageOnly ? '' : `<div class="m-body${jumbo ? ' jumbo' : ''}">${html}${d.editedAt ? '<span class="m-edited" title="' + esc(fmtStamp(d.editedAt)) + '">(edited)</span>' : ''}</div>`;
     const editBox = editingId === msg.id ? `<div class="edit-box"><textarea rows="2" maxlength="${MAX_LEN}">${esc(d.text)}</textarea><div class="edit-hint">Esc to <button data-edit-cancel>cancel</button>, Enter to <button data-edit-save>save</button></div></div>` : '';
-    const imgs = d.kind === 'activity' ? '' : gifMessage ? (mediaUrl ? `<div class="m-images gif-message-media"><img src="${esc(mediaUrl)}" alt="GIF from ${esc(p.username)}" loading="lazy" data-img></div>` : '') : images.length ? `<div class="m-images">${images.map(u => `<img src="${esc(u)}" alt="Image from ${esc(p.username)}" loading="lazy" data-img>`).join('')}</div>` : '';
+    const imgs = (d.kind === 'activity' ? '' : gifMessage ? (mediaUrl ? `<div class="m-images gif-message-media"><img src="${esc(mediaUrl)}" alt="GIF from ${esc(p.username)}" loading="lazy" data-img></div>` : '') : images.length ? `<div class="m-images">${images.map(u => `<img src="${esc(u)}" alt="Image from ${esc(p.username)}" loading="lazy" data-img>`).join('')}</div>` : '')
+        + (uploadedImage ? `<div class="m-images"><img src="${esc(uploadedImage)}" alt="Image uploaded by ${esc(p.username)}" loading="lazy" data-img></div>` : '');
     const cls = ['msg', head ? 'head' : '', mentionsMe && !mine ? 'mentioned' : '', msg.local ? (msg.failed ? 'failed' : 'pending') : ''].join(' ');
     return `<div class="${cls}" data-mid="${msg.id}" ${msg.local ? 'data-local="1"' : ''}>
-        ${head ? `<span class="m-av" data-user="${d.senderId}">${avatar(p, 40)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
-        ${head ? `${reply}<div class="m-top"><span class="m-name" data-user="${d.senderId}">${nameHtml(p)}</span>${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
+        ${head ? `<span class="m-av" ${d.senderId === DISCORD_BRIDGE_SENDER ? '' : `data-user="${esc(d.senderId)}"`}>${avatar(p, 40)}</span>` : `<span class="m-side-time">${fmtTime(t)}</span>`}
+        ${head ? `${reply}<div class="m-top"><span class="m-name" ${d.senderId === DISCORD_BRIDGE_SENDER ? '' : `data-user="${esc(d.senderId)}"`}>${nameHtml(p)}</span>${sd?.ownerId === d.senderId ? `<span class="owner-crown" title="Server owner">${ic('crown', 14)}</span>` : ''}<span class="m-time" title="${esc(new Date(t).toLocaleString())}">${fmtStamp(t)}</span>${d.pinned ? `<span class="m-time" title="Pinned">${ic('pin', 14)}</span>` : ''}</div>` : reply}
         ${editingId === msg.id ? editBox : body}
         ${imgs}
         ${msg.failed ? `<div class="m-edited" style="color:var(--danger)">Not sent. <button class="link-btn" data-retry="${msg.id}">Try again</button> or <button class="link-btn" data-discard="${msg.id}">delete it</button>.</div>` : ''}
@@ -354,7 +380,7 @@ function buildMessageHtml(msg, head) {
             ${QUICK_REACTIONS.slice(0, 3).map(e => `<button data-quick="${e}" aria-label="React ${e}">${e}</button>`).join('')}
             <button data-react-add data-tip="Add reaction" aria-label="Add reaction">${ic('smile', 18)}</button>
             <button data-reply data-tip="Reply" aria-label="Reply">${ic('reply', 18)}</button>
-            ${mine && d.kind !== 'activity' && !gifMessage ? `<button data-edit data-tip="Edit" aria-label="Edit">${ic('edit', 18)}</button>` : ''}
+            ${mine && d.kind !== 'activity' && !gifMessage && !uploadedImage ? `<button data-edit data-tip="Edit" aria-label="Edit">${ic('edit', 18)}</button>` : ''}
             <button data-more data-tip="More" aria-label="More">${ic('dots', 18)}</button>
         </div>`}
     </div>`;
@@ -415,7 +441,7 @@ function onMsgClick(e) {
     const join = t.closest('[data-act-join]'); if (join) { Dock.openActivity(join.dataset.g, { join: join.dataset.actJoin, ctx: cur }); return; }
     if (t.closest('[data-act-focus]')) { Dock.showDock(); return; }
     const nw = t.closest('[data-act-new]'); if (nw) { Dock.openActivity(nw.dataset.actNew, { host: true, ctx: cur }); return; }
-    const retry = t.closest('[data-retry]'); if (retry) { const p = pending.get(retry.dataset.retry); if (p) { pending.delete(retry.dataset.retry); sendRaw(p.data.text, p.extra); } return; }
+    const retry = t.closest('[data-retry]'); if (retry) { const p = pending.get(retry.dataset.retry); if (p) { if (p.extra?.imageData && !imageAllowanceAvailable()) return; pending.delete(retry.dataset.retry); sendRaw(p.data.text, p.extra); } return; }
     const disc = t.closest('[data-discard]'); if (disc) { pending.delete(disc.dataset.discard); rerender(true); return; }
     if (!msg) return;
     const r = t.closest('[data-react]'); if (r) { if (!r.classList.contains('mine')) burstFrom(r, r.dataset.react); toggleReaction(msg, r.dataset.react); return; }
@@ -446,12 +472,12 @@ function moreMenu(msg, anchor) {
     menu(anchor, [
         { label: 'Add reaction', onClick: () => emojiPicker(anchor instanceof Element ? anchor : document.querySelector(`[data-mid="${msg.id}"]`), em => { reactBurst(msg, em); toggleReaction(msg, em); }, { side: 'left' }) },
         { label: 'Reply', onClick: () => startReply(msg) },
-        mine && d.kind !== 'activity' && d.kind !== 'gif' && !giphyMediaUrl(d.gifUrl || d.text) && { label: 'Edit message', onClick: () => startEdit(msg.id) },
+        mine && d.kind !== 'activity' && d.kind !== 'gif' && !d.imageData && !giphyMediaUrl(d.gifUrl || d.text) && { label: 'Edit message', onClick: () => startEdit(msg.id) },
         canPin && { label: d.pinned ? 'Unpin message' : 'Pin message', onClick: () => togglePin(msg) },
         { label: 'Copy text', onClick: () => copyText(d.text).then(() => toast('Copied.')) },
         { label: 'Mark unread from here', onClick: () => { const k = ctxKey(cur); S.read[k] = (toMs(d.ts) || Date.now()) - 1; readBoundary = S.read[k]; emit('unread'); rerender(true); } },
         { label: 'Copy message link', onClick: () => copyText(`${location.origin}${location.pathname}${location.hash}?m=${msg.id}`).then(() => toast('Link copied.')) },
-        !mine && { label: `Message ${senderOf(d).username}`, onClick: () => import('./main.js').then(m => m.openDmWith(d.senderId)) },
+        !mine && d.senderId !== DISCORD_BRIDGE_SENDER && { label: `Message ${senderOf(d).username}`, onClick: () => import('./main.js').then(m => m.openDmWith(d.senderId)) },
         (mine || owner) && 'sep',
         (mine || owner) && { label: 'Delete message', danger: true, onClick: () => deleteMsg(msg) }
     ], { side: 'left' });
@@ -540,6 +566,45 @@ function renderReply() {
 }
 
 // ── Composer ──────────────────────────────────────────────────────
+function imageAllowanceAvailable() {
+    const { remaining, resetAt } = imageBudget.status(S.user?.uid);
+    if (remaining) return true;
+    const minutes = Math.max(1, Math.ceil((resetAt - Date.now()) / 60000));
+    toast(`Image allowance reached. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`, 'error');
+    return false;
+}
+
+async function onImageSelected(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !cur) return;
+    const target = cur, request = ++imageRequest;
+    imagePreparing = true;
+    renderImageSelection();
+    try {
+        const data = await prepareImageAttachment(file);
+        if (cur !== target || imageRequest !== request) return;
+        imageSelections.set(ctxKey(target), { data, name: file.name || 'Image' });
+    } catch (e) {
+        if (cur === target && imageRequest === request) toast(e.message || 'Image could not be prepared.', 'error');
+    } finally {
+        if (imageRequest === request) { imagePreparing = false; renderImageSelection(); }
+    }
+}
+
+function renderImageSelection() {
+    const bar = $('#imageAttachmentPreview');
+    const selected = cur && imageSelections.get(ctxKey(cur));
+    bar.hidden = !selected && !imagePreparing;
+    const thumb = $('#imageAttachmentThumb');
+    thumb.hidden = !selected || imagePreparing;
+    if (selected && !imagePreparing) thumb.src = selected.data;
+    else thumb.removeAttribute('src');
+    const size = selected ? Math.ceil(selected.data.split(',')[1].length * 3 / 4 / 1024) : 0;
+    $('#imageAttachmentName').textContent = imagePreparing ? 'Compressing image…' : selected ? `${selected.name} · about ${size} KiB` : '';
+    $('#sendImageAttachment').disabled = imagePreparing || input().disabled;
+}
+
 function autoSize() {
     const t = input();
     t.style.height = 'auto';
@@ -575,7 +640,7 @@ function onKey(e) {
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); return; }
     if (e.key === 'ArrowUp' && !input().value) {
-        const last = [...messages].reverse().find(m => m.data.senderId === S.user.uid && m.data.kind !== 'activity' && m.data.kind !== 'gif' && !giphyMediaUrl(m.data.gifUrl || m.data.text));
+        const last = [...messages].reverse().find(m => m.data.senderId === S.user.uid && m.data.kind !== 'activity' && m.data.kind !== 'gif' && !m.data.imageData && !giphyMediaUrl(m.data.gifUrl || m.data.text));
         if (last) { e.preventDefault(); startEdit(last.id); }
         return;
     }
@@ -659,11 +724,21 @@ function toStorage(text) {
 }
 
 async function send() {
-    if (!cur) return;
+    if (!cur || input().disabled) return;
     let text = input().value.trim();
     $('#mentionPop').hidden = true;
-    if (!text) return;
+    if (imagePreparing) { toast('Wait for the image to finish preparing.'); return; }
+    const image = imageSelections.get(ctxKey(cur));
+    if (!text && !image) return;
     if (text.length > MAX_LEN) { toast(`Messages can be up to ${MAX_LEN} characters. Yours has ${text.length}.`); return; }
+    if (image) {
+        if (!imageAllowanceAvailable()) return;
+        imageSelections.delete(ctxKey(cur));
+        clearInput();
+        renderImageSelection();
+        await sendRaw(text || '[Image]', { imageData: image.data });
+        return;
+    }
     // slash commands
     const cmd = /^\/(\w+)\s*([\s\S]*)$/.exec(text);
     if (cmd) {
@@ -693,6 +768,9 @@ function clearInput() {
 
 async function sendRaw(text, extra = {}, target = cur) {
     if (!target) return;
+    const imageOwner = S.user.uid;
+    const imageReservation = extra.imageData ? imageBudget.reserve(imageOwner) : null;
+    if (extra.imageData && !imageReservation) { imageAllowanceAvailable(); return false; }
     const me = S.me;
     const stored = extra.kind ? text : toStorage(text);
     const nonce = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -730,6 +808,7 @@ async function sendRaw(text, extra = {}, target = cur) {
         notifyMentions(stored, target);
         return true;
     } catch (e) {
+        if (imageReservation) imageBudget.release(imageOwner, imageReservation);
         console.warn('send', e);
         const p = pending.get(nonce);
         if (p) { p.failed = true; }
