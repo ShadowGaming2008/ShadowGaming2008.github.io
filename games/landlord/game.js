@@ -1,11 +1,15 @@
 // Landlord: draws the table and sends moves. All rules live in engine.js.
 import * as E from './engine.js';
+import { cardArt, cardLabel } from './cards.js?v=2';
+import { GAME_ART } from './art-config.js?v=2';
 import { reveal } from '../../assets/js/fx.js';
-import { startGame, lobbyHtml, popout, closePop, toast, note, isMuted, random, now, reducedMotion, $, $$, esc, avatar, ic } from '../shared/room.js';
+import { startGame, lobbyHtml, popout, closePop, toast, note, isMuted, random, now, reducedMotion, $, $$, esc, avatar, ic } from '../shared/room.js?v=2';
 
-const SUIT = { s: '\u2660\uFE0E', h: '\u2665\uFE0E', c: '\u2663\uFE0E', d: '\u2666\uFE0E' };
-const SUIT_NAME = { s: 'spades', h: 'hearts', c: 'clubs', d: 'diamonds' };
-const FACE = { J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' };
+if (GAME_ART.back) {
+    document.documentElement.classList.add('custom-card-back');
+    document.documentElement.style.setProperty('--card-back-art', 'url("' + new URL(GAME_ART.back, import.meta.url).href + '")');
+}
+
 const TYPE_NAME = {
     single: 'Single', pair: 'Pair', trio: 'Three', 'trio-single': 'Three and one', 'trio-pair': 'Three and a pair', straight: 'Straight',
     'pair-run': 'Run of pairs', plane: 'Plane', 'plane-single': 'Plane with singles', 'plane-pair': 'Plane with pairs',
@@ -25,12 +29,9 @@ const firstName = (u) => u === me() ? 'You' : room().players[u].name;
 
 // ── Cards ──
 function cardHtml(c, i = 0, cls = '') {
-    if (c === 'SJ' || c === 'BJ') {
-        const big = c === 'BJ';
-        return `<span class="card joker ${big ? 'big' : ''} ${cls}" data-c="${c}" style="--i:${i}" role="img" aria-label="${big ? 'Big' : 'Small'} joker"><b>JOKER</b><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 17c0-6-1-9-1-10 3 0 5 2 6 4 0-4 2-7 5-9 3 2 5 5 5 9 1-2 3-4 6-4 0 1-1 4-1 10z"/><path fill="currentColor" d="M2 19h20v3H2z"/></svg></span>`;
-    }
-    const r = c.slice(0, -1), s = c.slice(-1);
-    return `<span class="card ${s === 'h' || s === 'd' ? 'red' : ''} ${cls}" data-c="${c}" style="--i:${i}" role="img" aria-label="${FACE[r] || r} of ${SUIT_NAME[s]}"><b>${r}</b><i>${SUIT[s]}</i><em aria-hidden="true">${SUIT[s]}</em></span>`;
+    const type = c === 'SJ' || c === 'BJ' ? 'joker' : '';
+    const red = c.endsWith('h') || c.endsWith('d') || c === 'BJ';
+    return `<span class="card ${type} ${red ? 'red' : ''} ${cls}" data-c="${c}" style="--i:${i}" role="img" aria-label="${cardLabel(c)}">${cardArt(c)}</span>`;
 }
 const cardsHtml = (cards) => cards.map((c, i) => cardHtml(c, i)).join('');
 

@@ -309,6 +309,12 @@ async function isAdmin(uid) {
 const COLOURS = { purple: '#8f6bff', blue: '#3e9bd6', green: '#2fb17a', gold: '#e3b341', orange: '#f08a3a', red: '#e0475b', pink: '#e45fa8', white: '#ecebe6' };
 const THEMES = { space: 'Space', games: 'Card and dice', fire: 'Fire', royal: 'Royal', arcade: 'Arcade', nature: 'Nature', magic: 'Magic' };
 const TYPES = ['decoration', 'name', 'cardback', 'dice'];
+const TYPE_DESCRIPTIONS = {
+    decoration: 'Decorations for your avatar across ChatLoop.',
+    name: 'Fonts and colours for your display name.',
+    cardback: 'Card designs to use when playing Dutch.',
+    dice: 'Dice designs to use when playing DiceUp.'
+};
 const QUEST_LOOK = {
     messages: { art: '/assets/img/cosmetics/shop-aurora.svg', icon: '/assets/img/chatloop-icon.png', brand: 'ChatLoop', kind: 'Chat quest', go: '#/friends', goText: 'Open chats' },
     dutch: { art: '/assets/img/dutch-cover-v2.webp', icon: '/assets/img/dutch-icon-v2.svg', brand: 'Dutch', kind: 'Dutch quest', go: '#/games', goText: 'Play Dutch' },
@@ -376,11 +382,11 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     <div class="sitem-foot"><h3>${esc(item.name)}</h3><div class="sitem-price">${isOwned ? TYPE_LABEL[item.type] : `${SHARD}${item.price}`}</div>
                         <div class="sitem-acts">${action}<button class="btn btn-ghost sitem-eye" type="button" data-gift="${item.id}" aria-label="Gift ${esc(item.name)}" title="Gift item">${ic('gift', 18)}</button><button class="btn btn-ghost sitem-eye" type="button" data-preview="${item.id}" aria-label="Preview ${esc(item.name)}" title="Preview">${ic('eye', 18)}</button></div></div>
                 </article>`;
-            }).join('');
+            });
             const check = (attr, value, label, on) => `<label class="sf-check"><input type="checkbox" ${attr}="${value}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
             const tabs = isQuests
-                ? `<button type="button" class="${view.questTab === 'all' ? 'on' : ''}" data-qtab="all">All quests</button><button type="button" class="${view.questTab === 'claimed' ? 'on' : ''}" data-qtab="claimed">Claimed</button><a href="#/shop">Shop</a>`
-                : `<a class="on" href="#/shop">Browse</a><a href="#/quests">Quests</a>`;
+                ? `<button type="button" class="${view.questTab === 'all' ? 'on' : ''}" data-qtab="all">All quests</button><button type="button" class="${view.questTab === 'claimed' ? 'on' : ''}" data-qtab="claimed">Claimed</button><a href="#/shop">${ic('store', 18)} Shop</a>`
+                : `<a class="on" href="#/shop">${ic('store', 18)} Browse</a><a href="#/quests">${ic('trophy', 18)} Quests</a>`;
             container.innerHTML = `<div class="store cosmetics-page" data-active-section="${isQuests ? 'quests' : 'shop'}">
                 <nav class="store-bar"><div class="store-tabs">${tabs}</div>${admin ? '<span class="cos-owner" title="Every item is unlocked for you. Turn this off by deleting admins/your-uid in Firebase.">Owner mode</span>' : ''}<div class="cos-balance" title="Your shards">${SHARD}<b>${wallet.tokens || 0}</b></div></nav>
                 ${isQuests ? `<section class="store-main quests-main">
@@ -395,7 +401,10 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
 </div>
                     <div class="price-strip">${TYPES.map(t => `<span><b>${TYPE_PLURAL[t]}</b>${SHARD}${PRICES[t]} each</span>`).join('')}</div>
                     <div class="active-filters" hidden></div>
-                    <div class="sgrid cosmetic-grid">${itemsHtml}</div>
+                    <div class="cosmetic-sections">${TYPES.map(t => `<section class="cosmetic-section" data-section="${t}">
+                        <header><div><h3>${TYPE_PLURAL[t]}</h3><p>${TYPE_DESCRIPTIONS[t]}</p></div><span class="section-count"></span></header>
+                        <div class="sgrid cosmetic-grid">${itemsHtml.filter((_, i) => COSMETICS[i].type === t).join('')}</div>
+                    </section>`).join('')}</div>
                     <p class="cos-empty" hidden>No items match these filters. <button class="link-btn" type="button" data-clear-filters>Clear filters</button></p>
                     <p class="cos-foot">Earn Shards by playing any game and from <a href="#/quests">daily quests</a>. They are separate from DiceUp host tokens.</p>
                 </section>
@@ -408,10 +417,10 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                 ${quotaBlocked ? '<p class="cos-foot" role="status">The site has used up its free saves for today. Buying, claiming and equipping work again tomorrow.</p>' : ''}
             </div>`;
             const applyView = () => {
-                const grid = container.querySelector('.sgrid');
-                if (!grid) return;
+                const sections = [...container.querySelectorAll('.cosmetic-section')];
+                if (!sections.length) return;
                 let shown = 0;
-                const cards = [...grid.querySelectorAll('.sitem')];
+                const cards = [...container.querySelectorAll('.cosmetic-item')];
                 cards.forEach(card => {
                     const d = card.dataset, item = byId(d.itemId);
                     const ok = (!view.types.size || view.types.has(d.kind)) && (!view.owned || d.owned === 'true')
@@ -424,7 +433,15 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
                     const x = byId(a.dataset.itemId), y = byId(b.dataset.itemId);
                     return view.sort === 'price-low' ? x.price - y.price : view.sort === 'price-high' ? y.price - x.price
                         : view.sort === 'name' ? x.name.localeCompare(y.name) : order.get(x.id) - order.get(y.id);
-                }).forEach(card => grid.appendChild(card));
+                }).forEach(card => {
+                    const section = sections.find(s => s.dataset.section === card.dataset.kind);
+                    section.querySelector('.sgrid').appendChild(card);
+                });
+                sections.forEach(section => {
+                    const count = section.querySelectorAll('.cosmetic-item:not([hidden])').length;
+                    section.hidden = count === 0;
+                    section.querySelector('.section-count').textContent = `${count} ${count === 1 ? 'item' : 'items'}`;
+                });
                 container.querySelector('.cos-empty').hidden = shown > 0;
                 const bar = container.querySelector('.active-filters');
                 const chips = [
@@ -449,7 +466,7 @@ export async function renderCosmetics(container, uid, profile, onProfileChange =
             container.querySelectorAll('[data-f-theme]').forEach(b => b.addEventListener('click', () => { view.theme = view.theme === b.dataset.fTheme ? null : b.dataset.fTheme; container.querySelectorAll('[data-f-theme]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fTheme === view.theme))); applyView(); }));
             container.querySelector('[data-cosmetic-sort]')?.addEventListener('change', e => { view.sort = e.currentTarget.value; applyView(); });
             container.querySelector('[data-toggle-filters]')?.addEventListener('click', () => { view.filters = !view.filters; draw(); });
-            container.querySelector('[data-type-jump]')?.addEventListener('click', () => { view.types = new Set(['cardback', 'dice']); draw(); container.querySelector('.sgrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+            container.querySelector('[data-type-jump]')?.addEventListener('click', () => { view.types = new Set(['cardback', 'dice']); draw(); container.querySelector('.cosmetic-section:not([hidden])')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
             container.querySelectorAll('.store-hero [data-clear-filters], .cos-empty [data-clear-filters]').forEach(b => b.addEventListener('click', clearFilters));
             container.querySelectorAll('[data-qtab]').forEach(b => b.addEventListener('click', () => { view.questTab = b.dataset.qtab; draw(); }));
             container.querySelectorAll('[data-buy]').forEach(button => button.addEventListener('click', async () => {

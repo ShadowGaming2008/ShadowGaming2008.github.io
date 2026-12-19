@@ -23,6 +23,10 @@ onValue(ref(rtdb, '.info/serverTimeOffset'), s => { clockOffset = s.val() || 0; 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const random = () => { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] / 4294967296; };
 
+function gameCover(game) {
+    return `<div class="home-visual" aria-hidden="true"><img src="cover.webp" alt=""><span class="cover-mark"><img src="icon.png" alt="" width="36" height="36"> Game lounge</span></div>`;
+}
+
 export function toast(text) {
     const t = document.createElement('div');
     t.className = 'toast';
@@ -109,7 +113,7 @@ export function startGame(game) {
     onAuthStateChanged(auth, async (user) => {
         G.user = user;
         if (!user) {
-            $('#root').innerHTML = `<section class="home"><div class="home-card"><img src="icon.png" width="72" height="72" alt=""><h1>${game.name}</h1><p>Sign in on the hub first, then come back to play with friends.</p><a class="btn primary" href="${HUB}" target="_top">Open the hub</a></div></section>`;
+            $('#root').innerHTML = `<section class="home"><div class="home-card">${gameCover(game)}<div class="home-content"><span class="home-kicker">Game lounge</span><h1>${game.name}</h1><p>Sign in on the hub first, then come back to play with friends.</p><a class="btn primary" href="${HUB}" target="_top">Open the hub</a></div></div></section>`;
             return;
         }
         try { G.profile = (await getDoc(doc(db, 'users', user.uid))).data() || {}; } catch { G.profile = {}; }
@@ -122,12 +126,11 @@ export function startGame(game) {
 
     function goHome() {
         closePop();
-        $('#root').innerHTML = `<section class="home"><div class="home-card">
-            <img src="icon.png" width="72" height="72" alt="">
-            <h1>${game.name}</h1><p>${game.tagline}</p>
+        $('#root').innerHTML = `<section class="home"><div class="home-card">${gameCover(game)}<div class="home-content">
+            <span class="home-kicker">Game lounge</span><h1>${game.name}</h1><p>${game.tagline}</p>
             <div class="home-acts"><button class="btn primary" id="hHost">Create a room</button>${game.homeExtra || ''}</div>
             <form class="home-join" id="hJoin"><input id="hCode" maxlength="5" autocomplete="off" spellcheck="false" placeholder="Room code" aria-label="Room code"><button class="btn">Join</button></form>
-        </div></section>`;
+        </div></div></section>`;
         $('#hHost').onclick = host;
         $('#hJoin').onsubmit = (e) => { e.preventDefault(); const c = $('#hCode').value.trim(); if (c) join(c); else $('#hCode').focus(); };
         game.onHome?.(G);
@@ -328,8 +331,8 @@ export function lobbyHtml(G, game, { rules = '', canStart, startText = '', extra
         <div class="lobby-art"><img src="cover.webp" alt=""><div class="lobby-code"><span>Room code</span><b>${esc(code)}</b><button class="btn" data-copy>${ic('copy', 16)}Copy code</button></div></div>
         <div class="lobby-main">
             <header><h1>${game.name}</h1><div class="tools">${G.chatButton()}<button class="btn" data-leave>Leave</button></div></header>
-            <div class="lobby-seats">${seats}${open}</div>
-            <div class="lobby-rules">${rules}</div>
+            <section class="lobby-section"><h2>Players</h2><div class="lobby-seats">${seats}${open}</div></section>
+            <section class="lobby-section"><h2>Game settings</h2><div class="lobby-rules">${rules}</div></section>
             <footer>${host ? `<button class="btn primary big" id="start"${canStart ? '' : ' disabled'}>Start game</button>` : ''}<p>${host ? startText : `Waiting for ${esc(room.players[room.hostId]?.name || 'the host')} to start.`}</p></footer>
         </div></section>`;
 }

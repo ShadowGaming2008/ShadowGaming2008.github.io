@@ -58,7 +58,11 @@ function light(grid) {
     lit.add(grid);
     const layer = document.createElement('div');
     layer.className = 'fx-light'; layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = '<div class="fx-edges"><i class="warm"></i><i class="cool"></i><i class="hand"></i></div><b class="warm"></b><b class="cool"></b>';
+    // Shop and quest cards light up only as the pointer moves over them.
+    const pointerOnly = grid.matches('.sgrid,.qgrid');
+    layer.innerHTML = pointerOnly
+        ? '<div class="fx-edges"><i class="hand"></i></div>'
+        : '<div class="fx-edges"><i class="warm"></i><i class="cool"></i><i class="hand"></i></div><b class="warm"></b><b class="cool"></b>';
     grid.append(layer);
     const edges = layer.firstChild, hand = layer.querySelector('.hand');
     let xs = [], ys = [], shape = '', on = false;
@@ -91,7 +95,8 @@ function light(grid) {
         };
         return () => { if (!running) step(); };
     };
-    const warm = walk('warm', 1, 1), cool = walk('cool', Math.max(0, xs.length - 2), ys.length - 1);
+    const warm = pointerOnly ? () => {} : walk('warm', 1, 1);
+    const cool = pointerOnly ? () => {} : walk('cool', Math.max(0, xs.length - 2), ys.length - 1);
     layer._fxShow = (v) => { on = v; layer.classList.toggle('is-on', v); if (v) { measure(); warm(); cool(); } };
     document.addEventListener('visibilitychange', () => { if (!document.hidden && on && layer.isConnected) { warm(); cool(); } });
     seen.observe(layer);

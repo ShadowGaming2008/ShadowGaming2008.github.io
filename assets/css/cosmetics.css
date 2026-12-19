@@ -51,6 +51,12 @@
 
 /* Item tiles: the art fills the card, name and price sit on it, actions show on hover */
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.cosmetic-sections{display:grid;gap:32px}
+.cosmetic-section{min-width:0;scroll-margin-top:64px}
+.cosmetic-section>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--store-line)}
+.cosmetic-section h3{margin:0;color:var(--text-strong);font-size:20px}
+.cosmetic-section header p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.section-count{flex:none;color:var(--muted);font-size:12px;font-weight:700}
 .sitem{position:relative;min-width:0;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:var(--rail);border:1px solid var(--store-line);transition:border-color .15s,transform .15s}
 .sitem:hover{border-color:var(--muted)}
 .sitem[hidden]{display:none}
@@ -155,6 +161,13 @@
     .av-decoration-art,.av-decoration-art *,.cos-skel,.nm,.nm::after{animation:none!important}
     .deco-shine{display:none}
 }
+
+/* Card borders stay still until the pointer or keyboard focuses a card. */
+.cosmetic-item:hover,.cosmetic-item:focus-within,
+.cosmetic-quest:hover,.cosmetic-quest:focus-within {
+    border-color:color-mix(in srgb,var(--accent) 65%,var(--store-line));
+}
+.store-tabs a,.store-tabs button { gap:6px; }
 
 @media (max-width:1050px){
     .store-body{grid-template-columns:minmax(0,1fr)}

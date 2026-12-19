@@ -1,4 +1,3 @@
-import { ic } from './icons.js';
 import { avatar } from './util.js';
 
 export const DISCORD_BRIDGE_SENDER = '__chatloop_discord_bridge__';
@@ -26,6 +25,7 @@ export function discordAvatar(size = 40, data = {}) {
         const url = new URL(data.senderPhotoURL);
         if (url.protocol === 'https:') photoURL = url.href;
     } catch {}
-    if (photoURL) return avatar({ username: discordBridgeMessage(data)?.name || data.senderName || 'Discord', photoURL }, size);
-    return `<span class="discord-avatar-face" style="width:${size}px;height:${size}px" aria-hidden="true">${ic('chat', Math.round(size * .55))}</span>`;
+    const username = discordBridgeMessage(data)?.name || data.senderName || 'Discord';
+    // The standard avatar supplies a consistent colour and initial if the photo is missing.
+    return avatar({ username, photoURL }, size).replace('class="av"', 'class="av discord-avatar-face"');
 }

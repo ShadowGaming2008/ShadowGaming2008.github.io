@@ -144,3 +144,51 @@
     .mine { grid-template-columns: auto 1fr; } .put.me, .acts { justify-self: end; }
     .acts .btn { min-width: 0; padding: 0 11px; }
 }
+
+/* Card faces and the playing mat */
+.card {
+    background:linear-gradient(145deg,#fffdf0,#f4e5bd);
+    box-shadow:0 1px 0 #a38c59,0 3px 5px #10292070;
+}
+.card > svg.card-art {
+    position:absolute; inset:0; width:100%; height:100%; display:block;
+    pointer-events:none; overflow:hidden; filter:none;
+}
+.card.back {
+    background:linear-gradient(145deg,#286c54,#174436);
+    box-shadow:inset 0 0 0 calc(var(--w) * .055) #f5e6be,0 1px 0 #a38c59,0 3px 5px #10292070;
+}
+.card.back::after {
+    inset:13%; border:1px solid #e5bd72; border-radius:5px;
+    background:
+        radial-gradient(circle at 50% 50%,#e5bd72 0 5%,#a4713c 6% 8%,transparent 9%),
+        repeating-linear-gradient(45deg,#e5bd7275 0 1px,transparent 2px 7px),
+        repeating-linear-gradient(-45deg,#e5bd7275 0 1px,transparent 2px 7px);
+}
+.custom-card-back .card.back::after { inset:0; border:0; border-radius:inherit; background:var(--card-back-art) center / cover no-repeat; }
+.hand .card.up { box-shadow:0 0 0 2px #ffc65d,0 6px 12px #0d291c80; }
+.mat {
+    background:
+        repeating-linear-gradient(90deg,transparent 0 15px,#79552627 16px 18px,transparent 19px 27px),
+        repeating-linear-gradient(0deg,#e3c481 0 8px,#c7a762 9px 10px);
+    box-shadow:inset 0 0 0 5px #976c33,inset 0 0 0 7px #f4d590,inset 0 0 0 9px #a77d40,0 7px 0 #102d22,0 13px 24px #0c241e55;
+}
+.mat::before {
+    content:''; position:absolute; inset:13px; border:1px solid #805b2d6b; border-radius:8px;
+    background:repeating-linear-gradient(45deg,transparent 0 11px,#805b2d16 12px 13px,transparent 14px 23px);
+    pointer-events:none;
+}
+.mat > * { position:relative; }
+.mat > .mid { position:absolute; }
+.seat .who,.me-seat .who { position:relative; }
+.seat .face .av,.me-seat .face .av { box-shadow:0 0 0 2px #f4da95; }
+.table .top {
+    border-bottom:1px solid #ffffff1c; margin-bottom:5px;
+}
+.table .tool { background:linear-gradient(145deg,var(--raise),var(--panel)); box-shadow:inset 0 1px 0 #ffffff20,0 2px 0 #0002; }
+.table .result { border:1px solid #d0a858; box-shadow:0 5px 0 #9e7436,0 12px 26px #152f24a0; }
+.table .say { padding:5px 10px; border-radius:7px; background:#f6df9cdb; }
+@media (max-height:460px) {
+    .mat::before { inset:10px; }
+    .table .top { margin-bottom:2px; }
+}

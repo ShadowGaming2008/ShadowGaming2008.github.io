@@ -1,0 +1,89 @@
+/* The game entrance and room lobby. Each game supplies its own colours. */
+.home, .lobby {
+    background:
+        radial-gradient(ellipse at 12% 8%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 42%),
+        linear-gradient(145deg, var(--bg), color-mix(in srgb, var(--bg) 76%, #101b2a));
+}
+.home { padding: clamp(14px, 4vw, 48px); }
+.home-card {
+    width: min(960px, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1.13fr) minmax(0, .87fr);
+    justify-items: stretch;
+    align-items: stretch;
+    gap: 0;
+    overflow: hidden;
+    text-align: left;
+    background: var(--panel);
+    border: 1px solid color-mix(in srgb, var(--line) 75%, var(--muted));
+    border-radius: 22px;
+    box-shadow: 0 4px 0 color-mix(in srgb, var(--bg) 70%, #101b2a), 0 22px 55px #07141e45;
+}
+.home-visual { position: relative; min-height: 320px; overflow: hidden; background: var(--raise); }
+.home-visual > img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.home-visual .cover-mark {
+    position: absolute; bottom: 14px; left: 14px;
+    display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px;
+    border-radius: 12px; background: #17293bd9; color: #fff5db; font-size: 12px; font-weight: 800;
+    box-shadow: 0 2px 0 #0c19294d;
+}
+.home-visual .cover-mark img { width: 36px; height: 36px; border-radius: 8px; }
+.home-content {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    gap: 14px; min-width: 0; padding: clamp(22px, 3.8vw, 46px);
+}
+.home-kicker {
+    color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase;
+}
+.home-content h1 { font-size: clamp(38px, 5.2vw, 70px); line-height: .98; }
+.home-content p { max-width: 36ch; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.home-content .home-acts, .home-content .home-join { margin-top: 0; justify-content: flex-start; }
+.home-content .home-join { width: 100%; padding-top: 14px; border-top: 1px solid var(--line); }
+.home-content .home-join input { min-width: 0; flex: 1; width: auto; }
+.home-content .btn { min-height: 42px; }
+.home-content .btn.primary { box-shadow: inset 0 -3px 0 #0002; }
+
+.lobby {
+    width: min(1120px, 100%); margin: 0 auto; padding: clamp(16px, 3vw, 36px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(18px, 3vw, 36px);
+    align-content: center; overflow: auto;
+}
+.lobby-art {
+    gap: 0; overflow: hidden; border-radius: 18px; border: 1px solid var(--line);
+    background: var(--panel); box-shadow: 0 6px 0 #0002, 0 16px 32px #0002;
+}
+.lobby-art img { width: 100%; height: auto; max-height: none; aspect-ratio: 16 / 9; border-radius: 0; object-fit: cover; }
+.lobby-code { padding: 14px 16px; gap: 10px; flex-wrap: wrap; }
+.lobby-code span { font-size: 12px; font-weight: 800; }
+.lobby-code b { font-variant-numeric: tabular-nums; letter-spacing: .07em; font-size: 24px; }
+.lobby-main {
+    display: flex; gap: 16px; min-height: 0; max-height: 100%; padding: clamp(16px, 2.3vw, 28px);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 5px 0 #0002;
+}
+.lobby-main header { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.lobby-main h1 { font-size: clamp(28px, 3.8vw, 46px); }
+.lobby-section { min-height: 0; }
+.lobby-section h2 { margin-bottom: 9px; color: var(--muted); font: 800 11px/1.3 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
+.lobby-seats { grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 7px; }
+.seat-row { background: var(--raise); border-radius: 12px; }
+.seat-row.open { border-color: var(--line); border-radius: 12px; }
+.lobby-rules { gap: 10px 14px; }
+.lobby footer { flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
+.lobby footer p { flex: 1 1 140px; font-size: 13px; }
+
+@media (max-width: 720px), (max-height: 460px) {
+    .home { align-content: start; }
+    .home-card { grid-template-columns: minmax(0, 1fr); max-width: 500px; }
+    .home-visual { min-height: 0; aspect-ratio: 16 / 8; }
+    .home-content { padding: 20px; gap: 11px; }
+    .home-content h1 { font-size: 42px; }
+    .lobby { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+    .lobby-art img { max-height: 24vh; }
+    .lobby-main { max-height: none; }
+}
+@media (max-width: 420px) {
+    .lobby-code { padding: 10px; }
+    .lobby-code b { font-size: 18px; }
+    .lobby-code .btn { min-height: 34px; padding: 0 9px; }
+    .home-content .home-acts { flex-wrap: wrap; }
+}

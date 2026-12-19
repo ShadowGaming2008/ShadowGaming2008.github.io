@@ -1,8 +1,8 @@
 // Skyhop: draws the flight, the lobby and the results. The rules and the physics live in engine.js.
 import * as E from './engine.js';
-import * as Art from './art.js';
+import * as Art from './art.js?v=3';
 import { reveal, confetti } from '../../assets/js/fx.js';
-import { startGame, lobbyHtml, closePop, note, isMuted, now, reducedMotion, $, $$, esc, avatar, ic } from '../shared/room.js';
+import { startGame, lobbyHtml, closePop, note, isMuted, now, reducedMotion, $, $$, esc, avatar, ic } from '../shared/room.js?v=2';
 
 let G = null, ctx = null, canvas = null, view = { scale: 1, w: 1000 };
 let mode = 'idle';                 // idle | practice | race

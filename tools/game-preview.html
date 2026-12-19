@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChatLoop game previews</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#141825;color:#eef2ff;font:600 14px system-ui}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;background:#252b3c}
+  header strong{margin-right:8px}select,button{font:inherit;border:1px solid #566078;color:inherit;background:#343c51;border-radius:8px;padding:8px 12px}
+  main{padding:16px;display:grid;place-items:center}iframe{width:min(1200px,100%);height:calc(100dvh - 100px);min-height:380px;border:1px solid #566078;border-radius:12px;background:#1a2030}
+  iframe.phone{width:min(390px,100%);height:min(740px,calc(100dvh - 100px))}
+</style>
+<header>
+  <strong>Visual preview</strong>
+  <label>Game <select id="game"><option value="skyhop">Skyhop</option><option value="landlord">Landlord</option><option value="diceup">Dice Up</option><option value="discord">Discord UI</option></select></label>
+  <label>Screen <select id="screen"><option value="home">Home</option><option value="lobby">Lobby</option><option value="play">In game</option></select></label>
+  <button id="size">Phone size</button>
+</header>
+<main><iframe id="scene" title="Game preview"></iframe></main>
+<script>
+  const game=document.querySelector('#game'),screen=document.querySelector('#screen'),scene=document.querySelector('#scene');
+  function update(){screen.disabled=game.value==='discord';scene.src='game-preview-scene.html?'+new URLSearchParams({game:game.value,screen:screen.value})}
+  game.onchange=screen.onchange=update;document.querySelector('#size').onclick=e=>{scene.classList.toggle('phone');e.target.textContent=scene.classList.contains('phone')?'Desktop size':'Phone size'};update();
+</script>
+</html>

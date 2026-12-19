@@ -46,3 +46,36 @@
 @media (max-height: 460px) { .sheet .pay ul { grid-template-columns: 1fr 1fr; column-gap: 22px; } .sheet .face .av { transform: scale(.85); } .sheet { padding: 11px 16px; } .sheet th, .sheet td { padding-block: 2px; } .sheet-acts { margin-top: 8px; } .racers { font-size: 12px; } }
 /* The panel already says the score. */
 :has(> #panel .sheet) .score, :has(#panel .sheet) > .hud .score { visibility: hidden; }
+
+/* Arcade HUD */
+:root {
+    --bg:#17384c; --panel:#214b61; --raise:#2b6075; --raise-2:#38788a; --field:#17384c;
+    --line:#42758a; --text:#f4f6e6; --muted:#bad7d7; --accent:#ffc65b; --accent-2:#ffdb80; --accent-ink:#29384a;
+}
+.hud { inset: 14px 16px auto; }
+.hud .tool,.hud .round,.racers {
+    background:#183b52ed; border:1px solid #8ed8d66b; box-shadow:0 3px 0 #102c405e,0 5px 14px #16374e35;
+}
+.hud .tool:hover { background:#2c6178; }
+.score {
+    top:0; padding:0 14px 5px; border-radius:16px; background:#183b52e8;
+    border:1px solid #8ed8d66b; color:#fff5d5; text-shadow:0 3px 0 #112e42;
+    font-size:clamp(34px,8vh,65px);
+}
+.racers { padding:7px; border-radius:13px; }
+.racers li { padding:4px 6px; }
+.racers i { box-shadow:0 0 0 1px #ffffff55; }
+.shout span { color:#fff0b8; -webkit-text-stroke:1px #24465d; text-shadow:0 4px 0 #214459,0 8px 18px #19344870; }
+.sheet { background:#fff2cb; color:#273d50; border:2px solid #f9c569; box-shadow:0 5px 0 #a96f42,0 16px 36px #17384c55; }
+.sheet p,.sheet .pay li,.sheet thead th,.sheet-acts { color:#465667; }
+.sheet .btn:not(.primary) { background:#e8d7a9; color:#273d50; }
+.sheet .btn.primary { background:#ffc65b; }
+@media (max-width:480px) {
+    .hud { inset:8px 8px auto; }
+    .racers { min-width:0; max-width:40vw; font-size:11px; }
+    .racers li { gap:4px; padding:3px; }
+    .racers b { padding-left:2px; }
+    .hud .tools { gap:3px; }
+    .hud .tool { width:32px; height:32px; }
+    .score { font-size:30px; padding:1px 8px 4px; }
+}

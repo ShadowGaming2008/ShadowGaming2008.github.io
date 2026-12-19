@@ -23,7 +23,7 @@ import { renderVoiceSettings } from './voice-settings.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
 import { spread, working, ticked, fxWanted, setFx } from './fx.js';
 
-const shellIcons = { meSettings: 'gear', openSide: 'menu', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
+const shellIcons = { meSettings: 'gear', openSide: 'menu', compImage: 'image', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
 for (const [id, name] of Object.entries(shellIcons)) {
     const svg = document.getElementById(id)?.querySelector('svg');
     if (svg) svg.outerHTML = ic(name, id === 'openSide' ? 20 : 18);
@@ -771,7 +771,7 @@ function render() {
     } else if (c.type === 'shop' || c.type === 'quests') {
         renderHomeSide();
         Chat.close();
-        setHead(`<span class="t-ico">${ic(c.type === 'shop' ? 'chest' : 'trophy', 20)}</span><span class="t-name">${c.type === 'shop' ? 'Shop' : 'Quests'}</span>`);
+        setHead(`<span class="t-ico">${ic(c.type === 'shop' ? 'store' : 'trophy', 20)}</span><span class="t-name">${c.type === 'shop' ? 'Shop' : 'Quests'}</span>`);
         $('#mainActions').innerHTML = '';
         const cosmeticsSection = c.type;
         renderCosmetics($('#viewEmpty'), S.user.uid, S.me, () => {
@@ -870,7 +870,7 @@ function renderHomeSide() {
             <span class="nav-ico">${ic('gamepad', 20)}</span> Game library
         </button>
         <button class="nav-row${c.type === 'shop' ? ' is-active' : ''}" data-nav="shop">
-            <span class="nav-ico">${ic('chest', 20)}</span> Shop
+            <span class="nav-ico">${ic('store', 20)}</span> Shop
         </button>
         <button class="nav-row${c.type === 'quests' ? ' is-active' : ''}" data-nav="quests">
             <span class="nav-ico">${ic('trophy', 20)}</span> Quests
@@ -1206,7 +1206,13 @@ function sortedChannelIds() {
 function renderServerHead() {
     const sd = S.serverDocs[S.ctx?.id];
     if (!sd || S.ctx.type !== 'server') return;
-    $('#sideHead').innerHTML = `<button class="server-menu-btn" id="serverMenuBtn" aria-haspopup="menu"><h2>${esc(sd.name || 'Server')}</h2>${ic('chevron-down', 18)}</button>`;
+    const name = sd.name || 'Server';
+    const icon = glyphKey(sd.icon) ? glyph(sd.icon, 19) : esc(name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase());
+    const color = /^#[0-9a-f]{6}$/i.test(sd.color || '') ? sd.color : hashColor(name);
+    $('#sideHead').innerHTML = `<button class="server-menu-btn" id="serverMenuBtn" aria-haspopup="menu">
+        <span class="server-menu-icon" style="background:${color}" aria-hidden="true">${icon}</span>
+        <span class="server-menu-name"><small>Server</small><strong>${esc(name)}</strong></span>
+        ${ic('chevron-down', 18)}</button>`;
     $('#serverMenuBtn').addEventListener('click', (e) => serverMenu(sd.id, e.currentTarget));
 }
 
@@ -1987,7 +1993,7 @@ function openSettings(tab = 'profile') {
         label: 'Settings',
         head: `<button class="set-me" data-t="profile">${avatar(S.me, 40)}<span><b>${esc(S.me.username || 'Player')}</b><small>Edit profile</small></span></button>`,
         groups: [
-            ['Your account', [['profile', 'user', 'Profile', 'username name about me bio avatar banner colour picture'], ['account', 'shield', 'Account', 'email password host tokens user id'], ['cosmetics', 'chest', 'Cosmetics shop', 'shop shards decorations card backs dice']]],
+            ['Your account', [['profile', 'user', 'Profile', 'username name about me bio avatar banner colour picture'], ['account', 'shield', 'Account', 'email password host tokens user id'], ['cosmetics', 'store', 'Cosmetics shop', 'shop shards decorations card backs dice']]],
             ['App', [['appearance', 'palette', 'Appearance', 'theme dark light accent colour compact text size'], ['notifications', 'bell', 'Notifications', 'pop-ups sounds desktop pings mentions direct messages tab mute'], ['voice', 'mic', 'Voice', 'microphone speaker volume test noise echo'], ['games', 'gamepad', 'Games and activity', 'share playing invites host'], ['keys', 'keyboard', 'Keyboard shortcuts', 'keys shortcuts']]],
             ['', [['logout', 'signout', 'Sign out', 'log out leave', 'danger']]]
         ]

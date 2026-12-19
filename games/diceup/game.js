@@ -8,6 +8,7 @@ import {
 } from '../../assets/js/firebase.js';
 import * as E from './engine.js';
 import * as Dice3D from './dice3d.js';
+import { GAME_ART } from './art-config.js';
 import { ic, glyph, glyphKey, TOKEN_GLYPHS } from '../../assets/js/icons.js';
 import { diceupPayout, awardShards, PER_DAY_MAX } from '../../assets/js/shards.js';
 
@@ -17,6 +18,11 @@ const params = new URLSearchParams(location.search);
 const EMBED = params.get('embed') === '1';
 const IN_FRAME = window.parent !== window;
 const HUB = '../../index.html';
+
+if (GAME_ART.board) {
+    document.documentElement.classList.add('custom-board-art');
+    document.documentElement.style.setProperty('--board-art', 'url("' + new URL(GAME_ART.board, import.meta.url).href + '")');
+}
 
 let user = null, profile = null;
 let code = null, room = null, unsubRoom = null, unsubPresence = null, unsubChat = null;

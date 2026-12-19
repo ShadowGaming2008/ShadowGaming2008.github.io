@@ -561,6 +561,57 @@ html,body,.root{overflow:auto;height:auto}
 @keyframes slip-in{0%{opacity:0;transform:translateY(-8px)}10%,85%{opacity:1;transform:none}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.cash-fx,.tile.claimed,.tile.build-up .houses>*,.card-slip{animation:none}}
 
+/* Enamel board and inset play surface. The board grid and controls stay in place. */
+:root {
+    --bg:#17152d; --panel:#24213e; --panel2:#343051; --line:#ffffff18;
+    --text:#f8f3ff; --muted:#c6bfd9; --faint:#a69dbc; --coral:#ff715f;
+}
+body {
+    background-color:var(--bg);
+    background-image:radial-gradient(ellipse at 18% 4%,#38305a 0,transparent 42%),linear-gradient(155deg,#1b1832,#121226);
+}
+.board {
+    background:linear-gradient(145deg,#645278,#251e3c 44%,#151329);
+    box-shadow:inset 0 0 0 1px #bda4d050,0 3px 0 #110e22,0 18px 44px #08071380;
+}
+.tile,.tile.special,.tile.corner {
+    background:linear-gradient(155deg,#3a3356,#292440);
+    box-shadow:inset 0 1px 0 #ffffff25,inset 0 -2px 0 #100c2255;
+}
+.tile[style*="--g"] {
+    background:linear-gradient(150deg,color-mix(in srgb,var(--g) 33%,#38314f),color-mix(in srgb,var(--g) 15%,#27223e));
+}
+.tile.corner {background:linear-gradient(145deg,#454063,#27213d)}
+.tile.special {background:linear-gradient(145deg,#403658,#2d2645)}
+.tile .nm {color:#f6f0ff;text-shadow:0 1px 2px #18132c80}
+.tile .pr,.tile .pot {background:#140e2d60;border:1px solid #ffffff18;color:#e6dff5}
+.tile .tile-icon {color:#f5cc83;filter:drop-shadow(0 2px 1px #18122d80)}
+.tile-flag .flag {box-shadow:0 0 0 2px color-mix(in srgb,var(--g,#aaa) 65%,#fff),0 2px 4px #0008}
+.tile.owned {background:linear-gradient(145deg,color-mix(in srgb,var(--oc) 56%,#302743),color-mix(in srgb,var(--oc) 33%,#211a34))}
+.tile.hl {box-shadow:inset 0 0 0 3px var(--coral),inset 0 2px 0 #ffffff50}
+.game.v2 .center {
+    background:
+        repeating-radial-gradient(ellipse at 15% 75%,transparent 0 19px,#a5d8d311 20px 21px,transparent 22px 36px),
+        repeating-linear-gradient(32deg,transparent 0 35px,#a5d8d30a 36px 37px,transparent 38px 62px),
+        radial-gradient(ellipse at 40% 25%,#305b68,#18253b 70%,#17152d);
+    box-shadow:inset 0 0 0 1px #d9b78160,inset 0 0 0 4px #14182c70;
+}
+.custom-board-art .game.v2 .center {
+    background:
+        linear-gradient(#18253bc9,#18253bc9),
+        var(--board-art) center / cover no-repeat #18253b;
+}
+.feed-box {background:#121329c9;border-color:#c6b6e52b}
+.rail-head,.rail-sec {border:1px solid #ffffff12;box-shadow:inset 0 1px 0 #ffffff0c,0 4px 0 #0e0d1c40}
+.rail-head {background:linear-gradient(130deg,#37304f,var(--panel))}
+.rail-sec h3 {color:#eee7fa}
+.game.v2 .pl.turn {background:linear-gradient(100deg,color-mix(in srgb,var(--pc) 17%,transparent),#ffffff08)}
+.btn-gold,.btn-coral {box-shadow:inset 0 1px 0 #ffffff55,inset 0 -3px 0 #a62e3450}
+.home {background:radial-gradient(ellipse at 20% 0,#494073 0,transparent 49%),linear-gradient(145deg,#1c1834,#111327)}
+.home-card {background:linear-gradient(145deg,#30284c,#201a35);border-color:#b4a0df37;box-shadow:0 5px 0 #100c22,0 24px 60px #08071380}
+.home-box {background:linear-gradient(145deg,#3b315a,#2b2445);border-color:#c3b3eb2a}
+.wordmark {text-shadow:0 3px 0 #110d27,0 6px 18px #08071375}
+
 /* Player dialog (playerMenu): who they are, their numbers, then their property by country */
 .dlg.dlg-player{width:min(520px,calc(100vw - 28px));padding:0;overflow:hidden auto}
 .pm-head{display:flex;align-items:center;gap:14px;padding:20px 22px 16px;background:linear-gradient(180deg,color-mix(in srgb,var(--pc) 28%,transparent),transparent)}
