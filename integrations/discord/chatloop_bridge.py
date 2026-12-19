@@ -18,7 +18,7 @@ from google.cloud import firestore
 import firebase_store
 from chatloop_bridge_text import (
     after_cursor, chatloop_cards, CHAT_MENTION, discord_message_content,
-    discord_posts, discord_reply_data, mention_links,
+    discord_posts, discord_reply_data, https_url, webhook_profile,
 )
 from chatloop_bridge_media import (
     IMAGES_PER_HOUR, MAX_SOURCE_BYTES, decode_chatloop_image, discord_gif_link,
@@ -64,8 +64,11 @@ class ChatLoopBridge(commands.Cog):
         self.channel_id = required_setting("CHATLOOP_CHANNEL_ID")
         self.discord_id = int(required_setting("DISCORD_CHANNEL_ID"))
         self.bridge_uid = BRIDGE_SENDER_ID
-        self.mention_links = mention_links(os.environ.get("CHATLOOP_DISCORD_MENTIONS", ""))
         self.database_url = os.environ.get("CHATLOOP_DATABASE_URL", "").strip()
+        self.public_site = os.environ.get("CHATLOOP_PUBLIC_SITE_URL", "").strip()
+        self._webhook = None
+        self._member_names = {}
+        self._names_until = 0
         self._task = None
         self._watch = None
         self._generation = 0
@@ -74,7 +77,6 @@ class ChatLoopBridge(commands.Cog):
         self._out_cursor = None
         self._in_id = None
         self._marker_warning = False
-        self._inbox_warning = False
         self._media_times = deque()
         self._chatloop_app = None
 
@@ -199,6 +201,63 @@ class ChatLoopBridge(commands.Cog):
             raise RuntimeError("DISCORD_CHANNEL_ID must identify a server text channel.")
         return channel
 
+    async def _webhook_for(self, channel):
+        if self._webhook is not None:
+            return self._webhook
+        hooks = await channel.webhooks()
+        bot_id = self.bot.user.id
+        hook = next((item for item in hooks
+                     if item.name == "ChatLoop Bridge"
+                     and getattr(getattr(item, "user", None), "id", None) == bot_id), None)
+        if hook is None:
+            hook = await channel.create_webhook(name="ChatLoop Bridge", reason="ChatLoop message bridge")
+        if not hook.token:
+            raise RuntimeError("The ChatLoop webhook cannot send messages.")
+        self._webhook = hook
+        return hook
+
+    async def _names_for(self, data):
+        if not CHAT_MENTION.search(str(data.get("text") or "")):
+            return {}
+        if time.monotonic() >= self._names_until:
+            try:
+                ref = self._db.collection("servers").document(self.server_id)
+                snapshot = await asyncio.to_thread(ref.get)
+                members = (snapshot.to_dict() or {}).get("members") or {}
+                self._member_names = {uid: member["name"] for uid, member in members.items()
+                                      if isinstance(member, dict) and isinstance(member.get("name"), str)}
+                self._names_until = time.monotonic() + 300
+            except Exception:
+                log.warning("ChatLoop member names could not be loaded for display.")
+                self._names_until = time.monotonic() + 60
+        return self._member_names
+
+    async def _send_webhook_card(self, hook, profile, card, media=None):
+        embed = discord.Embed(description=card["description"] or None, color=profile["color"])
+        if profile["author"]:
+            embed.set_author(name=profile["author"])
+        if card["image_url"]:
+            embed.set_image(url=card["image_url"])
+        if media:
+            embed.set_image(url="attachment://" + media[0])
+
+        async def send(avatar_url):
+            options = {"username": profile["username"], "avatar_url": avatar_url, "embed": embed,
+                       "allowed_mentions": discord.AllowedMentions.none(), "wait": True}
+            if media:
+                with BytesIO(media[1]) as buffer:
+                    await hook.send(**options, file=discord.File(buffer, filename=media[0]))
+            else:
+                await hook.send(**options)
+
+        try:
+            await send(profile["avatar_url"])
+        except discord.HTTPException as error:
+            if error.status != 400 or not profile["avatar_url"]:
+                raise
+            # A photo host may reject Discord's image request. Use the webhook's default avatar.
+            await send(None)
+
     async def _send_chatloop(self):
         while True:
             snapshot = await self._queue.get()
@@ -208,34 +267,19 @@ class ChatLoopBridge(commands.Cog):
                 if not after_cursor(timestamp, snapshot.id, self._out_cursor):
                     continue
                 media = decode_chatloop_image(data.get("imageData"))
-                cards = ([] if data.get("senderId") == self.bridge_uid else
-                         chatloop_cards(data, self.mention_links, has_media=bool(media)))
+                names = {} if data.get("senderId") == self.bridge_uid else await self._names_for(data)
+                cards = ([] if data.get("senderId") == self.bridge_uid else chatloop_cards(data, names, has_media=bool(media)))
+                profile = webhook_profile(data, self.public_site)
                 sent = 0
                 delay = 1
                 while True:
                     try:
                         if sent < len(cards):
                             channel = await self._channel()
+                            hook = await self._webhook_for(channel)
                             while sent < len(cards):
                                 card = cards[sent]
-                                users = card["mentions"]
-                                mentions = (discord.AllowedMentions(
-                                    everyone=False, roles=False, replied_user=False,
-                                    users=[discord.Object(id=int(uid)) for uid in users]
-                                ) if users else discord.AllowedMentions.none())
-                                embed = discord.Embed(description=card["description"] or None, color=0x786BFF)
-                                embed.set_author(name=card["author"])
-                                embed.set_footer(text="ChatLoop")
-                                if card["image_url"]:
-                                    embed.set_image(url=card["image_url"])
-                                ping_text = " ".join("<@" + uid + ">" for uid in users) or None
-                                if sent == 0 and media:
-                                    embed.set_image(url="attachment://" + media[0])
-                                    with BytesIO(media[1]) as buffer:
-                                        await channel.send(ping_text, embed=embed, allowed_mentions=mentions,
-                                                           file=discord.File(buffer, filename=media[0]))
-                                else:
-                                    await channel.send(ping_text, embed=embed, allowed_mentions=mentions)
+                                await self._send_webhook_card(hook, profile, card, media if sent == 0 else None)
                                 sent += 1
                         await asyncio.to_thread(
                             self._state.set, {"outTs": timestamp, "outId": snapshot.id}, merge=True
@@ -244,7 +288,9 @@ class ChatLoopBridge(commands.Cog):
                         break
                     except asyncio.CancelledError:
                         raise
-                    except Exception:
+                    except Exception as error:
+                        if getattr(error, "status", None) in (401, 404):
+                            self._webhook = None
                         log.exception("ChatLoop to Discord delivery failed; retrying.")
                         await asyncio.sleep(delay)
                         delay = min(delay * 2, 60)
@@ -294,7 +340,7 @@ class ChatLoopBridge(commands.Cog):
             except Exception:
                 log.debug("Discord reply preview could not be loaded.")
                 return None
-        return discord_reply_data(original, self.mention_links, self.bridge_uid,
+        return discord_reply_data(original, self.bridge_uid,
                                   getattr(self.bot.user, "id", None))
 
     async def _media_for(self, message):
@@ -322,7 +368,7 @@ class ChatLoopBridge(commands.Cog):
         return images, skipped
 
     def _write_chatloop(self, message, reply=None, media=None, skipped=0):
-        content, mentioned = discord_message_content(message, self.mention_links)
+        content = discord_message_content(message)
         gif_link = discord_gif_link(message)
         if gif_link and gif_link not in content:
             content = (content + "\n" if content else "") + gif_link
@@ -345,7 +391,7 @@ class ChatLoopBridge(commands.Cog):
                 "senderId": self.bridge_uid,
                 "senderName": "Discord Bridge",
                 "senderAvatarEmoji": None,
-                "senderPhotoURL": None,
+                "senderPhotoURL": https_url(str(getattr(getattr(message.author, "display_avatar", None), "url", ""))),
                 "senderProfileColor": None,
                 "senderAvatarDecoration": None,
                 "senderNameStyle": None,
@@ -378,21 +424,6 @@ class ChatLoopBridge(commands.Cog):
                 if not self._marker_warning:
                     log.warning("ChatLoop unread markers could not be updated.")
                     self._marker_warning = True
-            if mentioned:
-                try:
-                    from firebase_admin import db as realtime_db
-                    preview = CHAT_MENTION.sub("@member", posts[0])[:140]
-                    for uid in mentioned:
-                        realtime_db.reference("inbox/" + uid + "/discord_" + str(message.id), **options).set({
-                            "k": "s_" + self.server_id + "_" + self.channel_id,
-                            "n": "Discord bridge", "from": self.bridge_uid,
-                            "fromName": message.author.display_name, "text": preview,
-                            "t": int(time.time() * 1000),
-                        })
-                except Exception:
-                    if not self._inbox_warning:
-                        log.warning("ChatLoop mention inbox entries could not be updated.")
-                        self._inbox_warning = True
 
 
 async def setup(bot):

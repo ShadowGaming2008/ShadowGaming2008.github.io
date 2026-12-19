@@ -283,7 +283,7 @@ function senderOf(d) {
 }
 
 function messageAvatar(d, size = 40) {
-    return discordBridgeMessage(d) ? discordAvatar(size) : avatar(senderOf(d), size);
+    return discordBridgeMessage(d) ? discordAvatar(size, d) : avatar(senderOf(d), size);
 }
 
 function replySender(d) {

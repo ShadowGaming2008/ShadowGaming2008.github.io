@@ -19,6 +19,13 @@ test('different Discord authors are never grouped together', () => {
     assert.match(discordAvatar(20), /discord-avatar-face/);
 });
 
+test('Discord messages show their profile picture when available', () => {
+    const data = { ...bridge('Discord · Shadow: hello'), senderPhotoURL: 'https://example.com/avatar.png' };
+    const html = discordAvatar(40, data);
+    assert.match(html, /<img src="https:\/\/example.com\/avatar.png"/);
+    assert.match(discordAvatar(40, { ...data, senderPhotoURL: 'data:text/html,hello' }), /discord-avatar-face/);
+});
+
 test('image viewer fits large images without enlarging small ones', () => {
     assert.equal(fitImageScale(100, 50, 500, 300), 1);
     assert.equal(fitImageScale(1000, 500, 532, 400), .5);

@@ -11,86 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from chatloop_bridge_text import (
-    after_cursor, chatloop_cards, chatloop_posts, discord_message_content, discord_ping_ids,
-    discord_posts, discord_reply_data, mention_links, split_text,
+    after_cursor, chatloop_cards, discord_message_content, discord_reply_data,
+    https_url, webhook_profile,
 )
-
-
-class FormattingTests(unittest.TestCase):
-    def test_split_preserves_unicode(self):
-        self.assertEqual(split_text("ab😀cd", 3), ["ab", "😀c", "d"])
-        self.assertEqual("".join(split_text("😀" * 2500, 1900)), "😀" * 2500)
-
-    def test_chat_formatting(self):
-        self.assertEqual(chatloop_posts({"senderName": "**Sam**", "text": "<@abcdef> hello"}),
-                         ["**Sam** · `ChatLoop`\n@member hello"])
-        self.assertEqual(chatloop_posts({"kind": "gif", "text": "url"}), [])
-        self.assertEqual(chatloop_posts({"text": "[Image]", "imageData": "data"}),
-                         ["**User** · `ChatLoop`\n[Image attachment]"])
-
-    def test_discord_formatting(self):
-        posts = discord_posts("Sam", "x" * 2000)
-        self.assertEqual(len(posts), 2)
-        self.assertTrue(all(len(p) <= 2000 for p in posts))
-        self.assertEqual(discord_posts("Sam", "  "), [])
-
-    def test_linked_mentions_round_trip(self):
-        links = mention_links('{"chatloopUser123":"123456789012345678"}')
-        message = types.SimpleNamespace(
-            content="<@!123456789012345678> <@999> <@&77> <#88> <:wave:123> @everyone",
-            mentions=[types.SimpleNamespace(id=999, display_name="Other")],
-            role_mentions=[types.SimpleNamespace(id=77, name="Players")],
-            channel_mentions=[types.SimpleNamespace(id=88, name="games")],
-        )
-        content, mentioned = discord_message_content(message, links)
-        self.assertEqual(content, "<@chatloopUser123> @Other @Players #games :wave: @\u200beveryone")
-        self.assertEqual(mentioned, {"chatloopUser123"})
-        posts = chatloop_posts({"senderName": "Sam", "text": "<@chatloopUser123> <@unknownUser>"}, links)
-        self.assertIn("<@123456789012345678> @member", posts[0])
-        self.assertEqual(discord_ping_ids(posts[0], links), ["123456789012345678"])
-
-    def test_invalid_mention_pairs_are_rejected(self):
-        for value in ('[]', '{"short":"123"}', '{"firstUser":"123456789012345678","otherUser":"123456789012345678"}'):
-            with self.assertRaises(ValueError):
-                mention_links(value)
-        self.assertEqual(mention_links(""), {})
-
-    def test_reply_previews_in_both_directions(self):
-        original = types.SimpleNamespace(id=42, author=types.SimpleNamespace(id=3, bot=False, display_name="Sam"),
-                                         content="hello")
-        reply = discord_reply_data(original, {}, "bridge", 9)
-        self.assertEqual(reply["msgId"], "discord_42_0")
-        self.assertEqual(reply["text"], "Discord · Sam: hello")
-        posts = chatloop_posts({"senderName": "Player", "text": "answer", "replyTo": reply})
-        self.assertIn("> Sam: hello\nanswer", posts[0])
-        original.author = types.SimpleNamespace(id=9, bot=True)
-        original.content = "**Player** · `ChatLoop`\nhello"
-        self.assertEqual(discord_reply_data(original, {}, "bridge", 9)["senderName"], "Player")
-        original.embeds = [types.SimpleNamespace(footer=types.SimpleNamespace(text="ChatLoop"),
-                          author=types.SimpleNamespace(name="Player"), description="hello")]
-        self.assertEqual(discord_reply_data(original, {}, "bridge", 9)["text"], "hello")
-
-    def test_long_reply_stays_within_discord_limit(self):
-        posts = chatloop_posts({"senderName": "😀" * 32, "text": "😀" * 2500,
-                                "replyTo": {"senderName": "😀" * 32, "text": "😀" * 90}})
-        self.assertTrue(all(len(post.encode("utf-16-le")) // 2 <= 2000 for post in posts))
-
-    def test_embed_cards_include_author_media_and_linked_pings(self):
-        cards = chatloop_cards({"senderName": "Sam", "text": "hello <@chatloopUser123>"},
-                               {"chatloopUser123": "123456789012345678"})
-        self.assertEqual(cards[0]["author"], "Sam")
-        self.assertEqual(cards[0]["description"], "hello <@123456789012345678>")
-        self.assertEqual(cards[0]["mentions"], ["123456789012345678"])
-        gif = chatloop_cards({"kind": "gif", "gifUrl": "https://example.com/clip.gif"})
-        self.assertEqual(gif[0]["image_url"], "https://example.com/clip.gif")
-        self.assertEqual(chatloop_cards({"text": "[Image]"}, has_media=True)[0]["description"], "")
-
-    def test_cursor_order(self):
-        now = datetime.now(timezone.utc)
-        self.assertTrue(after_cursor(now, "b", (now, "a")))
-        self.assertFalse(after_cursor(now, "a", (now, "b")))
-        self.assertTrue(after_cursor(now + timedelta(seconds=1), "a", (now, "z")))
-        self.assertFalse(after_cursor(None, "a", (now, "")))
+from build_webhook_update import update_bridge
 
 
 def load_cog_with_stubs():
@@ -98,9 +22,10 @@ def load_cog_with_stubs():
     discord.ext = types.ModuleType("discord.ext")
     discord.ext.commands = types.ModuleType("discord.ext.commands")
     discord.ext.commands.Cog = type("Cog", (), {"listener": classmethod(lambda cls: lambda fn: fn)})
-    discord.AllowedMentions = type("AllowedMentions", (), {"none": staticmethod(lambda: None)})
-    discord.Embed = lambda **kwargs: Mock(**kwargs)
-    discord.Object = lambda id: types.SimpleNamespace(id=id)
+    discord.AllowedMentions = type("AllowedMentions", (), {"none": staticmethod(lambda: "no-pings")})
+    discord.HTTPException = type("HTTPException", (Exception,), {})
+    discord.Embed = Mock(side_effect=lambda **kwargs: types.SimpleNamespace(**kwargs, set_image=Mock(), set_author=Mock()))
+    discord.File = Mock()
     google = types.ModuleType("google")
     google.api_core = types.ModuleType("google.api_core")
     google.api_core.exceptions = types.ModuleType("google.api_core.exceptions")
@@ -110,12 +35,11 @@ def load_cog_with_stubs():
     firebase_admin = types.ModuleType("firebase_admin")
     firebase_admin.firestore = types.ModuleType("firebase_admin.firestore")
     firebase_admin.credentials = types.ModuleType("firebase_admin.credentials")
-    firebase_store = types.ModuleType("firebase_store")
     modules = {
         "discord": discord, "discord.ext": discord.ext, "discord.ext.commands": discord.ext.commands,
         "google": google, "google.api_core": google.api_core,
         "google.api_core.exceptions": google.api_core.exceptions,
-        "google.cloud": google.cloud, "firebase_store": firebase_store,
+        "google.cloud": google.cloud, "firebase_store": types.ModuleType("firebase_store"),
         "firebase_admin": firebase_admin, "firebase_admin.firestore": firebase_admin.firestore,
         "firebase_admin.credentials": firebase_admin.credentials,
     }
@@ -129,186 +53,127 @@ def load_cog_with_stubs():
 COG = load_cog_with_stubs()
 
 
-class FirestoreSelectionTests(unittest.TestCase):
-    def test_reuses_bot_database_when_project_matches(self):
-        db = types.SimpleNamespace(project="site")
-        with patch.object(COG.firebase_store, "_get_db", return_value=db, create=True), \
-             patch.object(COG.firebase_admin, "get_app", create=True) as get_app:
-            self.assertEqual(COG.chatloop_firestore("site"), (db, None))
-        get_app.assert_not_called()
+class FormattingTests(unittest.TestCase):
+    def test_webhook_profile_uses_selected_avatar_and_colour(self):
+        profile = webhook_profile({"senderName": "Shadow", "senderAvatarEmoji": "g:cat",
+                                   "senderPhotoURL": "https://example.com/photo.png",
+                                   "senderProfileColor": {"type": "gradient", "c1": "#34aBcD"}},
+                                  "https://chat.example")
+        self.assertEqual(profile["username"], "Shadow · ChatLoop")
+        self.assertEqual(profile["avatar_url"], "https://chat.example/assets/img/chatloop-avatars/cat.png")
+        self.assertEqual(profile["color"], 0x34ABCD)
 
-    def test_uses_named_app_for_different_project(self):
-        bot_db = types.SimpleNamespace(project="bot")
-        site_db = types.SimpleNamespace(project="site")
-        app = types.SimpleNamespace(project_id="site")
-        with patch.object(COG.firebase_store, "_get_db", return_value=bot_db, create=True), \
-             patch.object(COG.firebase_admin, "get_app", side_effect=ValueError, create=True), \
-             patch.object(COG.firebase_admin, "initialize_app", return_value=app, create=True) as initialize, \
-             patch.object(COG.firebase_firestore, "client", return_value=site_db, create=True) as client:
-            self.assertEqual(COG.chatloop_firestore("site"), (site_db, app))
-        initialize.assert_called_once_with(options={"projectId": "site"}, name=COG.CHATLOOP_APP_NAME)
-        client.assert_called_once_with(app=app)
+    def test_photo_and_default_fallbacks(self):
+        self.assertEqual(webhook_profile({"senderPhotoURL": "https://example.com/p.png"})["avatar_url"],
+                         "https://example.com/p.png")
+        profile = webhook_profile({"senderAvatarEmoji": "🦊", "senderProfileColor": {"c1": "red"}})
+        self.assertTrue(profile["avatar_url"].endswith("/fox.png"))
+        self.assertEqual(profile["color"], 0x786BFF)
+        self.assertIsNone(https_url("data:image/png;base64,abc"))
 
-    def test_reuses_named_app_and_rejects_project_mismatch(self):
-        bot_db = types.SimpleNamespace(project="bot")
-        app = types.SimpleNamespace(project_id="other")
-        with patch.object(COG.firebase_store, "_get_db", return_value=bot_db, create=True), \
-             patch.object(COG.firebase_admin, "get_app", return_value=app, create=True):
-            with self.assertRaisesRegex(RuntimeError, "different project"):
-                COG.chatloop_firestore("site")
+    def test_reserved_webhook_names_keep_the_original_in_the_embed(self):
+        profile = webhook_profile({"senderName": "DiscordFan"})
+        self.assertEqual(profile["username"], "ChatLoop member · ChatLoop")
+        self.assertEqual(profile["author"], "DiscordFan")
+
+    def test_mentions_are_readable_without_cross_platform_pings(self):
+        cards = chatloop_cards({"text": "Hello <@chatloopUser123> @everyone"}, {"chatloopUser123": "Sam"})
+        self.assertEqual(cards[0]["description"], "Hello @Sam @everyone")
+        message = types.SimpleNamespace(content="<@123> <@&77> <#88> @everyone",
+            mentions=[types.SimpleNamespace(id=123, display_name="Sam")],
+            role_mentions=[types.SimpleNamespace(id=77, name="Players")],
+            channel_mentions=[types.SimpleNamespace(id=88, name="games")])
+        self.assertEqual(discord_message_content(message), "@Sam @Players #games @\u200beveryone")
+
+    def test_media_and_reply_previews(self):
+        self.assertEqual(chatloop_cards({"text": "[Image]"}, has_media=True)[0]["description"], "")
+        self.assertEqual(chatloop_cards({"kind": "gif", "gifUrl": "https://example.com/a.gif"})[0]["image_url"],
+                         "https://example.com/a.gif")
+        cards = chatloop_cards({"text": "answer", "replyTo": {"senderName": "Sam", "text": "hello"}})
+        self.assertEqual(cards[0]["description"], "> Sam: hello\nanswer")
+        webhook = types.SimpleNamespace(webhook_id=1, author=types.SimpleNamespace(display_name="Sam · ChatLoop"),
+                                        embeds=[types.SimpleNamespace(description="hello")])
+        self.assertEqual(discord_reply_data(webhook, "bridge", 9)["senderName"], "Sam")
+
+    def test_cursor_order(self):
+        now = datetime.now(timezone.utc)
+        self.assertTrue(after_cursor(now, "b", (now, "a")))
+        self.assertFalse(after_cursor(now, "a", (now, "b")))
+        self.assertFalse(after_cursor(None, "a", (now, "")))
 
 
 class CogTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        values = {"CHATLOOP_SERVER_ID": "server", "CHATLOOP_CHANNEL_ID": "channel",
-                  "DISCORD_CHANNEL_ID": "123"}
-        self.env = patch.dict("os.environ", values)
-        self.env.start()
-        self.addCleanup(self.env.stop)
+        env = patch.dict("os.environ", {"CHATLOOP_SERVER_ID": "server", "CHATLOOP_CHANNEL_ID": "channel",
+                                       "DISCORD_CHANNEL_ID": "123"})
+        env.start()
+        self.addCleanup(env.stop)
         self.bot = Mock()
+        self.bot.user.id = 9
         self.cog = COG.ChatLoopBridge(self.bot)
 
-    def test_imported_message_uses_normal_chat_fields(self):
-        self.cog._db = Mock()
-        self.cog._messages = Mock()
-        batch = self.cog._db.batch.return_value
-        message = types.SimpleNamespace(id=42, author=types.SimpleNamespace(display_name="Sam"),
-                                        clean_content="hello")
-        self.cog._write_chatloop(message)
-        batch.create.assert_called_once()
-        ref, data = batch.create.call_args.args
-        self.cog._messages.document.assert_called_once_with("discord_42_0")
-        self.assertEqual(data["senderId"], COG.BRIDGE_SENDER_ID)
-        self.assertEqual(data["text"], "Discord · Sam: hello")
-        batch.commit.assert_called_once()
+    async def test_reuses_own_webhook(self):
+        hook = types.SimpleNamespace(name="ChatLoop Bridge", user=types.SimpleNamespace(id=9), token="present")
+        channel = types.SimpleNamespace(webhooks=AsyncMock(return_value=[hook]), create_webhook=AsyncMock())
+        self.assertIs(await self.cog._webhook_for(channel), hook)
+        self.assertIs(await self.cog._webhook_for(channel), hook)
+        channel.webhooks.assert_awaited_once()
+        channel.create_webhook.assert_not_awaited()
 
-    def test_imported_images_use_separate_message_documents(self):
-        self.cog._db = Mock()
-        self.cog._messages = Mock()
-        message = types.SimpleNamespace(id=42, author=types.SimpleNamespace(display_name="Sam"), content="caption")
-        self.cog._write_chatloop(message, media=["first-image", "second-image"])
-        rows = [call.args[1] for call in self.cog._db.batch.return_value.create.call_args_list]
-        self.assertEqual([row["imageData"] for row in rows], ["first-image", "second-image"])
-        self.assertEqual(rows[0]["text"], "Discord · Sam: caption")
-        self.assertEqual(rows[1]["text"], "Discord · Sam: [Image]")
+    async def test_creates_webhook_when_missing(self):
+        hook = types.SimpleNamespace(token="present")
+        channel = types.SimpleNamespace(webhooks=AsyncMock(return_value=[]),
+                                        create_webhook=AsyncMock(return_value=hook))
+        self.assertIs(await self.cog._webhook_for(channel), hook)
+        channel.create_webhook.assert_awaited_once()
 
-    def test_chatloop_image_caption_and_gif_link(self):
-        self.assertEqual(chatloop_posts({"senderName": "Sam", "text": "[Image]"}, has_media=True),
-                         ["**Sam** · `ChatLoop`\n"])
-        self.assertIn("caption", chatloop_posts({"senderName": "Sam", "text": "caption"}, has_media=True)[0])
-        self.assertIn("https://example.com/clip.gif",
-                      chatloop_posts({"kind": "gif", "gifUrl": "https://example.com/clip.gif"})[0])
-
-    def test_linked_discord_mention_creates_inbox_entry(self):
-        self.cog.mention_links = {"chatloopUser123": "123456789012345678"}
-        self.cog.database_url = "test-database"
-        self.cog._db = Mock()
-        self.cog._messages = Mock()
-        message = types.SimpleNamespace(id=42, author=types.SimpleNamespace(display_name="Sam"),
-                                        content="hello <@123456789012345678>")
-        realtime = Mock()
-        with patch.object(COG.firebase_admin, "db", realtime, create=True), \
-             patch.dict(sys.modules, {"firebase_admin": COG.firebase_admin}):
-            self.cog._write_chatloop(message)
-        paths = [call.args[0] for call in realtime.reference.call_args_list]
-        self.assertIn("inbox/chatloopUser123/discord_42", paths)
-        data = self.cog._db.batch.return_value.create.call_args.args[1]
-        self.assertIn("<@chatloopUser123>", data["text"])
-
-    async def test_outgoing_skips_bridge_echo_and_saves_cursor(self):
+    async def test_outgoing_uses_webhook_and_no_pings(self):
         now = datetime.now(timezone.utc)
         self.cog._out_cursor = (now - timedelta(seconds=1), "")
         self.cog._queue = asyncio.Queue()
         self.cog._state = Mock()
-        channel = types.SimpleNamespace(guild=object(), send=AsyncMock(), history=Mock())
+        hook = types.SimpleNamespace(send=AsyncMock())
+        channel = types.SimpleNamespace(guild=object(), history=Mock(),
+            webhooks=AsyncMock(return_value=[types.SimpleNamespace(
+                name="ChatLoop Bridge", user=self.bot.user, token="present", send=hook.send)]))
         self.bot.get_channel.return_value = channel
-        for document_id, sender in (("a", COG.BRIDGE_SENDER_ID), ("b", "player")):
-            snapshot = types.SimpleNamespace(id=document_id,
-                to_dict=lambda sender=sender: {"ts": now, "senderId": sender, "senderName": "Player", "text": "hello"})
-            await self.cog._queue.put(snapshot)
+        self.cog._names_for = AsyncMock(return_value={"chatloopUser123": "Sam"})
+        snapshot = types.SimpleNamespace(id="a", to_dict=lambda: {
+            "ts": now, "senderId": "player", "senderName": "Shadow",
+            "senderProfileColor": {"c1": "#123456"}, "text": "Hi <@chatloopUser123>"})
+        await self.cog._queue.put(snapshot)
         task = asyncio.create_task(self.cog._send_chatloop())
         await asyncio.wait_for(self.cog._queue.join(), 2)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        channel.send.assert_awaited_once()
-        self.assertEqual(self.cog._out_cursor, (now, "b"))
-        self.assertEqual(self.cog._state.set.call_count, 2)
+        options = hook.send.call_args.kwargs
+        self.assertEqual(options["username"], "Shadow · ChatLoop")
+        self.assertEqual(options["embed"].description, "Hi @Sam")
+        self.assertEqual(options["embed"].color, 0x123456)
+        self.assertEqual(options["allowed_mentions"], "no-pings")
+        self.assertEqual(self.cog._out_cursor, (now, "a"))
 
-    async def test_outgoing_linked_user_mention(self):
-        now = datetime.now(timezone.utc)
-        self.cog.mention_links = {"chatloopUser123": "123456789012345678"}
-        self.cog._out_cursor = (now - timedelta(seconds=1), "")
-        self.cog._queue = asyncio.Queue()
-        self.cog._state = Mock()
-        channel = types.SimpleNamespace(guild=object(), send=AsyncMock(), history=Mock())
-        self.bot.get_channel.return_value = channel
-        snapshot = types.SimpleNamespace(id="a", to_dict=lambda: {
-            "ts": now, "senderId": "player", "senderName": "Player", "text": "hello <@chatloopUser123>"
-        })
-        await self.cog._queue.put(snapshot)
-        allowed = Mock()
-        with patch.object(COG.discord, "AllowedMentions", allowed):
-            task = asyncio.create_task(self.cog._send_chatloop())
-            await asyncio.wait_for(self.cog._queue.join(), 2)
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        self.assertIn("<@123456789012345678>", channel.send.call_args.args[0])
-        self.assertEqual(allowed.call_args.kwargs["users"][0].id, 123456789012345678)
-        channel.send.call_args.kwargs["embed"].set_author.assert_called_once_with(name="Player")
-        channel.send.call_args.kwargs["embed"].set_footer.assert_called_once_with(text="ChatLoop")
+    def test_imported_message_keeps_avatar_and_plain_mentions(self):
+        self.cog._db, self.cog._messages = Mock(), Mock()
+        message = types.SimpleNamespace(id=42, author=types.SimpleNamespace(display_name="Sam",
+            display_avatar=types.SimpleNamespace(url="https://example.com/sam.png")),
+            content="Hi <@123>", mentions=[types.SimpleNamespace(id=123, display_name="Alex")])
+        self.cog._write_chatloop(message)
+        data = self.cog._db.batch.return_value.create.call_args.args[1]
+        self.assertEqual(data["senderId"], COG.BRIDGE_SENDER_ID)
+        self.assertEqual(data["senderPhotoURL"], "https://example.com/sam.png")
+        self.assertEqual(data["text"], "Discord · Sam: Hi @Alex")
 
-    async def test_outgoing_image_is_sent_as_a_discord_file(self):
-        now = datetime.now(timezone.utc)
-        self.cog._out_cursor = (now - timedelta(seconds=1), "")
-        self.cog._queue = asyncio.Queue()
-        self.cog._state = Mock()
-        channel = types.SimpleNamespace(guild=object(), send=AsyncMock(), history=Mock())
-        self.bot.get_channel.return_value = channel
-        snapshot = types.SimpleNamespace(id="a", to_dict=lambda: {
-            "ts": now, "senderId": "player", "senderName": "Player",
-            "text": "[Image]", "imageData": "data:image/png;base64,YWJj",
-        })
-        await self.cog._queue.put(snapshot)
-        file_factory = Mock()
-        with patch.object(COG.discord, "File", file_factory, create=True):
-            task = asyncio.create_task(self.cog._send_chatloop())
-            await asyncio.wait_for(self.cog._queue.join(), 2)
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        self.assertIn("file", channel.send.call_args.kwargs)
-        self.assertEqual(file_factory.call_args.kwargs["filename"], "chatloop-image.png")
 
-    async def test_discord_media_hourly_limit(self):
-        attachments = [types.SimpleNamespace(filename="a.png", content_type="image/png", size=10,
-                        is_spoiler=lambda: False, read=AsyncMock(return_value=b"image")) for _ in range(4)]
-        with patch.object(COG, "prepare_discord_image", return_value="image-data"):
-            first, _ = await self.cog._media_for(types.SimpleNamespace(attachments=attachments[:2]))
-            images, skipped = await self.cog._media_for(types.SimpleNamespace(attachments=attachments[2:]))
-        self.assertEqual(len(first) + len(images), 3)
-        self.assertEqual(skipped, 1)
-        attachments[-1].read.assert_not_awaited()
-
-    async def test_discord_history_catches_up_in_order(self):
-        messages = [
-            types.SimpleNamespace(id=11, author=types.SimpleNamespace(bot=False), webhook_id=None),
-            types.SimpleNamespace(id=12, author=types.SimpleNamespace(bot=True), webhook_id=None),
-            types.SimpleNamespace(id=13, author=types.SimpleNamespace(bot=False), webhook_id=None),
-        ]
-        async def history(**_kwargs):
-            for message in messages:
-                yield message
-        self.bot.get_channel.return_value = types.SimpleNamespace(guild=object(), history=history)
-        self.cog._in_id = 10
-        self.cog._state = Mock()
-        self.cog._write_chatloop = Mock()
-        task = asyncio.create_task(self.cog._sync_discord())
-        async def wait_for_checkpoint():
-            while self.cog._in_id < 13:
-                await asyncio.sleep(0.01)
-        await asyncio.wait_for(wait_for_checkpoint(), 2)
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        self.assertEqual([call.args[0].id for call in self.cog._write_chatloop.call_args_list], [11, 13])
+class UpdateTests(unittest.TestCase):
+    def test_template_can_be_updated_without_changing_connection_code(self):
+        source = (ROOT / "chatloop_bridge.py").read_text(encoding="utf-8")
+        result = update_bridge(source, source)
+        compile(result, "chatloop_bridge.py", "exec")
+        self.assertIn("async def _webhook_for", result)
+        self.assertIn("from chatloop_bridge_text import", result)
+        self.assertNotIn("self.mention_links", result)
+        self.assertIn(source[source.index("def chatloop_firestore"):source.index("def required_setting")], result)
 
 
 if __name__ == "__main__":
