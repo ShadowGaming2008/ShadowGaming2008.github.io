@@ -6,12 +6,13 @@ import sys
 import types
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from chatloop_bridge_text import (
-    after_cursor, chatloop_cards, discord_message_content, discord_reply_data,
+    after_cursor, chatloop_messages, discord_message_content, discord_reply_data,
     https_url, webhook_profile,
 )
 from build_webhook_update import update_bridge
@@ -57,28 +58,35 @@ class FormattingTests(unittest.TestCase):
     def test_webhook_profile_uses_selected_avatar_and_colour(self):
         profile = webhook_profile({"senderName": "Shadow", "senderAvatarEmoji": "g:cat",
                                    "senderPhotoURL": "https://example.com/photo.png",
-                                   "senderProfileColor": {"type": "gradient", "c1": "#34aBcD"}},
-                                  "https://chat.example")
+                                   "senderProfileColor": {"type": "gradient", "c1": "#34aBcD",
+                                                          "c2": "#112233", "angle": 45}},
+                                  "https://avatar.example")
         self.assertEqual(profile["username"], "Shadow · ChatLoop")
-        self.assertEqual(profile["avatar_url"], "https://chat.example/assets/img/chatloop-avatars/cat.png")
-        self.assertEqual(profile["color"], 0x34ABCD)
+        url = urlsplit(profile["avatar_url"])
+        self.assertEqual(url.path, "/v1/avatar.png")
+        self.assertEqual(parse_qs(url.query), {"glyph": ["cat"], "c1": ["34abcd"],
+                                              "c2": ["112233"], "angle": ["45"]})
 
     def test_photo_and_default_fallbacks(self):
-        self.assertEqual(webhook_profile({"senderPhotoURL": "https://example.com/p.png"})["avatar_url"],
-                         "https://example.com/p.png")
-        profile = webhook_profile({"senderAvatarEmoji": "🦊", "senderProfileColor": {"c1": "red"}})
-        self.assertTrue(profile["avatar_url"].endswith("/fox.png"))
-        self.assertEqual(profile["color"], 0x786BFF)
+        profile = webhook_profile({"senderName": "Sam", "senderPhotoURL": "https://example.com/p.png",
+                                   "senderProfileColor": {"c1": "#ff0033"}}, "https://avatar.example")
+        self.assertEqual(profile["avatar_url"], "https://example.com/p.png")
+        self.assertEqual(parse_qs(urlsplit(profile["fallback_avatar_url"]).query),
+                         {"c1": ["ff0033"], "letter": ["S"]})
+        profile = webhook_profile({"senderName": "Sam", "senderAvatarEmoji": "🦊"}, "https://avatar.example")
+        self.assertEqual(parse_qs(urlsplit(profile["avatar_url"]).query)["glyph"], ["fox"])
+        self.assertIsNone(webhook_profile({"senderName": "Sam"})["avatar_url"])
         self.assertIsNone(https_url("data:image/png;base64,abc"))
 
-    def test_reserved_webhook_names_keep_the_original_in_the_embed(self):
+    def test_reserved_webhook_names_keep_the_original_in_the_message(self):
         profile = webhook_profile({"senderName": "DiscordFan"})
         self.assertEqual(profile["username"], "ChatLoop member · ChatLoop")
         self.assertEqual(profile["author"], "DiscordFan")
+        self.assertEqual(chatloop_messages({"text": "hello"}, author=profile["author"]), ["**DiscordFan**\nhello"])
 
     def test_mentions_are_readable_without_cross_platform_pings(self):
-        cards = chatloop_cards({"text": "Hello <@chatloopUser123> @everyone"}, {"chatloopUser123": "Sam"})
-        self.assertEqual(cards[0]["description"], "Hello @Sam @everyone")
+        messages = chatloop_messages({"text": "Hello <@chatloopUser123> @everyone"}, {"chatloopUser123": "Sam"})
+        self.assertEqual(messages, ["Hello @Sam @everyone"])
         message = types.SimpleNamespace(content="<@123> <@&77> <#88> @everyone",
             mentions=[types.SimpleNamespace(id=123, display_name="Sam")],
             role_mentions=[types.SimpleNamespace(id=77, name="Players")],
@@ -86,14 +94,19 @@ class FormattingTests(unittest.TestCase):
         self.assertEqual(discord_message_content(message), "@Sam @Players #games @\u200beveryone")
 
     def test_media_and_reply_previews(self):
-        self.assertEqual(chatloop_cards({"text": "[Image]"}, has_media=True)[0]["description"], "")
-        self.assertEqual(chatloop_cards({"kind": "gif", "gifUrl": "https://example.com/a.gif"})[0]["image_url"],
-                         "https://example.com/a.gif")
-        cards = chatloop_cards({"text": "answer", "replyTo": {"senderName": "Sam", "text": "hello"}})
-        self.assertEqual(cards[0]["description"], "> Sam: hello\nanswer")
+        self.assertEqual(chatloop_messages({"text": "[Image]"}, has_media=True), [""])
+        self.assertEqual(chatloop_messages({"kind": "gif", "gifUrl": "https://example.com/a.gif"}),
+                         ["https://example.com/a.gif"])
+        messages = chatloop_messages({"text": "answer", "replyTo": {"senderName": "Sam", "text": "hello"}})
+        self.assertEqual(messages, ["> Sam: hello\nanswer"])
         webhook = types.SimpleNamespace(webhook_id=1, author=types.SimpleNamespace(display_name="Sam · ChatLoop"),
-                                        embeds=[types.SimpleNamespace(description="hello")])
+                                        content="hello", embeds=[])
         self.assertEqual(discord_reply_data(webhook, "bridge", 9)["senderName"], "Sam")
+
+    def test_long_messages_fit_discord_limit_with_reply(self):
+        messages = chatloop_messages({"text": "😀" * 2000, "replyTo": {"senderName": "Sam", "text": "hello"}},
+                                     author="DiscordFan")
+        self.assertTrue(all(len(m.encode("utf-16-le")) // 2 <= 2000 for m in messages))
 
     def test_cursor_order(self):
         now = datetime.now(timezone.utc)
@@ -127,11 +140,22 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(await self.cog._webhook_for(channel), hook)
         channel.create_webhook.assert_awaited_once()
 
+    async def test_photo_failure_tries_matching_initial(self):
+        error = COG.discord.HTTPException()
+        error.status = 400
+        hook = types.SimpleNamespace(send=AsyncMock(side_effect=[error, None]))
+        profile = {"username": "Sam · ChatLoop", "avatar_url": "https://photo.example/p.png",
+                   "fallback_avatar_url": "https://avatar.example/v1/avatar.png?letter=S"}
+        await self.cog._send_webhook_message(hook, profile, "hello")
+        self.assertEqual([call.kwargs["avatar_url"] for call in hook.send.call_args_list],
+                         [profile["avatar_url"], profile["fallback_avatar_url"]])
+
     async def test_outgoing_uses_webhook_and_no_pings(self):
         now = datetime.now(timezone.utc)
         self.cog._out_cursor = (now - timedelta(seconds=1), "")
         self.cog._queue = asyncio.Queue()
         self.cog._state = Mock()
+        self.cog.avatar_base = "https://avatar.example"
         hook = types.SimpleNamespace(send=AsyncMock())
         channel = types.SimpleNamespace(guild=object(), history=Mock(),
             webhooks=AsyncMock(return_value=[types.SimpleNamespace(
@@ -148,8 +172,10 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(task, return_exceptions=True)
         options = hook.send.call_args.kwargs
         self.assertEqual(options["username"], "Shadow · ChatLoop")
-        self.assertEqual(options["embed"].description, "Hi @Sam")
-        self.assertEqual(options["embed"].color, 0x123456)
+        self.assertEqual(hook.send.call_args.args[0], "Hi @Sam")
+        self.assertNotIn("embed", options)
+        self.assertTrue(options["suppress_embeds"])
+        self.assertIn("c1=123456", options["avatar_url"])
         self.assertEqual(options["allowed_mentions"], "no-pings")
         self.assertEqual(self.cog._out_cursor, (now, "a"))
 

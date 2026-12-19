@@ -2,8 +2,9 @@
 
 The bridge links one ChatLoop text channel with one Discord text channel.
 ChatLoop messages are sent through a channel webhook with the sender's name,
-avatar and a `· ChatLoop` label. The message is an embed with an accent colour
-from the sender's profile. Discord's own app label remains visible.
+avatar and a `· ChatLoop` label. The text is a normal Discord message. Uploaded
+images are file attachments. GIF links can show Discord's automatic preview.
+Discord's own app label remains visible.
 
 Discord messages retain the existing ChatLoop message structure. New imports
 include the Discord avatar for display beside the name. Older messages keep
@@ -16,10 +17,12 @@ ordinary mentions within ChatLoop continue to work.
 
 ## Updating the bot
 
-1. Download a fresh ZIP of the bot's current GitHub repository.
-2. Extract the ChatLoop webhook updater and open its folder.
-3. Drag the bot ZIP onto **Build update.cmd**. The updater needs Python 3.
-4. Open the resulting `chatloop-webhook-update.zip` and extract its three
+1. Deploy the separate `avatar-worker` and copy its public HTTPS address.
+2. Download a fresh ZIP of the bot's current GitHub repository.
+3. Extract the ChatLoop message updater and double-click **Build update.cmd**.
+   Paste the bot ZIP path and the avatar Worker address when prompted.
+   The updater needs Python 3.9 or newer.
+4. Open the resulting `chatloop-message-update.zip` and extract its three
    Python files.
 5. Upload those three files to the root of the bot's GitHub repository,
    replacing their matching files. Commit to the branch your bot deploys from.
@@ -35,19 +38,23 @@ Discord channel. Its Discord access must allow managing that channel's
 webhooks. If the bot cannot create or use the webhook, forwarding to Discord
 will retry and the service log will show the error.
 
-## Publishing the website
+## Avatars
 
-Publish the changed website files and the `assets/img/chatloop-avatars`
-folder through your usual GitHub Pages deployment. The folder contains the
-public images for ChatLoop's built-in avatar pictures. The bot uses
-`https://shadowgaming2008.github.io` as the public site address by default.
-If ChatLoop uses another address, set `CHATLOOP_PUBLIC_SITE_URL` to its
-public HTTPS base address in the bot's existing environment settings.
+The `avatar-worker` renders ChatLoop's selected glyph or initial with the
+sender's solid colour or gradient. A Google photo is passed directly to
+Discord when the sender has no selected glyph. If Discord cannot load the
+photo, the bridge tries the matching initial. A failed Worker request can
+leave the webhook's default avatar visible.
 
-Photo URLs must be reachable by Discord. If Discord rejects a photo URL,
-the bridge retries with the webhook's default avatar. Built-in avatar
-pictures use a fixed purple background. The embed uses the profile's first
-colour for solid and gradient profiles.
+The updater stores the public Worker address in the generated bridge.
+`CHATLOOP_AVATAR_BASE_URL` can override it. Avatar decorations and animation
+are not rendered. See `avatar-worker/README.md` for deployment steps.
+
+## Gift notifications
+
+The website gift dialog includes an optional personal note. After a successful
+gift, ChatLoop sends the recipient a DM naming the item. If the DM fails,
+the dialog offers a retry without purchasing the item again.
 
 ## Existing settings and limits
 
@@ -67,5 +74,5 @@ python -B -m unittest discover -s integrations/discord/tests
 node --test tests/*.test.mjs
 ```
 
-The tests use simulated Discord calls. Live delivery and avatar fetching
-should be checked after publishing.
+The tests use simulated Discord calls. Live delivery, gift purchases and
+avatar fetching should be checked after publishing.

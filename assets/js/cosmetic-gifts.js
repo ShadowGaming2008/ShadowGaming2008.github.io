@@ -22,3 +22,9 @@ export async function purchaseCosmeticGift(api, senderUid, recipientUid, item, o
         tx.set(owned, { ownedAt: serverTimestamp(), type: item.type });
     });
 }
+
+export function giftDirectMessage(item, note = '') {
+    const personal = String(note).trim().slice(0, 240);
+    return `🎁 **Gift received**\nI gifted you **${item.name}**! You can equip it in the Cosmetics Shop.`
+        + (personal ? `\n\n${personal}` : '');
+}

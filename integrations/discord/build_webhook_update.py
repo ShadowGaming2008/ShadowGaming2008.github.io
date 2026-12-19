@@ -3,17 +3,20 @@
 import argparse
 import ast
 from pathlib import Path
+from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates" if (HERE / "templates").is_dir() else HERE
 METHODS = ("_send_chatloop", "_sync_discord", "_reply_for", "_media_for", "_write_chatloop",
-           "_webhook_for", "_names_for", "_send_webhook_card")
+           "_webhook_for", "_names_for", "_send_webhook_message")
 OLD_TEXT_NAMES = {"mention_links", "discord_ping_ids", "discord_message_content", "discord_reply_data",
-                  "reply_summary", "split_text", "display_name", "chatloop_posts", "chatloop_cards",
-                  "discord_posts", "after_cursor", "CHAT_MENTION", "DISCORD_MENTION"}
+                  "reply_summary", "split_text", "display_name", "chatloop_posts", "chatloop_cards", "chatloop_messages",
+                  "discord_posts", "after_cursor", "webhook_profile", "avatar_color", "avatar_render_url",
+                  "https_url", "CHAT_MENTION", "DISCORD_MENTION", "DEFAULT_COLOR", "DEFAULT_SITE",
+                  "AVATAR_GLYPHS", "LEGACY_AVATARS", "FALLBACK_COLORS"}
 TEXT_IMPORT = """from chatloop_bridge_text import (
-    after_cursor, chatloop_cards, CHAT_MENTION, discord_message_content,
+    after_cursor, chatloop_messages, CHAT_MENTION, discord_message_content,
     discord_posts, discord_reply_data, https_url, webhook_profile,
 )
 from chatloop_bridge_media import (
@@ -49,7 +52,16 @@ def assigned_name(node):
     return None
 
 
-def update_bridge(source, template):
+def avatar_base_url(value):
+    parsed = urlsplit(value.strip())
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
+        raise ValueError("Enter the public HTTPS address of the avatar Worker.")
+    if parsed.path not in ("", "/"):
+        raise ValueError("Use the Worker base address without an extra path.")
+    return value.strip().rstrip("/")
+
+
+def update_bridge(source, template, avatar_base=""):
     """Replace message-handling methods while retaining the bot's other code."""
     source, template = source.replace("\r\n", "\n"), template.replace("\r\n", "\n")
     tree, template_tree = ast.parse(source), ast.parse(template)
@@ -61,7 +73,7 @@ def update_bridge(source, template):
     edits = []
     init = old["__init__"]
     init_lines = lines[init.lineno - 1:init.end_lineno]
-    reset = {"mention_links", "_inbox_warning", "public_site", "_webhook", "_member_names", "_names_until"}
+    reset = {"mention_links", "_inbox_warning", "public_site", "avatar_base", "_webhook", "_member_names", "_names_until"}
     for node in reversed(init.body):
         if assigned_name(node) in reset:
             start, end = node.lineno - init.lineno, node.end_lineno - init.lineno + 1
@@ -71,7 +83,7 @@ def update_bridge(source, template):
         init_text += "\n"
     if not any(assigned_name(node) == "_media_times" for node in init.body):
         init_text += "        self._media_times = deque()\n"
-    init_text += ("        self.public_site = os.environ.get(\"CHATLOOP_PUBLIC_SITE_URL\", \"\").strip()\n"
+    init_text += (f"        self.avatar_base = os.environ.get(\"CHATLOOP_AVATAR_BASE_URL\", {avatar_base!r}).strip()\n"
                   "        self._webhook = None\n        self._member_names = {}\n        self._names_until = 0\n")
     edits.append((init.lineno - 1, init.end_lineno, init_text))
     additions = []
@@ -83,9 +95,10 @@ def update_bridge(source, template):
             additions.append(replacement)
     if additions:
         edits.append((cls.end_lineno, cls.end_lineno, "\n" + "\n".join(additions)))
-    if "_publish_linked_mentions" in old:
-        node = old["_publish_linked_mentions"]
-        edits.append((node.lineno - 1, node.end_lineno, ""))
+    for obsolete in ("_publish_linked_mentions", "_send_webhook_card"):
+        if obsolete in old:
+            node = old[obsolete]
+            edits.append((node.lineno - 1, node.end_lineno, ""))
     for node in tree.body:
         if isinstance(node, ast.ImportFrom) and node.module in ("chatloop_bridge_text", "chatloop_bridge_media"):
             edits.append((node.lineno - 1, node.end_lineno, ""))
@@ -118,10 +131,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Current bot repository ZIP or chatloop_bridge.py")
     parser.add_argument("--output", type=Path, required=True, help="New update ZIP")
+    parser.add_argument("--avatar-base", required=True, help="Public HTTPS address of the avatar Worker")
     args = parser.parse_args()
     try:
         source = read_bridge(args.source)
-        result = update_bridge(source, (TEMPLATES / "chatloop_bridge.py").read_text(encoding="utf-8-sig"))
+        base = avatar_base_url(args.avatar_base)
+        result = update_bridge(source, (TEMPLATES / "chatloop_bridge.py").read_text(encoding="utf-8-sig"), base)
         with ZipFile(args.output, "x", ZIP_DEFLATED) as archive:
             archive.writestr("chatloop_bridge.py", result)
             for name in ("chatloop_bridge_text.py", "chatloop_bridge_media.py"):

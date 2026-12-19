@@ -1,19 +1,20 @@
 """Formatting for ChatLoop's Discord webhook and imported messages."""
 
+import math
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 CHAT_MENTION = re.compile(r"<@([A-Za-z0-9_-]{6,64})>")
 DISCORD_MENTION = re.compile(r"<@!?(\d+)>")
-DEFAULT_COLOR = 0x786BFF
-DEFAULT_SITE = "https://shadowgaming2008.github.io"
 AVATAR_GLYPHS = frozenset(
-    "cat fox owl frog bear bunny ghost robot duck star moon flame crown cards dice rocket leaf planet".split()
+    "cat fox owl frog bear bunny ghost robot duck star moon flame crown cards dice rocket leaf bolt planet "
+    "car hat boat balloon donut plane shoe anchor gem heart controller".split()
 )
 LEGACY_AVATARS = dict(zip(
-    ("🐱", "🐶", "🦊", "🐻", "🐼", "🦁", "🐸", "🐵", "🦉", "🐯", "🐧", "🦄", "🃏", "🎲", "👑", "🔥", "⭐", "🌙", "👾", "🚀", "🍀"),
-    ("cat", "bear", "fox", "bear", "bear", "cat", "frog", "bear", "owl", "cat", "owl", "bunny", "cards", "dice", "crown", "flame", "star", "moon", "ghost", "rocket", "leaf"),
+    ("🐱", "🐶", "🦊", "🐻", "🐼", "🦁", "🐸", "🐵", "🦉", "🐯", "🐧", "🦄", "🃏", "🎲", "👑", "🔥", "⭐", "🌙", "👾", "🚀", "🍀", "🏆", "🍕", "🎧", "⚡", "💎", "🌊", "🎯", "🏠", "🚗", "🎩", "⛵", "🎸", "🍩", "👟", "🦖", "🎈"),
+    ("cat", "bear", "fox", "bear", "bear", "cat", "frog", "bear", "owl", "cat", "owl", "bunny", "cards", "dice", "crown", "flame", "star", "moon", "ghost", "rocket", "leaf", "crown", "flame", "star", "bolt", "gem", "anchor", "star", "controller", "car", "hat", "boat", "star", "donut", "shoe", "bear", "balloon"),
 ))
+FALLBACK_COLORS = ("7c6af5", "3e9bd6", "2fb17a", "d4793a", "c2508c", "8a6ad8", "3fa3a0", "c9a23a")
 
 
 def https_url(value):
@@ -30,22 +31,53 @@ def display_name(value):
     return re.sub(r"[\r\n*_~|<>\x60]", "", str(value or "")).strip()[:32] or "User"
 
 
-def webhook_profile(data, site=DEFAULT_SITE):
-    """Return the visible webhook name, avatar and embed colour."""
-    name = display_name(data.get("senderName"))
+def avatar_color(name, profile):
+    """Match ChatLoop's avatar background and its name-based default."""
+    color = profile.get("c1") if isinstance(profile, dict) else None
+    if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        return color[1:].lower()
+    value = 0
+    for char in name:
+        value = (value * 31 + ord(char)) & 0xffffffff
+    return FALLBACK_COLORS[value % len(FALLBACK_COLORS)]
+
+
+def avatar_render_url(base, name, glyph, profile):
+    base = https_url(base)
+    if not base:
+        return None
+    parsed = urlsplit(base)
+    if parsed.query or parsed.fragment:
+        return None
+    params = {"c1": avatar_color(name, profile)}
+    if isinstance(profile, dict) and profile.get("type") == "gradient":
+        second = profile.get("c2")
+        if isinstance(second, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", second):
+            angle = profile.get("angle", 135)
+            if not isinstance(angle, (int, float)) or not math.isfinite(angle):
+                angle = 135
+            params.update(c2=second[1:].lower(), angle=str(angle % 360))
+    if glyph:
+        params["glyph"] = glyph
+    else:
+        params["letter"] = (name.strip()[:1] or "?").upper()[:1]
+    return base.rstrip("/") + "/v1/avatar.png?" + urlencode(params)
+
+
+def webhook_profile(data, avatar_base=""):
+    """Use the sender's selected ChatLoop picture or render their current avatar."""
+    raw_name = str(data.get("senderName") or "Player")
+    name = display_name(raw_name)
     avatar = data.get("senderAvatarEmoji")
     avatar = str(avatar or "").replace("\ufe0f", "")
     glyph = avatar.removeprefix("g:") if avatar.removeprefix("g:") in AVATAR_GLYPHS else LEGACY_AVATARS.get(avatar)
-    base = (https_url(site) or DEFAULT_SITE).rstrip("/")
-    photo = (base + "/assets/img/chatloop-avatars/" + glyph + ".png" if glyph
-             else https_url(data.get("senderPhotoURL")) or base + "/assets/img/chatloop-icon.png")
-    color = data.get("senderProfileColor")
-    color = color.get("c1") if isinstance(color, dict) else color
-    accent = int(color[1:], 16) if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) else DEFAULT_COLOR
+    rendered = avatar_render_url(avatar_base, raw_name, glyph, data.get("senderProfileColor"))
+    photo = None if glyph else https_url(data.get("senderPhotoURL"))
     # Discord reserves these substrings in webhook usernames.
     reserved = bool(re.search(r"clyde|discord", name, re.IGNORECASE))
     return {"username": ("ChatLoop member" if reserved else name) + " · ChatLoop",
-            "avatar_url": photo, "color": accent, "author": name if reserved else None}
+            "avatar_url": photo or rendered, "fallback_avatar_url": rendered if photo else None,
+            "author": name if reserved else None}
 
 
 def discord_message_content(message):
@@ -83,9 +115,15 @@ def discord_reply_data(message, bridge_uid, bot_id):
     embeds = getattr(message, "embeds", [])
     if getattr(message, "webhook_id", None):
         name = str(getattr(author, "display_name", ""))
-        if name.endswith(" · ChatLoop") and embeds:
-            name = getattr(getattr(embeds[0], "author", None), "name", None) or name[:-11]
-            text = getattr(embeds[0], "description", None) or "[Image]"
+        if name.endswith(" · ChatLoop"):
+            name = name[:-11]
+            text = getattr(message, "content", "") or "[Image]"
+            if embeds:
+                name = getattr(getattr(embeds[0], "author", None), "name", None) or name
+                text = getattr(embeds[0], "description", None) or text
+            match = re.match(r"^\*\*(.+?)\*\*\n([\s\S]*)", text)
+            if match and name == "ChatLoop member":
+                name, text = match[1], match[2]
             return {"msgId": "", "senderId": "__chatloop_reply__", "senderName": name,
                     "text": " ".join(text.split())[:100]}
         return None
@@ -128,26 +166,26 @@ def split_text(text, limit):
     return parts
 
 
-def chatloop_cards(data, names=None, has_media=False):
-    """Prepare embed descriptions without forwarding notifications."""
+def chatloop_messages(data, names=None, has_media=False, author=None):
+    """Prepare ordinary Discord message content without forwarding notifications."""
     if data.get("kind") == "activity":
         return []
-    image_url = None
     if data.get("kind") == "gif":
-        image_url = https_url(data.get("gifUrl") or data.get("text"))
-        text = "" if image_url else "[GIF unavailable]"
+        text = https_url(data.get("gifUrl") or data.get("text")) or "[GIF unavailable]"
+        if len(text.encode("utf-16-le")) // 2 > 1900:
+            text = "[GIF unavailable]"
     else:
         text = readable_chat_mentions(str(data.get("text") or ""), names).strip()
         if has_media and text == "[Image]":
             text = ""
         elif not has_media and (data.get("imageData") or text == "[Image]"):
             text = "[Image attachment unavailable]" if text == "[Image]" or not text else text + "\n[Image attachment unavailable]"
-    if not text and not has_media and not image_url:
+    if not text and not has_media:
         return []
-    quote = reply_summary(data.get("replyTo"))
-    return [{"description": (quote if index == 0 else "") + part,
-             "image_url": image_url if index == 0 else None}
-            for index, part in enumerate(split_text(text, 3800) or [""])]
+    prefix = ("**" + author + "**\n" if author else "") + reply_summary(data.get("replyTo"))
+    limit = min(1900, 2000 - len(prefix.encode("utf-16-le")) // 2)
+    return [(prefix if index == 0 else "") + part
+            for index, part in enumerate(split_text(text, limit) or [""])]
 
 
 def discord_posts(name, content):

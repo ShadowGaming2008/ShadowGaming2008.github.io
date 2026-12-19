@@ -17,7 +17,7 @@ from google.cloud import firestore
 
 import firebase_store
 from chatloop_bridge_text import (
-    after_cursor, chatloop_cards, CHAT_MENTION, discord_message_content,
+    after_cursor, chatloop_messages, CHAT_MENTION, discord_message_content,
     discord_posts, discord_reply_data, https_url, webhook_profile,
 )
 from chatloop_bridge_media import (
@@ -65,7 +65,7 @@ class ChatLoopBridge(commands.Cog):
         self.discord_id = int(required_setting("DISCORD_CHANNEL_ID"))
         self.bridge_uid = BRIDGE_SENDER_ID
         self.database_url = os.environ.get("CHATLOOP_DATABASE_URL", "").strip()
-        self.public_site = os.environ.get("CHATLOOP_PUBLIC_SITE_URL", "").strip()
+        self.avatar_base = os.environ.get("CHATLOOP_AVATAR_BASE_URL", "").strip()
         self._webhook = None
         self._member_names = {}
         self._names_until = 0
@@ -232,31 +232,26 @@ class ChatLoopBridge(commands.Cog):
                 self._names_until = time.monotonic() + 60
         return self._member_names
 
-    async def _send_webhook_card(self, hook, profile, card, media=None):
-        embed = discord.Embed(description=card["description"] or None, color=profile["color"])
-        if profile["author"]:
-            embed.set_author(name=profile["author"])
-        if card["image_url"]:
-            embed.set_image(url=card["image_url"])
-        if media:
-            embed.set_image(url="attachment://" + media[0])
-
+    async def _send_webhook_message(self, hook, profile, content, media=None, show_preview=False):
         async def send(avatar_url):
-            options = {"username": profile["username"], "avatar_url": avatar_url, "embed": embed,
-                       "allowed_mentions": discord.AllowedMentions.none(), "wait": True}
+            options = {"username": profile["username"], "avatar_url": avatar_url,
+                       "allowed_mentions": discord.AllowedMentions.none(), "wait": True,
+                       "suppress_embeds": not show_preview}
             if media:
                 with BytesIO(media[1]) as buffer:
-                    await hook.send(**options, file=discord.File(buffer, filename=media[0]))
+                    await hook.send(content or None, **options, file=discord.File(buffer, filename=media[0]))
             else:
-                await hook.send(**options)
+                await hook.send(content or None, **options)
 
-        try:
-            await send(profile["avatar_url"])
-        except discord.HTTPException as error:
-            if error.status != 400 or not profile["avatar_url"]:
-                raise
-            # A photo host may reject Discord's image request. Use the webhook's default avatar.
-            await send(None)
+        avatars = list(dict.fromkeys((profile["avatar_url"], profile["fallback_avatar_url"], None)))
+        for index, avatar_url in enumerate(avatars):
+            try:
+                await send(avatar_url)
+                return
+            except discord.HTTPException as error:
+                if error.status != 400 or avatar_url is None or index == len(avatars) - 1:
+                    raise
+                # Try the matching initial if Discord cannot load the photo.
 
     async def _send_chatloop(self):
         while True:
@@ -268,18 +263,19 @@ class ChatLoopBridge(commands.Cog):
                     continue
                 media = decode_chatloop_image(data.get("imageData"))
                 names = {} if data.get("senderId") == self.bridge_uid else await self._names_for(data)
-                cards = ([] if data.get("senderId") == self.bridge_uid else chatloop_cards(data, names, has_media=bool(media)))
-                profile = webhook_profile(data, self.public_site)
+                profile = webhook_profile(data, self.avatar_base)
+                messages = ([] if data.get("senderId") == self.bridge_uid else
+                            chatloop_messages(data, names, has_media=bool(media), author=profile["author"]))
                 sent = 0
                 delay = 1
                 while True:
                     try:
-                        if sent < len(cards):
+                        if sent < len(messages):
                             channel = await self._channel()
                             hook = await self._webhook_for(channel)
-                            while sent < len(cards):
-                                card = cards[sent]
-                                await self._send_webhook_card(hook, profile, card, media if sent == 0 else None)
+                            while sent < len(messages):
+                                await self._send_webhook_message(hook, profile, messages[sent],
+                                    media if sent == 0 else None, show_preview=data.get("kind") == "gif")
                                 sent += 1
                         await asyncio.to_thread(
                             self._state.set, {"outTs": timestamp, "outId": snapshot.id}, merge=True

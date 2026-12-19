@@ -860,14 +860,15 @@ function notifyMentions(text, target) {
 
 // Sends a message into a DM with someone, creating the DM if needed.
 export async function sendDirect(otherUid, text) {
+    if (!S.user || !otherUid || otherUid === S.user.uid) return false;
     const dmId = dmIdFor(S.user.uid, otherUid);
     try {
         await setDoc(doc(db, 'dms', dmId), { participants: { [S.user.uid]: true, [otherUid]: true } }, { merge: true });
         const other = who(otherUid);
         await setDoc(doc(db, 'users', S.user.uid, 'dms', dmId), { otherUid, otherName: other.username, lastActive: serverTimestamp() }, { merge: true });
         await setDoc(doc(db, 'users', otherUid, 'dms', dmId), { otherUid: S.user.uid, otherName: S.me.username || 'Player', otherAvatarEmoji: S.me.avatarEmoji || null, lastActive: serverTimestamp() }, { merge: true });
-        await sendRaw(text, {}, { type: 'dm', id: dmId, otherUid, name: other.username });
-    } catch (e) { rulesToast(e, 'send that invite'); }
+        return await sendRaw(text, {}, { type: 'dm', id: dmId, otherUid, name: other.username });
+    } catch (e) { rulesToast(e, 'send that direct message'); return false; }
 }
 
 // Posts an activity invite card into a chat context.

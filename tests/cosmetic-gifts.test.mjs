@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { purchaseCosmeticGift } from '../assets/js/cosmetic-gifts.js';
+import { purchaseCosmeticGift, giftDirectMessage } from '../assets/js/cosmetic-gifts.js';
 
 function store() {
     const data = new Map([
@@ -45,4 +45,11 @@ test('duplicate, unaffordable and invalid gifts leave balances unchanged', async
     data.set('users/recipient/cosmetics/name-blue', {});
     await assert.rejects(purchaseCosmeticGift(api, 'sender', 'recipient', item), /already-owned/);
     assert.equal(data.get('users/sender/cosmetics/wallet').tokens, 30);
+});
+
+test('gift DMs name the item and include an optional personal note', () => {
+    const named = { name: 'Starlight Crown' };
+    assert.match(giftDirectMessage(named), /Gift received[\s\S]*Starlight Crown/);
+    assert.match(giftDirectMessage(named, '  Enjoy!  '), /\n\nEnjoy!$/);
+    assert.equal(giftDirectMessage(named, 'x'.repeat(300)).split('\n\n').at(-1).length, 240);
 });

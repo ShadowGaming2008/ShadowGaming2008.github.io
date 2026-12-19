@@ -6,7 +6,7 @@ import { PER_DAY_MAX, earnedToday } from './shards.js';
 import { S, who } from './state.js';
 import { modal } from './ui.js';
 import { ic } from './icons.js';
-import { purchaseCosmeticGift } from './cosmetic-gifts.js';
+import { purchaseCosmeticGift, giftDirectMessage } from './cosmetic-gifts.js';
 
 // One list for the shop. `id` is the shop id (what you own); `ref` is the value saved on your profile.
 const entry = (type, x) => ({ ...x, type, ref: x.id, id: itemIdFor(type, x.id), price: PRICES[type], description: x.blurb });
@@ -193,7 +193,7 @@ async function buy(uid, item) {
 function openGiftDialog(uid, item, ownerMode, wallet, onComplete) {
     const friends = Object.entries(S.friends).filter(([id, f]) => id !== uid && f.state === 'friends')
         .map(([id, f]) => ({ id, person: who(id, { name: f.name }) }));
-    let selected = null;
+    let selected = null, giftedTo = null;
     const m = modal({
         title: `Gift ${item.name}`, left: true,
         sub: ownerMode ? 'Owner mode covers the cost of this gift.' : `This gift costs ${item.price} Shards.`,
@@ -201,12 +201,14 @@ function openGiftDialog(uid, item, ownerMode, wallet, onComplete) {
             <label class="field"><span>Find a friend or enter a user ID</span><input data-gift-search maxlength="128" placeholder="Name or user ID" autocomplete="off"></label>
             <div class="gift-find"><button class="btn btn-ghost btn-sm" type="button" data-gift-find>Find by ID</button></div>
             <div class="gift-results" data-gift-results></div><p class="gift-status" data-gift-status role="status"></p>
+            <label class="field"><span>Personal DM note (optional)</span><textarea data-gift-note maxlength="240" rows="2" placeholder="Write a little note"></textarea></label>
         </div>`,
         foot: `<button class="btn btn-ghost" type="button" data-gift-cancel>Cancel</button><button class="btn btn-primary" type="button" data-gift-confirm disabled>${ic('gift', 18)} ${ownerMode ? 'Send free gift' : `Gift for ${item.price} Shards`}</button>`
     });
     const search = m.body.querySelector('[data-gift-search]');
     const results = m.body.querySelector('[data-gift-results]');
     const status = m.body.querySelector('[data-gift-status]');
+    const note = m.body.querySelector('[data-gift-note]');
     const confirm = m.foot.querySelector('[data-gift-confirm]');
     const canAfford = ownerMode || Number(wallet.tokens) >= item.price;
     function drawResults() {
@@ -216,6 +218,7 @@ function openGiftDialog(uid, item, ownerMode, wallet, onComplete) {
             : '<p class="gift-empty">No matching friends. You can find someone by their user ID.</p>';
     }
     function select(id, person) {
+        if (giftedTo) return;
         selected = { id, person };
         status.textContent = canAfford ? `Gift to ${person.username}` : 'You need more Shards to send this gift.';
         confirm.disabled = !canAfford;
@@ -240,19 +243,32 @@ function openGiftDialog(uid, item, ownerMode, wallet, onComplete) {
     });
     m.foot.querySelector('[data-gift-cancel]').onclick = () => m.close();
     confirm.onclick = async () => {
-        if (!selected || !canAfford) return;
+        if ((!selected && !giftedTo) || !canAfford) return;
         confirm.disabled = true;
-        status.textContent = 'Sending gift…';
         try {
-            await purchaseCosmeticGift({ db, doc, runTransaction, serverTimestamp, levelFromXP }, uid, selected.id, item, ownerMode);
+            if (!giftedTo) {
+                status.textContent = 'Sending gift…';
+                const recipient = selected;
+                await purchaseCosmeticGift({ db, doc, runTransaction, serverTimestamp, levelFromXP }, uid, recipient.id, item, ownerMode);
+                giftedTo = recipient;
+                search.disabled = true;
+                m.body.querySelector('[data-gift-find]').disabled = true;
+                onComplete();
+            }
+            status.textContent = 'Gift saved. Sending the DM…';
+            const chat = await import('./chat.js');
+            const sent = await chat.sendDirect(giftedTo.id, giftDirectMessage(item, note.value));
+            if (!sent) throw new Error('gift-dm-failed');
             m.close();
-            toast(`${item.name} gifted to ${selected.person.username}.`, 'success');
-            onComplete();
+            toast(`${item.name} gifted to ${giftedTo.person.username}.`, 'success');
         } catch (e) {
-            status.textContent = e.message === 'already-owned' ? 'This player already owns that item.'
+            if (giftedTo) {
+                status.textContent = 'The gift was saved, but the DM could not be sent. Retry the DM without buying again.';
+                confirm.textContent = 'Retry DM';
+            } else status.textContent = e.message === 'already-owned' ? 'This player already owns that item.'
                 : e.message === 'not-enough-tokens' ? 'You need more Shards for this gift.'
                 : e.message === 'recipient-missing' ? 'That player could not be found.'
-                : 'The gift could not be saved. Please try again later.';
+                : quotaMessage(e);
             confirm.disabled = false;
         }
     };
