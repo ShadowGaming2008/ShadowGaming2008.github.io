@@ -17,7 +17,14 @@ export async function purchaseCosmeticGift(api, senderUid, recipientUid, item, o
             if (!balance.exists()) throw new Error('wallet-missing');
             const tokens = Number(balance.data().tokens) || 0;
             if (tokens < item.price) throw new Error('not-enough-tokens');
-            tx.update(wallet, { tokens: tokens - item.price, lastPurchase: item.id });
+            // lastGiftTo + lastGiftAt tie this payment to ONE recipient and ONE item, so the
+            // Firestore rules can check that the gift was paid for in this same transaction.
+            tx.update(wallet, {
+                tokens: tokens - item.price,
+                lastPurchase: item.id,
+                lastGiftTo: recipientUid,
+                lastGiftAt: serverTimestamp()
+            });
         }
         tx.set(owned, { ownedAt: serverTimestamp(), type: item.type });
     });

@@ -26,7 +26,9 @@ const item = { id: 'name-blue', type: 'name', price: 10 };
 test('a gift charges the sender and adds the item to the recipient', async () => {
     const { api, data } = store();
     await purchaseCosmeticGift(api, 'sender', 'recipient', item);
-    assert.equal(data.get('users/sender/cosmetics/wallet').tokens, 20);
+    assert.deepEqual(data.get('users/sender/cosmetics/wallet'), {
+        tokens: 20, lastPurchase: 'name-blue', lastGiftTo: 'recipient', lastGiftAt: 'now'
+    });
     assert.deepEqual(data.get('users/recipient/cosmetics/name-blue'), { ownedAt: 'now', type: 'name' });
 });
 
@@ -52,4 +54,19 @@ test('gift DMs name the item and include an optional personal note', () => {
     assert.match(giftDirectMessage(named), /Gift received[\s\S]*Starlight Crown/);
     assert.match(giftDirectMessage(named, '  Enjoy!  '), /\n\nEnjoy!$/);
     assert.equal(giftDirectMessage(named, 'x'.repeat(300)).split('\n\n').at(-1).length, 240);
+});
+
+test('a denied read (permission-denied) charges nobody and gives nothing', async () => {
+    const { api, data } = store();
+    const run = api.runTransaction;
+    api.runTransaction = (db, action) => run(db, tx => action({
+        ...tx,
+        get: async ref => {
+            if (ref === 'users/recipient/cosmetics/name-blue') throw new Error('permission-denied');
+            return tx.get(ref);
+        }
+    }));
+    await assert.rejects(purchaseCosmeticGift(api, 'sender', 'recipient', item), /permission-denied/);
+    assert.equal(data.get('users/sender/cosmetics/wallet').tokens, 30);
+    assert.equal(data.has('users/recipient/cosmetics/name-blue'), false);
 });
