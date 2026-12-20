@@ -12,6 +12,9 @@ rules_version = '2';
 //  - Members can leave a server and update their own member card.
 //  - New accounts start with at most 3 host tokens.
 //  - Invites and server pointers can only be removed by the right people.
+//  - Shop gifts: a signed-in player can check whether someone already owns one item,
+//    and can give them an item only while paying its price from their own wallet in the
+//    same transaction (or as site owner for free). Wallets are never readable by others.
 // ============================================================================
 
 service cloud.firestore {
@@ -70,6 +73,32 @@ service cloud.firestore {
     }
     function cosmeticItemRef(uid, itemId) {
       return /databases/$(database)/documents/users/$(uid)/cosmetics/$(itemId);
+    }
+    // Gifts: the new item document that lands in someone else's collection.
+    function validGiftItem(uid, itemId) {
+      return itemId != 'wallet'
+        && cosmeticPrice(itemId) > 0
+        && request.resource.data.keys().hasOnly(['ownedAt', 'type'])
+        && request.resource.data.ownedAt == request.time
+        && request.resource.data.type == cosmeticType(itemId)
+        && exists(/databases/$(database)/documents/users/$(uid));
+    }
+    // A paid gift only works when the sender's wallet update in the SAME transaction
+    // names this exact recipient and item, stamps the gift with this request's time,
+    // and takes exactly the item's price.
+    function validPaidGift(uid, itemId) {
+      let wallet = cosmeticWalletRef(me());
+      return me() != uid
+        && validGiftItem(uid, itemId)
+        && exists(wallet)
+        && existsAfter(wallet)
+        && getAfter(wallet).data.get('lastPurchase', null) == itemId
+        && getAfter(wallet).data.get('lastGiftTo', null) == uid
+        && getAfter(wallet).data.get('lastGiftAt', null) == request.time
+        && getAfter(wallet).data.tokens == get(wallet).data.tokens - cosmeticPrice(itemId);
+    }
+    function validOwnerGift(uid, itemId) {
+      return me() != uid && isSiteOwner() && validGiftItem(uid, itemId);
     }
     function cosmeticPrefsUnchanged() {
       return request.resource.data.get('avatarDecoration', null) == resource.data.get('avatarDecoration', null)
@@ -215,8 +244,14 @@ service cloud.firestore {
       );
 
       match /cosmetics/{cosmeticId} {
-        allow read: if signedIn() && me() == uid;
-        allow create: if signedIn() && me() == uid && (
+        // Your own folder is yours. Anyone signed in can look up ONE item document of yours
+        // (to see whether you already own a gift) but cannot read your wallet or list the folder.
+        allow get: if signedIn() && (me() == uid || cosmeticId != 'wallet');
+        allow list: if signedIn() && me() == uid;
+        allow create: if signedIn() && (
+          validPaidGift(uid, cosmeticId)
+          || validOwnerGift(uid, cosmeticId)
+          || me() == uid && (
           (
             cosmeticId == 'wallet'
             && request.resource.data.keys().hasOnly(['tokens', 'quest5At', 'quest20At', 'lastPurchase', 'createdAt'])
@@ -236,6 +271,8 @@ service cloud.firestore {
             && existsAfter(cosmeticWalletRef(uid))
             && getAfter(cosmeticWalletRef(uid)).data.lastPurchase == cosmeticId
             && getAfter(cosmeticWalletRef(uid)).data.tokens == get(cosmeticWalletRef(uid)).data.tokens - cosmeticPrice(cosmeticId)
+            && getAfter(cosmeticWalletRef(uid)).data.get('lastGiftAt', null) != request.time
+          )
           )
         );
         allow update: if signedIn() && me() == uid && cosmeticId == 'wallet' && (
@@ -266,6 +303,23 @@ service cloud.firestore {
             && request.resource.data.quest20At == request.time
             && (!('quest20At' in resource.data) || resource.data.quest20At == null
               || request.time >= resource.data.quest20At + duration.value(1, 'd'))
+          )
+          || (
+            // Paying for a gift: the item must appear in the recipient's folder in the same transaction.
+            changedOnly(['tokens', 'lastPurchase', 'lastGiftTo', 'lastGiftAt'])
+            && request.resource.data.tokens is int
+            && request.resource.data.tokens >= 0
+            && request.resource.data.tokens <= 5000
+            && request.resource.data.lastPurchase is string
+            && cosmeticPrice(request.resource.data.lastPurchase) > 0
+            && request.resource.data.lastGiftTo is string
+            && request.resource.data.lastGiftTo.matches('^[A-Za-z0-9_-]{1,128}$')
+            && request.resource.data.lastGiftTo != uid
+            && request.resource.data.lastGiftAt == request.time
+            && resource.data.tokens >= cosmeticPrice(request.resource.data.lastPurchase)
+            && request.resource.data.tokens == resource.data.tokens - cosmeticPrice(request.resource.data.lastPurchase)
+            && !exists(cosmeticItemRef(request.resource.data.lastGiftTo, request.resource.data.lastPurchase))
+            && existsAfter(cosmeticItemRef(request.resource.data.lastGiftTo, request.resource.data.lastPurchase))
           )
           || validGamePayout()
         );

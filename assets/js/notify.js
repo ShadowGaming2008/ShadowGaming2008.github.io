@@ -1,6 +1,6 @@
 // Notifications: who gets one, the cards in the corner, desktop pop-ups, and
 // the count on the browser tab.
-import { db, doc, getDoc, getDocs, collection, query, orderBy, limitToLast } from './firebase.js';
+import { db, messageStore, doc, getDoc, getDocs, query, orderBy, limitToLast } from './firebase.js';
 import { S, ctxKey, savePrefs, who } from './state.js';
 import { esc, el, avatar, blip } from './util.js';
 import { ic } from './icons.js';
@@ -197,9 +197,9 @@ export async function notifyMessage(key, by, open) {
     const [, sid, ...rest] = key.split('_');
     const cid = rest.join('_');
     const id = key.slice(2);
-    const path = dm ? ['dms', id, 'messages'] : ['servers', sid, 'channels', cid, 'messages'];
+    const conversation = dm ? { type: 'dm', id } : { type: 'server', id: sid, channelId: cid };
     const [last, name] = await Promise.all([
-        n.preview && S.me?.status !== 'dnd' ? getDocs(query(collection(db, ...path), orderBy('ts', 'asc'), limitToLast(1))).then(s => s.docs[0]?.data()).catch(() => null) : null,
+        n.preview && S.me?.status !== 'dnd' ? getDocs(query(messageStore.forConversation(conversation), orderBy('ts', 'asc'), limitToLast(1))).then(s => s.docs[0]?.data()).catch(() => null) : null,
         dm ? null : channelName(sid, cid)
     ]);
     if (ctxKey(S.ctx) === key && !document.hidden) return;

@@ -102,9 +102,10 @@ export function avatar(p = {}, size = 40) {
         face = `<span class="av" style="width:${size}px;height:${size}px;background:${bg};color:#fff;--glyph-ink:rgba(20,22,28,.62)">${glyph(key, Math.round(size * .68))}</span>`;
     } else {
         const initial = (name.trim().charAt(0) || '?').toUpperCase();
-        if (p.photoURL) {
+        const photo = p.customAvatar || p.photoURL;
+        if (photo) {
             // Keep this as a real <img>; some photo hosts reject requests with referrers.
-            face = `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()"></span>`;
+            face = `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()"></span>`;
         } else face = `<span class="av" style="width:${size}px;height:${size}px;font-size:${fs}px;background:${bg}">${esc(initial)}</span>`;
     }
     const decoration = DECORATION_IDS.includes(p.avatarDecoration) ? p.avatarDecoration : '';

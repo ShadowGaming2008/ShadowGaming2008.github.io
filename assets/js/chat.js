@@ -1,7 +1,7 @@
 // Messages: list, composer, typing, replies, edits, reactions, pins,
 // search, mentions and activity invite cards.
 import {
-    db, rtdb, doc, setDoc, getDoc, updateDoc, runTransaction, onSnapshot, collection, addDoc, query, orderBy,
+    db, messageStore, rtdb, doc, setDoc, getDoc, updateDoc, runTransaction, onSnapshot, addDoc, query, orderBy,
     serverTimestamp, getDocs, deleteDoc, deleteField, where, limit, limitToLast, endBefore, Timestamp,
     ref, set, push, onDisconnect, onValue, remove
 } from './firebase.js';
@@ -125,9 +125,7 @@ export function init() {
 export function isOpen(type, id) { return cur && cur.type === type && cur.id === id; }
 
 function msgsRef(c = cur) {
-    return c.type === 'server'
-        ? collection(db, 'servers', c.id, 'channels', c.channelId, 'messages')
-        : collection(db, 'dms', c.id, 'messages');
+    return messageStore.forConversation(c);
 }
 function compareMessages(a, b) {
     return toMs(a.data.ts) - toMs(b.data.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -512,7 +510,7 @@ function jumpTo(id) {
 async function toggleReaction(msg, emoji) {
     closePopover();
     try {
-        const added = await runTransaction(db, async tx => {
+        const added = await runTransaction(messageStore.database, async tx => {
             const s = await tx.get(msg.ref);
             if (!s.exists()) return null;
             const reactions = s.data().reactions || {};

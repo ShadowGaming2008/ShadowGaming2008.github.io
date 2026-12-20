@@ -1,7 +1,7 @@
 // ChatLoop app shell: auth, presence, rail, sidebar, friends, servers,
 // profiles and settings. Messages live in chat.js, activities in dock.js.
 import {
-    db, auth, rtdb, googleProvider, doc, setDoc, getDoc, updateDoc, onSnapshot, collection,
+    db, messageStore, auth, rtdb, googleProvider, doc, setDoc, getDoc, updateDoc, onSnapshot, collection,
     query, orderBy, serverTimestamp, getDocs, deleteDoc, where, limit, writeBatch, deleteField, getCountFromServer,
     onAuthStateChanged, signInWithPopup, signOut, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -22,6 +22,7 @@ import { dropAllLive } from './live.js';
 import { renderVoiceSettings } from './voice-settings.js';
 import { ic, glyph, glyphKey, SERVER_GLYPHS } from './icons.js';
 import { spread, working, ticked, fxWanted, setFx } from './fx.js';
+import { pictureWait, pictureWaitText, prepareProfilePicture } from './profile-picture.js';
 
 const shellIcons = { meSettings: 'gear', openSide: 'menu', compImage: 'image', compGame: 'gamepad', compEmoji: 'smile', dockShare: 'share', dockExpand: 'expand', dockPop: 'external', dockClose: 'x' };
 for (const [id, name] of Object.entries(shellIcons)) {
@@ -235,13 +236,13 @@ export function watchProfile(uid) {
         const d = s.data();
         const prev = S.profiles[uid];
         S.profiles[uid] = {
-            username: d.username, avatarEmoji: d.avatarEmoji, photoURL: d.photoURL,
+            username: d.username, avatarEmoji: d.avatarEmoji, photoURL: d.photoURL, customAvatar: d.customAvatar,
             profileColor: d.profileColor, bio: d.bio, customStatus: d.customStatus,
             avatarDecoration: d.avatarDecoration || null, nameStyle: d.nameStyle || null,
             createdAt: d.createdAt, stats: d.stats, monopolyStats: d.monopolyStats, bannerColor: d.bannerColor,
             profileBodyColor: d.profileBodyColor || null
         };
-        if (!prev || prev.username !== d.username || prev.avatarEmoji !== d.avatarEmoji
+        if (!prev || prev.username !== d.username || prev.avatarEmoji !== d.avatarEmoji || prev.customAvatar !== d.customAvatar || prev.photoURL !== d.photoURL
             || prev.avatarDecoration !== d.avatarDecoration || prev.nameStyle !== d.nameStyle
             || JSON.stringify(prev.profileColor || null) !== JSON.stringify(d.profileColor || null)
             || JSON.stringify(prev.profileBodyColor || null) !== JSON.stringify(d.profileBodyColor || null)
@@ -378,7 +379,7 @@ async function countDm(id) {
     if (!isUnread(`d_${id}`) || dmCounts[id]?.last === last) return;
     dmCounts[id] = { n: (dmCounts[id]?.n || 0) + 1, last };
     try {
-        const s = await getCountFromServer(query(collection(db, 'dms', id, 'messages'), where('ts', '>', new Date(from))));
+        const s = await getCountFromServer(query(messageStore.forConversation({ type: 'dm', id }), where('ts', '>', new Date(from))));
         if (dmCounts[id]?.last === last) { dmCounts[id].n = Math.max(1, s.data().count); emitUnreadSoon(); }
     } catch {}
 }
@@ -1693,9 +1694,9 @@ async function deleteServer(sid) {
     try {
         const chans = await getDocs(collection(db, 'servers', sid, 'channels'));
         for (const c of chans.docs) {
-            const msgs = await getDocs(collection(db, 'servers', sid, 'channels', c.id, 'messages'));
+            const msgs = await getDocs(messageStore.forConversation({ type: 'server', id: sid, channelId: c.id }));
             for (let i = 0; i < msgs.docs.length; i += 400) {
-                const b = writeBatch(db);
+                const b = writeBatch(messageStore.database);
                 msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
                 await b.commit();
             }
@@ -1763,9 +1764,9 @@ async function deleteChannel(sid, cid) {
             }
         }
         if (!isVoice) {
-            const msgs = await getDocs(collection(db, 'servers', sid, 'channels', cid, 'messages'));
+            const msgs = await getDocs(messageStore.forConversation({ type: 'server', id: sid, channelId: cid }));
             for (let i = 0; i < msgs.docs.length; i += 400) {
-                const b = writeBatch(db);
+                const b = writeBatch(messageStore.database);
                 msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
                 await b.commit();
             }
@@ -1983,7 +1984,7 @@ function renderNotificationSettings(pane) {
 function openSettings(tab = 'profile') {
     closePopover();
     const draft = {
-        username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null,
+        username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, customAvatar: S.me.customAvatar || null,
         profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' },
         bannerColor: S.me.bannerColor || null, profileBodyColor: S.me.profileBodyColor || null,
         theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null,
@@ -2003,7 +2004,7 @@ function openSettings(tab = 'profile') {
     let saveBar = null;
     let cosmeticsCleanup = () => {};
     const dirty = () => {
-        const changed = draft.username !== (S.me.username || '') || draft.bio !== (S.me.bio || '') || draft.avatarEmoji !== (S.me.avatarEmoji || null)
+        const changed = draft.username !== (S.me.username || '') || draft.bio !== (S.me.bio || '') || draft.avatarEmoji !== (S.me.avatarEmoji || null) || draft.customAvatar !== (S.me.customAvatar || null)
             || JSON.stringify(draft.profileColor) !== JSON.stringify(S.me.profileColor || { type: 'solid', c1: '#7c6af5' })
             || JSON.stringify(draft.bannerColor) !== JSON.stringify(S.me.bannerColor || null)
             || JSON.stringify(draft.profileBodyColor) !== JSON.stringify(S.me.profileBodyColor || null)
@@ -2014,6 +2015,7 @@ function openSettings(tab = 'profile') {
             node.querySelector('.settings-win').appendChild(saveBar);
             saveBar.querySelector('[data-r]').addEventListener('click', () => {
                 Object.assign(draft, { username: S.me.username || '', bio: S.me.bio || '', avatarEmoji: S.me.avatarEmoji || null, profileColor: S.me.profileColor || { type: 'solid', c1: '#7c6af5' }, bannerColor: S.me.bannerColor || null, profileBodyColor: S.me.profileBodyColor || null, theme: S.me.theme || 'dark', accentColor: S.me.accentColor || null, appColors: { ...(S.me.appColors || {}) } });
+                draft.customAvatar = S.me.customAvatar || null;
                 applyDraftLook(); show(cur); dirty();
             });
             saveBar.querySelector('[data-s]').addEventListener('click', save);
@@ -2031,16 +2033,20 @@ function openSettings(tab = 'profile') {
     const save = async () => {
         const name = draft.username.trim();
         if (!name) { toast('Your username cannot be empty.'); return; }
+        const pictureChanged = draft.customAvatar !== (S.me.customAvatar || null);
+        const wait = pictureWait(S.me.customAvatarChangedAt);
+        if (pictureChanged && draft.customAvatar && wait) { toast('You can change your upload in ' + pictureWaitText(wait) + '.'); return; }
         const btn = saveBar?.querySelector('[data-s]'); working(btn);
         try {
             await updateDoc(doc(db, 'users', S.user.uid), {
                 username: name, usernameLower: name.toLowerCase(), bio: draft.bio.trim().slice(0, 190),
-                avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor,
+                avatarEmoji: draft.avatarEmoji, ...(pictureChanged ? { customAvatar: draft.customAvatar, ...(draft.customAvatar ? { customAvatarChangedAt: serverTimestamp() } : {}) } : {}),
+                profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor,
                 theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors
             });
             setDoc(doc(db, 'leaderboard', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
             setDoc(doc(db, 'leaderboard_monopoly', S.user.uid), { displayName: name, avatarEmoji: draft.avatarEmoji, photoURL: S.me.photoURL || null }, { merge: true }).catch(() => {});
-            Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor, theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors });
+            Object.assign(S.me, { username: name, bio: draft.bio, avatarEmoji: draft.avatarEmoji, customAvatar: draft.customAvatar, ...(pictureChanged && draft.customAvatar ? { customAvatarChangedAt: Date.now() } : {}), profileColor: draft.profileColor, bannerColor: draft.bannerColor, profileBodyColor: draft.profileBodyColor, theme: draft.theme, accentColor: draft.accentColor, appColors: draft.appColors });
             const bar = saveBar; saveBar = null;
             if (btn) { ticked(btn, 900); setTimeout(() => bar?.remove(), 800); } else toast('Settings saved.', 'success');
             show(cur);
@@ -2087,7 +2093,11 @@ function openSettings(tab = 'profile') {
                 <label class="field"><span>Username</span><input id="spName" maxlength="24" value="${esc(draft.username)}"></label>
                 <label class="field"><span>About me</span><textarea id="spBio" maxlength="190" placeholder="A line or two about you">${esc(draft.bio)}</textarea></label>
                 <div class="field"><span>Avatar</span><div class="emoji-grid" id="spAv">${AVATARS.map(a => `<button data-a="${a}" aria-label="${a.slice(2)}" class="${draft.avatarEmoji === a || glyphKey(draft.avatarEmoji) === a.slice(2) ? 'on' : ''}">${glyph(a, 24)}</button>`).join('')}</div>
-                <p class="hint" style="margin-top:8px">${S.me.photoURL ? 'With no emoji picked, your Google photo is used. ' : ''}<button class="link-btn" id="spNoAv">Use ${S.me.photoURL ? 'my photo' : 'my initial'} instead</button></p></div>
+                <button class="btn btn-ghost" id="spChoose" type="button" style="margin-top:10px" ${pictureWait(S.me.customAvatarChangedAt) ? 'disabled' : ''}>Upload profile picture</button>
+                <input id="spUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                <p class="hint" id="spUploadHint">${pictureWait(S.me.customAvatarChangedAt) ? 'Next upload change in ' + pictureWaitText(pictureWait(S.me.customAvatarChangedAt)) + '.' : 'PNG, JPEG or WebP. Change uploads once every 14 days.'}</p>
+                <p class="hint" style="margin-top:8px"><button class="link-btn" id="spNoAv">Use ${draft.customAvatar ? 'uploaded photo' : S.me.photoURL ? 'Google photo' : 'initial'}</button></p>
+                ${draft.customAvatar ? '<button class="link-btn" id="spRemoveAv">Remove uploaded photo</button>' : ''}</div>
                 <div class="field"><span>Avatar colour</span>${colorInputs('pc', draft.profileColor)}</div>
                 <div class="field"><span>Banner</span>${colorInputs('ban', draft.bannerColor)}</div>
                 <div class="field"><span>Profile panel colour</span>${colorInputs('body', draft.profileBodyColor)}</div>
@@ -2101,6 +2111,17 @@ function openSettings(tab = 'profile') {
             pane.querySelector('#spBio').addEventListener('input', e => { draft.bio = e.target.value; drawPrev(); dirty(); });
             pane.querySelector('#spAv').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; draft.avatarEmoji = b.dataset.a; show('profile'); dirty(); });
             pane.querySelector('#spNoAv').addEventListener('click', () => { draft.avatarEmoji = null; show('profile'); dirty(); });
+            pane.querySelector('#spChoose').addEventListener('click', () => pane.querySelector('#spUpload').click());
+            pane.querySelector('#spUpload').addEventListener('change', async e => {
+                const file = e.target.files[0]; if (!file) return;
+                try {
+                    draft.customAvatar = await prepareProfilePicture(file); draft.avatarEmoji = null;
+                    show('profile'); dirty();
+                } catch (err) { toast(err.message || 'Could not open that image.'); e.target.value = ''; }
+            });
+            pane.querySelector('#spRemoveAv')?.addEventListener('click', () => {
+                draft.customAvatar = null; draft.avatarEmoji = null; show('profile'); dirty();
+            });
             const wire = (key, prop, allowNone) => {
                 pane.querySelectorAll(`[data-${key}-mode]`).forEach(b => b.addEventListener('click', () => {
                     const mode = b.dataset[`${key}Mode`];
