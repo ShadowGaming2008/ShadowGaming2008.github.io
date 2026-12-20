@@ -1,7 +1,7 @@
 // ChatLoop app shell: auth, presence, rail, sidebar, friends, servers,
 // profiles and settings. Messages live in chat.js, activities in dock.js.
 import {
-    db, messageStore, auth, rtdb, googleProvider, doc, setDoc, getDoc, updateDoc, onSnapshot, collection,
+    db, auth, rtdb, googleProvider, doc, setDoc, getDoc, updateDoc, onSnapshot, collection,
     query, orderBy, serverTimestamp, getDocs, deleteDoc, where, limit, writeBatch, deleteField, getCountFromServer,
     onAuthStateChanged, signInWithPopup, signOut, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -379,7 +379,7 @@ async function countDm(id) {
     if (!isUnread(`d_${id}`) || dmCounts[id]?.last === last) return;
     dmCounts[id] = { n: (dmCounts[id]?.n || 0) + 1, last };
     try {
-        const s = await getCountFromServer(query(messageStore.forConversation({ type: 'dm', id }), where('ts', '>', new Date(from))));
+        const s = await getCountFromServer(query(collection(db, 'dms', id, 'messages'), where('ts', '>', new Date(from))));
         if (dmCounts[id]?.last === last) { dmCounts[id].n = Math.max(1, s.data().count); emitUnreadSoon(); }
     } catch {}
 }
@@ -1694,9 +1694,9 @@ async function deleteServer(sid) {
     try {
         const chans = await getDocs(collection(db, 'servers', sid, 'channels'));
         for (const c of chans.docs) {
-            const msgs = await getDocs(messageStore.forConversation({ type: 'server', id: sid, channelId: c.id }));
+            const msgs = await getDocs(collection(db, 'servers', sid, 'channels', c.id, 'messages'));
             for (let i = 0; i < msgs.docs.length; i += 400) {
-                const b = writeBatch(messageStore.database);
+                const b = writeBatch(db);
                 msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
                 await b.commit();
             }
@@ -1764,9 +1764,9 @@ async function deleteChannel(sid, cid) {
             }
         }
         if (!isVoice) {
-            const msgs = await getDocs(messageStore.forConversation({ type: 'server', id: sid, channelId: cid }));
+            const msgs = await getDocs(collection(db, 'servers', sid, 'channels', cid, 'messages'));
             for (let i = 0; i < msgs.docs.length; i += 400) {
-                const b = writeBatch(messageStore.database);
+                const b = writeBatch(db);
                 msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
                 await b.commit();
             }

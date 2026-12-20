@@ -1,6 +1,5 @@
 // Shared Firebase setup for the Game Hub app shell and its activities.
 // Same project as before, so existing accounts, servers, DMs and stats carry over.
-import { createMessageStore } from './message-store.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
     getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, addDoc,
@@ -28,8 +27,6 @@ export const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
-// Keep messages on the original database until the migration is ready.
-export const messageStore = createMessageStore({ database: db, collection });
 export const auth = getAuth(app);
 export const rtdb = getDatabase(app);
 export const googleProvider = new GoogleAuthProvider();
