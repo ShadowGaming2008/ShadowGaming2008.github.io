@@ -1,0 +1,15 @@
+# GitHub Pages: files that belong to the project but not on the public website.
+exclude:
+  - work
+  - tools
+  - tests
+  - integrations
+  - discord-bridge
+  - avatar-worker
+  - voice-worker
+  - node_modules
+  - SETUP.md
+  - GAME-ART-PROMPTS.md
+  - firebase.json
+  - firestore.rules
+  - database.rules.json

@@ -1144,7 +1144,7 @@ body:has(#screen-game:not(.hidden)) .dlg { max-width: 380px; max-height: calc(10
 body:has(#screen-game:not(.hidden)) .dlg-wide { max-width: 480px; }
 body:has(#screen-game:not(.hidden)) #vote-kick-modal-overlay { pointer-events: none; }
 body:has(#screen-game:not(.hidden)) #vote-kick-modal-overlay .dlg { pointer-events: auto; max-width: 300px; }
-.legal-link{text-align:center;margin:14px 0 0;font-size:12.5px}.legal-link a{color:var(--muted)}.legal-link a:hover{color:var(--text)}
+.legal-link{text-align:center;margin:14px 0 0;font-size:12.5px}.legal-link a{color:var(--muted)}.legal-link a:hover{color:var(--text)}.legal-link a+a{margin-left:14px}
 
 /* ---------- Lobby and results fit short screens without scrolling ---------- */
 @media (max-height: 640px) and (min-width: 700px) {

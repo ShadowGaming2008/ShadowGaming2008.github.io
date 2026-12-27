@@ -1,0 +1,36 @@
+/* Reading pages: game guides, About. Same look as the front page. */
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#1a1b1f;color:#dbdee1;font:17px/1.65 "Noto Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:#4cb6ff}a:hover{color:#8dd0ff}
+a:focus-visible{outline:2px solid #4cb6ff;outline-offset:3px;border-radius:4px}
+img{max-width:100%;height:auto;display:block}
+.top,.foot{max-width:1120px;margin:0 auto;padding:18px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;font-size:15px}
+.top nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px 20px}
+.top a,.foot a{color:#dbdee1;text-decoration:none}.top a:hover,.foot a:hover{color:#fff;text-decoration:underline}
+.top [aria-current]{color:#fff;font-weight:600}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
+main{max-width:720px;margin:0 auto;padding:24px 24px 56px}
+main.wide{max-width:860px}
+h1,h2,h3{color:#f2f3f5;line-height:1.25;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,40px);font-weight:600;margin:0 0 12px}
+h2{font-size:24px;font-weight:600;margin:44px 0 10px}
+h3{font-size:18px;font-weight:600;margin:24px 0 4px}
+.lead{font-size:19px;margin:0 0 24px;color:#e9ebee}
+.cover{width:100%;border-radius:12px;margin:0 0 28px}
+p,ul,ol{margin:0 0 16px}ul,ol{padding-left:22px}li{margin:6px 0}
+.scroll{overflow-x:auto;margin:0 0 16px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+caption{text-align:left;color:#b5bac1;padding:0 0 8px}
+th,td{padding:9px 12px 9px 0;text-align:left;vertical-align:top;border-bottom:1px solid #ffffff14}
+thead th{color:#b5bac1;font-weight:500}tbody th{white-space:nowrap;color:#f2f3f5;font-weight:500}
+td.n,th.n{text-align:right;padding-right:0;padding-left:12px}
+.facts{display:flex;flex-wrap:wrap;gap:10px 32px;margin:0 0 28px;padding:14px 0;border-block:1px solid #ffffff14}
+.facts dt{color:#949ba4;font-size:14px}.facts dd{margin:0;color:#f2f3f5}
+.play{display:inline-block;margin:8px 0 0;padding:11px 20px;border-radius:8px;background:#5865f2;color:#fff;font-weight:600;text-decoration:none}
+.play:hover{background:#4752c4;color:#fff}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:32px 28px;margin:28px 0 0}
+.list h2{font-size:21px;margin:14px 0 4px}.list p{margin:0}.list img{border-radius:10px;aspect-ratio:16/9;object-fit:cover;width:100%}
+.list a{text-decoration:none}.list a:hover h2{text-decoration:underline}.list p{color:#dbdee1}
+.foot{border-top:1px solid #ffffff14;color:#949ba4;font-size:14px;padding-bottom:32px}
+@media(max-width:560px){.top nav{margin-left:0;width:100%}body{font-size:16px}}
